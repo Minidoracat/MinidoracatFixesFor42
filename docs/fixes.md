@@ -875,6 +875,9 @@ B＝本修正＋`MDFX_FarmingSyncDedupe` 逐鍵比較（工作樹快照 `796dd38
     GosPrune 在觸發幀約 12 ms，分攤後觸發幀幾乎只剩原版 `checkPlant`；每 tick 多約 0.03 ms（中位數）、最多約 1 ms。
     a 組三輪都 FAIL 在情境的身分檢查「`checkPlant` is vanilla」（這個情境原本比的是 `MDFX_FarmingCheckPlantOnce` 前後，這次兩組都有它），量測本身完整。
     `688f2a09` 之後只多了 `pass.fn`／`judged`（每株驗證時多一次函式比較），沒有重量。
+  - 正式服上線後（2026-11-28 晚峰，0.24.0，JFR 10 分鐘，約 23 人）：每次 `EveryTenMinutes` 中位數 81 → 60 ms、最大 100 → 71 ms，
+    ≥70 ms 從 23 次裡 20 次降到 3 次；原版 `SFarmingSystem` 那段兩晚樣本幾乎相同，下降來自 GosPrune 離開 `EveryTenMinutes`。
+    GosPrune 改出現在 `OnTick`，樣本比前一晚少約 27%。這晚開服較短、在線人數較少，兩晚條件不完全相同。
 
 ### 與原版的差異與殘留風險
 
