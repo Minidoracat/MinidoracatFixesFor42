@@ -1,0 +1,2 @@
+# 只在包住的 OnClientCommand 分派器收到玩家指令當下呼叫（MDFX_HealthCheatPermission.lua 的 screen／screenCheat），那時這位玩家的連線一定在；原版 onHealthCheat 用的也是同一個 checkPermissions
+checkPermissions in shared/Fixes/MDFX_HealthCheatPermission.lua:

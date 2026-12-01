@@ -455,7 +455,7 @@ exithint）。
 
 ### 殘留風險
 
-診斷行在原本的 `source or target is not a DrainableComboItem` 後面加上兩邊的物品類型與 Java 類別（待發版）：`(source=<全名>(<類別>) target=<全名>(<類別>))`，不是物品時只寫類別（nil 寫 `nil`）。
+診斷行在原本的 `source or target is not a DrainableComboItem` 後面加上兩邊的物品類型與 Java 類別（`42.22.2-0.25.0` 起）：`(source=<全名>(<類別>) target=<全名>(<類別>))`，不是物品時只寫類別（nil 寫 `nil`）。
 同一種「來源→目的」組合一 session 印一行，最多 8 種，第 8 種另附 `Reached LOG_LIMIT=8 item type pairs`；取類型出錯時改印一次 `could not log the item types`，動作照樣中止。
 舊版沒寫兩邊的物品類型，正式服的 24 次看不出是哪種「來源→目的」組合。玩家實際損失量要在隔離環境實測才能宣稱，不做量化推測。
 
@@ -660,7 +660,7 @@ modData 在下一次輪詢（約 0.5 秒）就與伺服器逐鍵相同。修正�
 | 影響版本 | Build 42.22.2 實測（原版 `server/Farming/SFarmingSystem.lua`、`server/Map/SGlobalObjectSystem.lua`） |
 | 端 | dedicated server＋單人（`isClient()` 早退；`checkPlant` 只在伺服器端跑） |
 | 類型 | 原版**每 10 遊戲分鐘的多餘取物件**（效能，不拋錯）：只換原版檔的 `checkPlant`，每輪取一次 |
-| 狀態 | **現役**（未發布） |
+| 狀態 | **現役**（`42.22.2-0.23.0` 起） |
 
 ### 症狀（正式服唯讀量測）
 
@@ -1385,7 +1385,7 @@ marker），某一個形狀變了只影響它自己。
 | 影響版本 | Build 42.22.2 實測（原版 `shared/TimedActions/Animals/ISHutchGrabEgg.lua`，反編譯快照 `42.22.2-20261109`）；正式服 log 從 2026-08 起就有 |
 | 端 | 多人伺服器，只在 `isServer()` 安裝（單人巢空時動作就停，不會發生） |
 | 類型 | 前置判準包裝原版 `animEvent`：伺服器要拿蛋時巢是空的，就結束動作；一 session 一行診斷 |
-| 狀態 | **現役**（待發版） |
+| 狀態 | **現役**（`42.22.2-0.25.0` 起） |
 | 官方回報 | 還沒回報 |
 
 ### 症狀
@@ -2644,7 +2644,7 @@ log 上限與上限提示；出錯後停用並只印一次；多人客戶端不�
 | 影響版本 | Build 42.22.2 實測（原版 `shared/TimedActions/ISDestroyStuffAction.lua`，反編譯快照 `42.22.2-20261109`）；殘骸拆不掉在 42.20 就有（見 `MDFX_MultiTileFurniture`） |
 | 端 | 多人伺服器與單人（放 `server/`，沒有 `isServer()` 閘門；多人客戶端不安裝：大錘的 `complete` 在伺服器跑） |
 | 類型 | 一、原版**靜默不移除**：只在原版完成之後補移除被敲的那一片。二、強化伺服器端驗證：大錘拆除照原版的規則檢查（多人伺服器另照原版右鍵選單與大錘游標的規則） |
-| 狀態 | **現役**（`42.22.2-0.18.0` 起；四道規則待發版） |
+| 狀態 | **現役**（`42.22.2-0.18.0` 起；四道規則 `42.22.2-0.25.0` 起） |
 | 官方回報 | 缺片拆不掉：[#103627](https://theindiestone.com/forums/topic/103627-x/)（2026-12-01 開串）；舊串 [#84783](https://theindiestone.com/forums/topic/84783-x/?do=findComment&comment=499237)、[#99673](https://theindiestone.com/forums/topic/99673-x/?do=findComment&comment=499239)、[#100571](https://theindiestone.com/forums/topic/100571-x/?do=findComment&comment=499241) 留言連過去。伺服器規則那半還沒回報 |
 
 ### 症狀

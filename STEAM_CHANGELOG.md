@@ -1,18 +1,30 @@
-[h1]Minidoracat Fixes for B42 42.22.2-0.24.0[/h1]
-[i]2026-11-28[/i]
+[h1]Minidoracat Fixes for B42 42.22.2-0.25.0[/h1]
+[i]2026-12-01[/i]
 
 [b]English summary[/b]
 [list]
-[*] With many crops, the short stall every 10 in-game minutes is shorter again, most of all the longest ones (test server, about 12,000 crops: about 72 → 60 ms, longest about 97 → 66 ms).
-[*] This mod's crop-save cleanup is now spread over the next few seconds instead of one moment. While everyone sleeps it moves dead crops out more slowly; players see the same crops as before.
-[*] Takes effect once the server has the update; players don't need to do anything. Single player benefits too.
+[*] Collecting eggs in multiplayer: if the nest box is already empty, the action now ends. No more server errors and no free Husbandry XP. With eggs in the nest, nothing changes.
+[*] Stronger server-side validation for sledgehammer destruction in multiplayer: destruction that follows the vanilla rules is unaffected; targets that break them are refused. Build-cheat accounts are exempt; single player is unchanged.
+[*] Mods that let the vanilla sledgehammer cursor destroy more targets are refused on those extra targets in multiplayer; mods that only adjust details (for example allowing basement walls) are unaffected.
+[*] Admins: when pouring is blocked, the server log now names the items on both sides.
 [/list]
 
-[h3]⚡ 效能[/h3]
+[h3]🔧 修正[/h3]
 [list]
-[*] [b]作物很多的伺服器或存檔，每 10 遊戲分鐘還是會卡一下[/b]：現在每次卡住的時間再縮短一些，最久的那幾次縮短最多。伺服器更新 MOD 後就生效，玩家不用另外做什麼；單人遊戲也適用。
+[*] [b]多人遊戲撿蛋時巢已經空了，伺服器還繼續撿，出錯又白給畜牧經驗[/b]：現在巢空了動作就結束，不給經驗。伺服器更新 MOD 後就生效，玩家不用另外做什麼；單人遊戲本來就沒有這個問題。
 [list]
-[*] 縮短的是本 MOD 自己整理農作存檔的那部分：它不再擠在同一瞬間做完，改成分散在之後幾秒內一點一點做。測試伺服器（1.2 萬株作物）上，每次卡住約 72 → 60 毫秒，最久的一次約 97 → 66 毫秒；剩下的幾乎都是原版自己的作物檢查。
-[*] 被踩爛、枯死的作物照樣移出存檔，平常的速度和前一版相同；全員睡覺快轉時移出得比較慢，醒來後照常。玩家看到的作物和前一版相同。
+[*] 巢裡有蛋時和原版相同。
+[/list]
+[/list]
+
+[h3]🔄 變更[/h3]
+[list]
+[*] [b]強化伺服器端驗證：大錘拆除照原版的規則檢查[/b]：多人伺服器上，不符合原版規則的大錘拆除會被拒絕。伺服器更新 MOD 後就生效；有建造作弊權限的帳號不受影響，單人遊戲不變。
+[list]
+[*] 讓原版大錘游標多拆一些東西的 MOD，多出來的部分在多人伺服器上會被拒絕；只調整判斷細節的 MOD（例如放行地下室的牆）不受影響。
+[/list]
+[*] [b]伺服器記錄檔：倒液體被中止時寫出兩邊是什麼物品[/b]：給伺服器管理員追查用，玩家看不到差別。
+[list]
+[*] 同一種組合每次開機記一行，最多 8 種。記錄行開頭和舊版相同。
 [/list]
 [/list]
