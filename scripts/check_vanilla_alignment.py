@@ -669,12 +669,12 @@ FIXES = [
         "name": "MDFX_ModOptionsPersist（主選單清空）",
         "file": "media/lua/client/OptionScreens/MainOptions.lua",
         "crash": [
-            # :409-411 沒有 MOD 選項就不 load；:3766 apply 無條件 save
+            # :409-411 沒有 MOD 選項就不 load；:3761 apply 無條件 save（42.22.2 行號）
             r"if #PZAPI\.ModOptions\.Data ~= 0 then\s*self:addModOptionsPanel\(\)\s*end",
             r"getCore\(\):saveOptions\(\)\s*PZAPI\.ModOptions:save\(\)",
         ],
         "depends": [
-            # load 只在 MOD 頁建立時呼叫（:2796）
+            # load 只在 MOD 頁建立時呼叫（:2791）
             r"function MainOptions:addModOptionsPanel\(\)\s*PZAPI\.ModOptions:load\(\)",
         ],
     },

@@ -524,7 +524,7 @@ local function runSuite(srcs, quiet)
     check("12 load 過的 save 讓備份跟上", disk[BK] == disk["ModOptions.ini"]
         and hasLine(disk[BK], "slider|MinidoracatAutoDrive|VoiceVolume|40"), disk[BK])
     session(false) -- 主選單：沒有本補丁、沒有 MOD 選項，原版不 load
-    PZAPI.ModOptions:save() -- 選項畫面按套用（MainOptions.lua:3766）
+    PZAPI.ModOptions:save() -- 選項畫面按套用（42.22.2 MainOptions.lua:3761）
     local saved12 = disk[BK]
     check("12 對照組：原版把 ModOptions.ini 清空、備份還在",
         disk["ModOptions.ini"] == "" and hasLine(saved12, "slider|MinidoracatAutoDrive|VoiceVolume|40"))

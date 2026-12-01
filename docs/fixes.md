@@ -2,6 +2,7 @@
 
 本 MOD 每加一項修復，就在這裡登記一筆：症狀、根因、修法、驗證方式、可退場條件。
 「可退場」= 官方哪天修好了，就從 MOD 移除該檔並在此標記為已退場。
+各節項目表的「官方回報」列是我們在 TIS 官方論壇的回報：`#` 後是論壇串編號；「留言」是在既有的串（多半是別人開的）裡回帖，連結直接開到那則。沒有這一列＝我們還沒回報。
 
 ## 42.22.2 對版（2026-11-10）
 
@@ -787,6 +788,7 @@ B＝本修正＋`MDFX_FarmingSyncDedupe` 逐鍵比較（工作樹快照 `796dd38
 | 端 | server：dedicated server 與單人都生效（存檔機制兩邊相同）；MP 客戶端在檔頭 `isClient()` 早退 |
 | 類型 | **原版存檔上限造成的整份資料遺失**，以及它的兩個後遺症 |
 | 狀態 | **現役**（42.20.4-0.8.0 起） |
+| 官方回報 | [#103623](https://theindiestone.com/forums/topic/103623-x/)（2026-12-01 開串：農作存檔超過 10 MB 寫成空檔） |
 
 三支各有一個獨立的缺陷與退場條件，但來自同一次事故，放在同一節。每支的完整推導、行號出處
 與「為什麼不那樣修」寫在各自的 `.lua` 檔頭；這裡記事故、決策與驗證。
@@ -1106,6 +1108,7 @@ Lua 端另登記原版 `fromModData` 本體只寫 KEYS 那 26 個鍵（多寫一
 | 端 | server，且只在 `isServer()` 安裝（單人與客戶端的動物與水容器是 `new()` 當下的本地物件，不會是 nil） |
 | 類型 | 前置判準包裝原版 `animEvent`／`complete`，每個動作記一行診斷 |
 | 狀態 | **現役**（42.21.0-0.11.0 起） |
+| 官方回報 | [#103625](https://theindiestone.com/forums/topic/103625-x/)（2026-12-01 開串）；牽繩等四個動作（`MDFX_AnimalCompleteGuard`）沒回報 |
 
 ### 症狀
 
@@ -1380,6 +1383,7 @@ marker），某一個形狀變了只影響它自己。
 | 影響版本 | Build 42.21.0（原版 `PZAPI.ModOptions` 推出以來同一寫法） |
 | 端 | 純客戶端（選項檔在每位玩家自己的 `Zomboid/Lua/ModOptions.ini`；dedicated server 對 `client/` 只算 checksum） |
 | 狀態 | **現役**（42.21.0-0.12.0 起；備份補回整個不見的 MOD 42.21.0-0.15.1 起） |
+| 官方回報 | [#103593](https://theindiestone.com/forums/topic/103593-x/)（2026-12-01 開串） |
 
 ### 症狀
 
@@ -1402,7 +1406,7 @@ AutoDrive 全部 19 個選項、CleanUI、Economy、NoticeBoard、MirageWardrobe
    選項時整行走 if 分支、只套第一筆，其餘全部丟掉，而且這行不進 OtherOptions，下一次 save 就永久消失；第一筆不屬於
    已註冊選項時整行進 OtherOptions，裡面每一筆的值都套不到，而且之後的 save 會把更多行接上去。
 3. **主選單沒有 MOD 選項時清空**：`MainOptions:create` 只在 `#PZAPI.ModOptions.Data ~= 0` 時建 MOD 頁並 load
-   （`client/OptionScreens/MainOptions.lua:409-411` → `addModOptionsPanel` 的 `:2796`）；`apply` 在 `:3766` 無條件 save，
+   （`client/OptionScreens/MainOptions.lua:409-411` → `addModOptionsPanel` 的 `:2796`，42.22.2 是 `:2791`）；`apply` 在 `:3766`（42.22.2 是 `:3761`）無條件 save，
    寫出的只有空的 Data 與還是初始空表的 OtherOptions，`getFileWriter(…, true, false)`（`:260`）先截斷檔案。
 
 離線照載原版檔重現（`scripts/test_modoptions_persist.lua` 的對照組）：黏行第一筆屬已註冊選項時那幾個值留在預設、save
@@ -1768,6 +1772,7 @@ null 檢查，有 exithint）、兩個成因（`NetworkPlayerAI.parse` 的 `acon
 | 端 | 多人：客戶端那支擋送出、伺服器那支（`isServer()` 閘門）擋分派；單人走伺服器端的 `SFarmingSystem.destroyPlant`，兩支都不經過 |
 | 類型 | 原版**同步缺口**造成的重複指令：客戶端全域物件不跟伺服器的作物狀態；客戶端送之前先抄一次伺服器狀態，伺服器對已踩爛的作物不再分派 |
 | 狀態 | **現役**（42.22.2-0.22.0 起） |
+| 官方回報 | [#103591](https://theindiestone.com/forums/topic/103591-x/)（2026-12-01 開串） |
 
 ### 症狀（正式服唯讀調查，2026-11-25）
 
@@ -1894,7 +1899,7 @@ null 檢查，有 exithint）、兩個成因（`NetworkPlayerAI.parse` 的 `acon
 - 翻過土、沒播種的田被車壓（plow 輪）：原版對 plow 直接移除，客戶端的全域物件與地圖物件也跟著不見，不會洪流。客戶端留著伺服器已刪的孤兒全域物件時
   （情境硬造）照洪流、兩支都擋不到；客戶端只剩全域物件、沒有地圖物件時（edge 輪）客戶端照送、伺服器 0 次分派，補送寫不進客戶端，停不下來。
   兩種怎麼自然產生都沒查到（見知識庫 `open-issues.md` 4b、4c）。
-- 改過的客戶端用 `sendClientCommand` 送 module `"SFarmingSystem"` 的 destroy（edge 輪 21 包）：原版 `SGlobalObjectSystem.lua:249-257` 的事件入口用到不存在的
+- 改過的客戶端用 `sendClientCommand` 送 module `"SFarmingSystem"` 的 destroy（edge 輪 21 包：20 包打已踩爛的作物、1 包打活作物）：原版 `SGlobalObjectSystem.lua:249-257` 的事件入口用到不存在的
   全域 `Commands`，每包在 `:251` 報錯、不分派，活作物也沒被踩爛；繞不過伺服器那支。
 - 量的時候客戶端要鎖 60 FPS：E2E 客戶端預設 244 FPS 時每秒嘗試約 980 次，超過客戶端 GlobalObjects 每秒 300 包的限流（被取消的也算），
   結果一包都送不出去（`PacketsCache.isLimitExceeded`）。正式服玩家多半 60 FPS，一台車最多 4 格×60＝每秒 240 包，全送得出去。
@@ -1916,6 +1921,7 @@ null 檢查，有 exithint）、兩個成因（`NetworkPlayerAI.parse` 的 `acon
 | 端 | 三端：dedicated server、MP 客戶端、單人（`IsoCell.ProcessIsoObject` 沒有 server 守衛，兩邊都每幀跑） |
 | 類型 | 原版**每幀多餘重算**（效能，不拋錯）：沒啟動的充電器移出引擎每幀更新清單，一啟動就放回 |
 | 狀態 | **現役**（42.21.0-0.15.0 起） |
+| 官方回報 | [#103605](https://theindiestone.com/forums/topic/103605-x/)（2026-12-01 開串）；舊串 [#91979](https://theindiestone.com/forums/topic/91979-x/?do=findComment&comment=499229)、[#96381](https://theindiestone.com/forums/topic/96381-x/?do=findComment&comment=499231) 留言連過去 |
 
 ### 症狀（正式服唯讀量測）
 
@@ -2355,7 +2361,7 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 
 ---
 
-## MDFX_WindowFaceGuard — 北側牆上的新款窗拆下後裝不回去
+## MDFX_WindowFaceGuard — 東西向的牆（建築的南牆、北牆）上的新款窗拆下後裝不回去
 
 | 項目 | 內容 |
 |------|------|
@@ -2364,11 +2370,13 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 | 端 | 三端、無閘門（客戶端的放置游標與完成端的 `placeMoveable` 都呼叫同一個判斷；多人的完成端是伺服器） |
 | 類型 | 原版**判錯方向**；原版說放不上時照北向再問原版一次 |
 | 狀態 | **現役**（`42.22.2-0.18.0` 起） |
+| 官方回報 | [#103603](https://theindiestone.com/forums/topic/103603-x/)（2026-12-01 開串）；舊串 [#97909](https://theindiestone.com/forums/topic/97909-x/?do=findComment&comment=499227) 留言連過去 |
 
 ### 症狀
 
 - Build 42 新增的四個窗 tileset（`fixtures_windows_white`、`_metal`、`_church`、`_wood`）裡北向（`Facing=N`）的窗，用撬棍拆下來之後，
-  放置游標指回原本的北牆窗框永遠是紅色，裝不回去。窗框還在、是空的，木工等級與鐵鎚都夠。單人與多人都一樣。
+  放置游標指回原本的窗框永遠是紅色，裝不回去。窗框還在、是空的，木工等級與鐵鎚都夠。單人與多人都一樣。
+- 北向＝窗在格子的北緣，也就是東西向的牆：建築的南牆、北牆都是（窗那格在室外、北邊那格是房間＝南牆）。本節的「北牆窗框」都指格子北緣的窗框，不是建築的北牆。
 - 舊 tileset（`fixtures_windows_01`）的窗不受影響。
 - 玩家回報（Discord，2026-11-10）：白色窗框拆下後裝不回原位。
 
@@ -2411,13 +2419,15 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 
 離線：`lua scripts/test_window_face_guard.lua`（照載原版 `ISMoveableSpriteProps.lua`，55 項）；`--mutants` 17 個突變都要被抓到。
 
-實機（42.22.2，9950X3D，`fixes-e2e` 的 `window-faces` 情境；地點是玩家回報的房子，北向窗 `fixtures_windows_white_25` 在 7317,8541，西向窗 `_24` 在 7320,8539）：
+實機（42.22.2，9950X3D，`fixes-e2e` 的 `window-faces` 情境；地點是玩家回報的房子，北向窗 `fixtures_windows_white_25` 在 7317,8541（建築的南牆），西向窗 `_24` 在 7320,8539）：
 
 - 原版對照（MOD 樹沒有本檔）多人 `fxwf-ctl-mp-1110e`、單人 `fxwf-ctl-sp-1110d`：`RESULT PASS steps=17 checks=12`。北向窗拆下後游標指回原窗框 `canCreate=false`；
   不經游標直接排放置動作，完成端 `canPlaceInternal=false`、不放、物品留在背包。西向窗拆下再放回成功。舊款西向窗指到同一個北牆窗框，游標自己換成北向並放得上。
   另外三組的北向窗（`fixtures_windows_metal_1`、`_church_1`、`_wood_1`）游標同樣被拒。四組實機都讀到 `hasFaces=false`。
 - 修正組多人 `fxwf-fix-mp-1110f`、單人 `fxwf-fix-sp-1110d`（收錄的 commit `54055b5`）：`RESULT PASS steps=14 checks=10`。北向窗放回原窗框，伺服器那一格有 `fixtures_windows_white_25`；
   另外三組游標可放（沒有實際放）；西向窗與「北向窗指到西牆窗框」和對照組相同。客戶端與伺服器各一行診斷，沒有 `NOT installed`、`re-check threw`。
+- 建築北牆上的同款窗（7317,8532，窗那格是房間、北邊那格在室外）：原版一樣放不回（JavaPatch 只載探針的單人輪 `tis-r97909-spn-1201a`，2026-12-01，`RESULT PASS steps=17 checks=12`）。
+  修正組沒在這格跑，走的是同一個判斷（`:1941`）。
 
 玩家另外回報的兩格（7320,8539、7322,8536）沒有重現：兩格都是西向的 `fixtures_windows_white_24`，拆下再放回都成功（7320,8539 多人、單人多輪；7322,8536 多人 `fxwf-fix-mp-1110g`）。
 本補丁不碰西向窗，這兩格的結果就是原版的結果。玩家當時怎麼試的還不知道。
@@ -2572,6 +2582,7 @@ log 上限與上限提示；出錯後停用並只印一次；多人客戶端不�
 | 端 | 多人伺服器與單人（放 `server/`，沒有 `isServer()` 閘門；多人客戶端不安裝：大錘的 `complete` 在伺服器跑） |
 | 類型 | 一、原版**靜默不移除**：只在原版完成之後補移除被敲的那一片。二、強化伺服器端驗證：原函式之前照原版 42.22 的伺服器規則檢查一次 |
 | 狀態 | **現役**（`42.22.2-0.18.0` 起） |
+| 官方回報 | 缺片拆不掉：[#103627](https://theindiestone.com/forums/topic/103627-x/)（2026-12-01 開串）；舊串 [#84783](https://theindiestone.com/forums/topic/84783-x/?do=findComment&comment=499237)、[#99673](https://theindiestone.com/forums/topic/99673-x/?do=findComment&comment=499239)、[#100571](https://theindiestone.com/forums/topic/100571-x/?do=findComment&comment=499241) 留言連過去。伺服器規則那半還沒回報 |
 
 ### 症狀
 
@@ -2690,6 +2701,7 @@ component 的內容（製作中的材料、液體）沒倒，單片移除會連�
 | 端 | 玩家的遊戲（多人客戶端與單人；專用伺服器不執行 `client/`） |
 | 類型 | 原版**讓角色掉到地下室牆外**（所在格與實際位置不同步）；事後放回，不改地圖、不擋大錘 |
 | 狀態 | **現役**（`42.22.2-0.19.0` 起） |
+| 官方回報 | [#98633 留言](https://theindiestone.com/forums/topic/98633-x/?do=findComment&comment=499085)（2026-12-01） |
 
 ### 症狀
 
@@ -2785,6 +2797,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | 端 | 多人伺服器與單人（放 `server/`，沒有 `isServer()` 閘門；多人客戶端不安裝：兩個完成端的消耗都在伺服器跑） |
 | 類型 | 原版**靜默弄丟物品**：只在原版完成之後，把被用掉的容器物品裡剩下的東西放回它原本所在的地方 |
 | 狀態 | **現役**（`42.22.2-0.20.0` 起） |
+| 官方回報 | [#76569 留言](https://theindiestone.com/forums/topic/76569-x/?do=findComment&comment=499093)、[補充原版多人實測](https://theindiestone.com/forums/topic/76569-x/?do=findComment&comment=499139)（2026-12-01） |
 
 ### 症狀
 
@@ -2914,6 +2927,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝：42.22 的體溫模擬只在伺服器跑，單人睡覺走客戶端自己的加速、沒查） |
 | 類型 | 原版**數值模擬失控**：只在全員睡著、伺服器快轉而且倍率超過門檻時，把體溫模擬切成小步 |
 | 狀態 | **現役**（`42.22.2-0.21.0` 起） |
+| 官方回報 | [#99953 留言](https://theindiestone.com/forums/topic/99953-x/?do=findComment&comment=499095)（2026-12-01）；[#97185 留言](https://theindiestone.com/forums/topic/97185-x/?do=findComment&comment=499097)指過去 |
 
 ### 症狀
 

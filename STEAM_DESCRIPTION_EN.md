@@ -34,7 +34,7 @@ A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix ret
 [*] Idle car battery chargers near a generator make the server and players recompute power use every frame, slowing things down
 [*] Multiplayer: after being dragged down by zombies, the screen stays black, respawning doesn't work and the body is gone
 [*] Multiplayer: your vehicle drops below the ground while driving: black screen, the car stays stuck underground after you get out, even after relogging
-[*] Windows from the four new Build 42 sets can't be put back on a north wall after you pick them up
+[*] Windows from the four new Build 42 sets can't be put back on a north or south wall after you pick them up
 [*] After you place a worn bag or clothing item on the ground, it still shows on your character and its hotbar slots stay until you relog (in single player, until you reload your save)
 [*] Large objects with missing pieces (for example a boulder that only half spawned) can't be destroyed with a sledgehammer
 [*] In a house where the wall beside a staircase was knocked down, stepping onto the stairs from the side drops you outside the basement walls: no way back, even after relogging
