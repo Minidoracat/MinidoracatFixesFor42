@@ -20,8 +20,8 @@ MDFX_AnimalCompleteGuard — 牽繩、拴樹、裝拖車、手餵在伺服器找
 每個動作拋一次錯（整段堆疊＋`Perform failed`），結果本來就是拒絕：沒牽上、沒拴上、沒裝進、沒餵到。
 正式服 log 實據：牽繩與裝拖車在餵水出事的同一段時間各出現過，沒裝畜牧介面 MOD 的時期也有。
 裝拖車從手上放入（`:66`）時，`addAnimalFromHandsInTrailer` 的 `IsoAnimal` 多載第一行就把參數加進拖車的
-動物清單（`BaseVehicle.java:10615`），下一行才對它取值；Kahlua 對 nil 選到這個多載的話，拖車清單會留下
-一個 null（推論，未實測）。
+動物清單（`BaseVehicle.java:10615`），下一行才對它取值；Kahlua 對 nil 選到這個多載時，拖車清單留下一個 null，
+關服存檔時那台拖車存不進去（2026-12-01 原版 42.22.2 實機，見 docs/fixes.md）。
 
 【本補丁】
 只在 `isServer()` 包裝四個 class 的 `complete`：`self.animal` 是 nil → 記一行診斷、回 false（同樣走 Reject），
@@ -41,9 +41,9 @@ MDFX_AnimalCompleteGuard — 牽繩、拴樹、裝拖車、手餵在伺服器找
 
 【取捨】
 - 只包 `complete`：這四個動作在 server 只有 `complete` 碰動物。
-- 裝拖車從手上放入、而玩家物品欄裡有動物物品時，`new()` 的 `getAnimalInventoryItem(animal)`（`:101`，
-  `ItemContainer.java:796-810`）就會對 nil 取值，在 parse 拒絕並拋一次錯。那不在 `complete`，也沒有正式服
-  實據，不包 `new`。
+- 裝拖車從手上放入、而玩家物品欄裡有動物物品時，`new()` 的 `getAnimalInventoryItem(animal)`（`:101`）
+  在 Java 裡對 nil 取值；`MethodCaller` 記 log 後回 nil，動作照樣建好，最後由本補丁在 `complete` 拒絕。
+  那段 log 不包。
 - `ISPickupAnimal.complete` 先以 `isValid()`（`:6`）擋掉 nil 動物（`:42-44`），不需要。
 
 【不遮蔽不認識的錯誤】

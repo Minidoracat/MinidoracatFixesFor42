@@ -1307,7 +1307,10 @@ nil 動物（`:42-44`），不會拋錯。擠奶與剪毛在 parse 時那一次�
 
 `pcallBoolean` 回 null、`NetTimedAction.perform` 的 catch 回 false，動作走 Reject（`ActionManager.java:87-97`），client 收到後
 取消。從手上放入時，`addAnimalFromHandsInTrailer` 的 `IsoAnimal` 多載第一行就把參數加進拖車的動物清單
-（`BaseVehicle.java:10614-10616`），下一行才對它取值；Kahlua 對 nil 選到這個多載的話，拖車清單會留下一個 null（推論，未實測）。
+（`BaseVehicle.java:10614-10616`），下一行才對它取值。2026-12-01 原版 42.22.2 實機確認（不載本 MOD，`fxar-mp-1201b`：抱著動物重新登入後，
+伺服器替那隻動物配了新 ID，客戶端用舊 ID 放進拖車）：Kahlua 選到這個多載時拖車清單留下一個 null（`BaseVehicle.java:11376` NPE，
+清單 1→2），之後關服存檔在 `BaseVehicle.save`（`:3095`）NPE，那台拖車這次沒存進去；選到 `IsoAnimal.createAnimalFromCorpse` 多載
+（`IsoAnimal.java:3952` NPE）時拖車不變。兩種動物都還在手上。
 
 ### 修法
 
@@ -1319,8 +1322,9 @@ marker），某一個形狀變了只影響它自己。
 
 刻意不做的事：
 
-- 裝拖車從手上放入、而玩家物品欄裡有動物物品時，`new()` 的 `getAnimalInventoryItem(animal)`（`:101`，
-  `ItemContainer.java:796-810`）就會對 nil 取值，在 parse 時拋一次錯就被拒絕。那不在 `complete`，也沒有正式服實據，不包 `new`。
+- 裝拖車從手上放入、而玩家物品欄裡有動物物品時，`new()` 的 `getAnimalInventoryItem(animal)`（`:101`）對 nil 取值，
+  Java 在 `ItemContainer.java:903`（42.22.2）NPE；這是 Java 方法裡的例外，`MethodCaller` 記 log 後回 nil，`new()` 照樣建好動作，
+  最後由本修正在 `complete` 拒絕（2026-12-01 原版實機看到同一次 parse 先印這段、complete 再出事）。這一段 log 不包。
 - `ISPickupAnimal.complete` 先以 `isValid()` 擋掉 nil 動物（`:42-44`），不需要。
 
 ### 診斷紀錄
