@@ -1,7 +1,7 @@
 --[[
 MDFX_SledgehammerGuard — 大錘拆除的兩個缺口（伺服器與單人）：
   一、缺片的多格物件用大錘拆不掉（原版）
-  二、強化伺服器端驗證：大錘拆除照原版 42.22 的伺服器規則再檢查一次
+  二、強化伺服器端驗證：大錘拆除照原版的規則檢查
 
 【缺陷一】（行號為 42.22.2 原版 Lua 與反編譯快照）
 大錘動作完成時（shared/TimedActions/ISDestroyStuffAction.lua:111-350，多人遊戲由伺服器執行），一般物件走
@@ -15,7 +15,10 @@ MDFX_SledgehammerGuard — 大錘拆除的兩個缺口（伺服器與單人）�
 
 【缺陷二】原版 42.22 在 `complete` 開頭有兩道伺服器端的規則（:116-130：要帶著大錘而且離目標夠近、
 伺服器選項 SledgehammerOnlyInSafehouse 開著時要在允許自己用的安全屋裡）。整支取代 `complete` 的 MOD
-不一定有這兩道。細節屬攻擊面分析，依家族保密規則只寫在本機知識庫（fixes-dev 的 references/world-objects.md）。
+不一定有這兩道。多人伺服器另照原版右鍵選單與大錘游標的規則檢查：伺服器選項 AllowDestructionBySledgehammer
+（ISWorldObjectContextMenuLogic.java:1204）、別人的安全屋（:564、:1128）、樓層、
+游標認定能拆的目標種類（server/BuildingObjects/ISDestroyCursor.lua:293-362 的 canDestroy）。
+細節屬攻擊面分析，依家族保密規則只寫在本機知識庫（fixes-dev 的 references/world-objects.md）。
 
 【本補丁】包裝 `ISDestroyStuffAction.complete`：
 
@@ -23,6 +26,10 @@ MDFX_SledgehammerGuard — 大錘拆除的兩個缺口（伺服器與單人）�
     所以原函式是原版時結果相同）。目標是 nil 時不檢查，交給原函式（原版 :112-114 自己回 false）。
     每次拒絕記一行（每個連線每次開機最多 LOG_LIMIT 行）。檢查本身出錯時印一次、原樣重拋，不呼叫原函式：檢查照原版的寫法，
     出錯時原版的 `complete` 在同一處也會出錯；整支取代的版本卻可能不檢查就拆。
+前之二（只在多人伺服器）：上面兩道放行後，照原版選單與游標的寫法再檢查那四道，不過就回 false、記一行（同一個額度）。
+    有建造作弊權限（Capability.UseBuildCheat）的帳號四道都不檢查。伺服器選項或安全屋讀到 nil（Java 端出錯）時印一次、其餘照查。
+    目標種類呼叫現行 ISDestroyCursor 的輔助函式（改了它們的 MOD，例：Excavation，照樣生效），canDestroy 本體照原版 42.22.2；
+    ISDestroyCursor 形狀不符、或這四道的檢查本身出錯時各印一次，看到就回頭對版。
 後（缺陷一）：
 1. 原函式回傳值不是 true（原版或別的 MOD 判定不能拆）就照回，不做任何事。
 2. 回 true 而目標（`self.item`）已經不在格子上＝原版移掉了（正常情況），不做任何事。
@@ -46,6 +53,9 @@ MDFX_SledgehammerGuard — 大錘拆除的兩個缺口（伺服器與單人）�
 - 拒絕的 log 以連線計額度（同 MDFX_HealthCheatPermission）：一個人洗版蓋不掉別人的拒絕行。目標已經不在格子上
   （別人先拆掉了）的拒絕不記：原版同樣回 false，不是違規。
 - 除錯模式下背包沒有大錘時，原版的檢查會建一把臨時大錘（:17-19）；本補丁先檢查一次，等於多建一把，只在除錯模式。
+- 改寫 canDestroy 本體、讓原版游標不准拆的目標也能拆的 MOD，在多人伺服器上會被擋；只改輔助函式的 MOD 不受影響。
+- 有建造作弊權限的帳號四道都不檢查（原版選單在 AllowDestructionBySledgehammer 關掉時對所有人都不顯示拆除，
+  這裡給這種帳號例外）。
 
 【安裝機制】
 放 server/：單人與伺服器都載入，而且排在所有 MOD 的 shared/ 之後（NicksSledgehammerFix 在 shared/ 整支取代
@@ -57,7 +67,8 @@ OnGameBoot 早在主選單就觸發過了；OnInitGlobalModData 在世界初始�
 【退場條件】
 缺陷一：官方讓缺片的多格物件拆得掉（`transmitRemoveItemFromSquare` 對找不齊的整組不再回 -1，或大錘改用別的移除方式）。
 到時原版在第 2 步就移掉了，「後」自動不介入（診斷行不再出現）。
-缺陷二：常見的整支取代 `complete` 的 MOD 都帶上原版 42.22 的那兩道規則。原函式是原版時「前」與原版同結果，留著無害。
+缺陷二：常見的整支取代 `complete` 的 MOD 都帶上原版 42.22 的那兩道規則；那四道在官方調整大錘拆除的規則時重新評估
+（check_vanilla_alignment.py 會提醒）。原函式是原版時「前」與原版同結果，留著無害。
 遊戲更新後跑 `python scripts/check_vanilla_alignment.py`。
 ]]
 
@@ -87,6 +98,82 @@ local function refusal(action)
             if not (safe and safe:playerAllowed(character)) then return "SledgehammerOnlyInSafehouse outside an allowed safehouse" end
         end
     end
+    return nil
+end
+
+-- 原版右鍵選單與大錘游標的四道規則（見檔頭「前之二」），只在多人伺服器跑。nil＝放行，否則回拒絕原因
+local SHEET_ROPE = { "climbSheetTopW", "climbSheetTopE", "climbSheetTopN", "climbSheetTopS",
+    "climbSheetW", "climbSheetE", "climbSheetN", "climbSheetS" }
+local BLOCKED_SPRITES = { advertising_01_14 = true, lighting_outdoor_01_16 = true, lighting_outdoor_01_17 = true }
+local BLOCKED_PREFIXES = { "blends_natural_02", "blends_grassoverlays", "d_", "e_", "f_", "trash_01", "street_curbs" }
+local CURSOR_HELPERS = { "isBasementWallAdjacentToTheVoid", "_isDoorWallN", "_isDoorWallW", "_isDoorN", "_isDoorW", "isFloorAtTopOfStairs" }
+
+local function starts(s, prefix)
+    return string.sub(s, 1, #prefix) == prefix
+end
+
+local function cursorReady()
+    local C = ISDestroyCursor
+    if type(C) ~= "table" then return false end
+    for _, k in ipairs(CURSOR_HELPERS) do
+        if type(C[k]) ~= "function" then return false end
+    end
+    return true
+end
+
+-- 原版 ISDestroyCursor:canDestroy（ISDestroyCursor.lua:293-362）不准拆＝true；輔助函式以 class 表當 self 呼叫現行版本
+local function notDestroyable(object, square)
+    local C = ISDestroyCursor
+    if C.isBasementWallAdjacentToTheVoid(C, object) then return true end
+    if C._isDoorWallN(C, object) or C._isDoorWallW(C, object) then -- :297-306 有門的門框牆
+        local isNorth = C._isDoorWallN(C, object)
+        local objects = square:getObjects()
+        for i = 1, objects:size() do
+            local other = objects:get(i - 1)
+            if isNorth and C._isDoorN(C, other) and object ~= other then return true end
+            if (not isNorth) and C._isDoorW(C, other) and object ~= other then return true end
+        end
+    end
+    if not object:getSprite() then return true end
+    if instanceof(object, "IsoWorldInventoryObject") or instanceof(object, "IsoTree") then return true end
+    local props = object:getProperties()
+    if not props then return true end
+    if props:has(IsoFlagType.vegitation) then return true end
+    for _, flag in ipairs(SHEET_ROPE) do
+        if props:has(IsoFlagType[flag]) then return true end
+    end
+    if object:getZ() > 0 and C.isFloorAtTopOfStairs(C, object) then return true end
+    local name = object:getSprite():getName()
+    if name then -- :333-352
+        if BLOCKED_SPRITES[name] then return true end
+        for _, prefix in ipairs(BLOCKED_PREFIXES) do
+            if starts(name, prefix) then return true end
+        end
+        if starts(name, "vegetation_") and not (starts(name, "vegetation_indoor") or starts(name, "vegetation_drying")) then return true end
+    end
+    return props:has(IsoFlagType.solidfloor) and object:getZ() <= 0 -- :360 地面層的地板
+end
+
+local function extraRefusal(action)
+    local item, character = action.item, action.character
+    if item == nil then return nil end
+    local role = character:getRole()
+    if role and role:hasCapability(Capability.UseBuildCheat) then return nil end
+    local sq = item:getSquare()
+    if sq == nil then return nil end
+    -- 比 false 不用 not：Java 端出錯時 Lua 拿到 nil，印一次、其餘照查
+    local allowed = getServerOptions():getBoolean("AllowDestructionBySledgehammer")
+    if allowed == false then return "AllowDestructionBySledgehammer is off" end
+    if allowed == nil then warnOnce("option", "could not read AllowDestructionBySledgehammer; that check is skipped, the others still run.") end
+    local interact = SafeHouse.isSafehouseAllowInteract(sq, character)
+    if interact == false then return "target is in a safehouse that does not allow this player" end
+    if interact == nil then warnOnce("safehouse", "could not check the safehouse permission; that check is skipped, the others still run.") end
+    if math.abs(sq:getZ() - character:getZ()) >= 1 then return "target is on another floor" end
+    if not cursorReady() then
+        warnOnce("cursor", "target-kind check skipped: vanilla ISDestroyCursor shape changed; the other server checks still run.")
+        return nil
+    end
+    if notDestroyable(item, sq) then return "target is not something the sledgehammer may destroy" end
     return nil
 end
 
@@ -184,6 +271,14 @@ local function install()
 
     local function wrapper(self, ...)
         local checked, why = pcall(refusal, self)
+        if checked and why == nil and type(isServer) == "function" and isServer() then
+            local ok, extra = pcall(extraRefusal, self)
+            if ok then
+                why = extra
+            else
+                warnOnce("extra", "could not run the extra server rule checks for a sledgehammer hit; this hit was not checked by them: " .. tostring(extra) .. ".")
+            end
+        end
         if not checked then
             -- 這裡只重拋錯誤值，原始堆疊引擎已先印過；全文先印進 log 再單參重拋（同 MDFX_ReloadSpeedGuard）
             warnOnce("check", "could not check the server rules for a sledgehammer hit; NOT masking it (re-throwing): " .. tostring(why) .. ".")

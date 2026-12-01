@@ -27,6 +27,7 @@ A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix ret
 [*] With many crops (trampled ones included), the farming check every 10 in-game minutes stalls the game or server for a moment (about 40% shorter in our tests, not gone)
 [*] Watering an animal the server no longer knows makes the server error nonstop and the action never ends
 [*] Leashing, tying to a tree, loading into a trailer or hand-feeding an animal the server no longer knows makes the server error
+[*] In multiplayer, the server keeps collecting eggs after the nest box is empty (errors and free Husbandry XP)
 [*] Mod settings reset to defaults after a restart, or all vanish at once
 [*] Multiplayer: kicked back to the main menu when walking, driving or teleporting away from a hen house
 [*] Multiplayer: a burst of crop-related errors right after joining a server
@@ -41,7 +42,7 @@ A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix ret
 [*] A recipe that uses up a bag still holding items (for example garbage bags when building a rain collector barrel, or ripping a sack with Rip Sack) makes the items inside disappear
 [*] On multiplayer servers with very long days (12 hours or longer, real-time days included), everyone sleeping at once gets woken by cold within minutes: hypothermia shows up even indoors at a normal temperature, and nobody sleeps the night through
 [*] Stronger server-side validation: in multiplayer only admins can use the health cheat (an admin feature)
-[*] Stronger server-side validation: in multiplayer, sledgehammer destruction follows the vanilla server rules (you need a sledgehammer; on servers that limit it to safehouses, you must be in one)
+[*] Stronger server-side validation: in multiplayer, sledgehammer destruction follows the vanilla rules (accounts with build cheat permission are exempt)
 [/list]
 📖 [b]Cause, handling, scope and removal notes for every fix:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817840467]Fixes Mod Guide: Fix List & Details[/url]
 

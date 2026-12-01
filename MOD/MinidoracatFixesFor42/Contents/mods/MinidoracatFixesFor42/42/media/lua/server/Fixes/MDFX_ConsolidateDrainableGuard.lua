@@ -66,6 +66,11 @@ client／單人不安裝（`MDFX_Guard.onServer` 的 `isServer()` 閘門）—�
 【不遮蔽不認識的錯誤】
 前置判準，不是 pcall 包裝：合法就原樣呼叫原函式，原函式自己拋的錯原樣外洩。
 
+【診斷 log】
+為了查出是哪種物品觸發，每種「來源→目的」組合印一行，寫出兩邊的物品類型與 Java 類別
+（例 `source=Base.WaterBottle(DrainableComboItem) target=Base.Mov_X(Moveable)`），不是物品時只寫類別；
+每 session 最多 LOG_LIMIT 種組合。先結束動作再印，印的部分出錯只會少一行 log。
+
 【安裝機制】
 `shared/Fixes/MDFX_Guard.lua`：`isServer()` 閘門、形狀檢查、marker 冪等
 （錨在 `update`，兩個 method 同批安裝）、`OnGameBoot` 復查、診斷節流。
@@ -75,6 +80,36 @@ client／單人不安裝（`MDFX_Guard.onServer` 的 `isServer()` 閘門）—�
 或在 `serverStart()` 補上 `start():61` 那道隱含檢查）。
 遊戲更新後跑 `python scripts/check_vanilla_alignment.py` 確認 vanilla 形狀是否已變。
 ]]
+
+local LOG_LIMIT = 8 -- 每 session 最多記幾種「來源→目的」物品類型組合
+local seen, kinds = {}, 0
+
+-- 物品類型與 Java 類別；不是物品時只有類別（nil 是 "nil"）
+local function kind(x)
+    local class = tostring(typeof(x))
+    if instanceof(x, "InventoryItem") then return tostring(x:getFullType()) .. "(" .. class .. ")" end
+    return class
+end
+
+local function report(self)
+    if kinds >= LOG_LIMIT then return end
+    local src, dst = kind(self.drainable), kind(self.intoItem)
+    local key = src .. ">" .. dst
+    if seen[key] then return end
+    seen[key] = true
+    kinds = kinds + 1
+    print("[MinidoracatFixes] ISConsolidateDrainable: source or target is not a DrainableComboItem (source=" .. src .. " target=" .. dst
+        .. "); aborting before any write so the source is not drained into nothing. "
+        .. (kinds == LOG_LIMIT and ("Reached LOG_LIMIT=" .. LOG_LIMIT .. " item type pairs; further pairs are not logged this session. ")
+            or "Further occurrences of this pair suppressed this session. ")
+        .. "See docs/fixes.md MDFX_ConsolidateDrainableGuard")
+end
+
+local function logged(self)
+    if not pcall(report, self) then
+        MDFX_Guard.warnOnce("consolidateDrainableGuard:log", "MDFX_ConsolidateDrainableGuard could not log the item types of a blocked consolidation. See docs/fixes.md MDFX_ConsolidateDrainableGuard")
+    end
+end
 
 MDFX_Guard.wrap({
     name = "consolidateDrainableGuard",
@@ -87,16 +122,15 @@ MDFX_Guard.wrap({
             return instanceof(self.drainable, "DrainableComboItem")
                 and instanceof(self.intoItem, "DrainableComboItem")
         end
-        local MSG = "ISConsolidateDrainable: source or target is not a DrainableComboItem; aborting before any write so the source is not drained into nothing (vanilla ISConsolidateDrainable.lua:33-35). Further occurrences suppressed this session. See docs/fixes.md MDFX_ConsolidateDrainableGuard"
         return {
             update = function(self)
                 if bothUsable(self) then return originals.update(self) end
-                MDFX_Guard.warnOnce("consolidateDrainableGuard", MSG)
                 if self.netAction then self.netAction:forceComplete() end
+                logged(self)
             end,
             complete = function(self)
                 if bothUsable(self) then return originals.complete(self) end
-                MDFX_Guard.warnOnce("consolidateDrainableGuard", MSG)
+                logged(self)
                 return false
             end,
         }

@@ -409,7 +409,7 @@ exithint）。
 |------|------|------|------|------|------|------|
 | MDFX_WorldObjectCheckWeapon | `MDFX_WorldObjectCheckWeapon.lua` | 全域 `ISWorldObjectContextMenu` 在 server 上是 nil；`ISDestroyStuffAction.lua:312`、`ISPickUpGroundCoverItem.lua:35`、`ISRemoveBush.lua:79` 無條件呼叫 `checkWeapon` | 20–140 次/天（最大單項） | 工具最後一擊用壞時動作沒收尾、壞工具不卸裝 | **42.21 已退場**：官方把 `checkWeapon` 搬成 `shared/Items/ItemUtils.lua` 的 `ItemUtils.checkWeapon`，三個呼叫點改呼叫它；偵測到就不安裝 | `test_world_object_check_weapon.lua`（37 項） |
 | MDFX_MilkAnimalGuard | `MDFX_MilkAnimalGuard.lua` | `ISMilkAnimal.lua:70`（同形狀另有 `:92`、`stress():41`） | 爆發日 50–320 次 | 擠奶動畫演完、桶子沒有奶 | 判準改成「桶子存在**且**有流體容器」並修掉 `:41` | `test_milk_animal_guard.lua`（43 項） |
-| MDFX_ConsolidateDrainableGuard | `MDFX_ConsolidateDrainableGuard.lua` | `ISConsolidateDrainable.lua:33` 扣來源、`:35` 目的物缺 `setUsedDelta` | 12 次/3 天 | **部分更新**：液體憑空消失、client 與 server 量不一致（本批唯一資產風險） | `:33` 之前驗兩邊型別，或 `setUsedDelta` 提到 `InventoryItem` 基類 | `test_consolidate_drainable_guard.lua`（41 項） |
+| MDFX_ConsolidateDrainableGuard | `MDFX_ConsolidateDrainableGuard.lua` | `ISConsolidateDrainable.lua:33` 扣來源、`:35` 目的物缺 `setUsedDelta` | 12 次/3 天 | **部分更新**：液體憑空消失、client 與 server 量不一致（本批唯一資產風險） | `:33` 之前驗兩邊型別，或 `setUsedDelta` 提到 `InventoryItem` 基類 | `test_consolidate_drainable_guard.lua`（58 項；`--mutants` 14 個） |
 | MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | `complete()` 入口補上 `isValid:6` 同款 nil guard | `test_clothing_extra_guard.lua`（26 項） |
 | MDFX_MoveablesActionGuard | `MDFX_MoveablesActionGuard.lua` | `ISMoveablesAction.lua:308`（`place` 模式 `item` 為 nil） | 16 次/3 天 | 無——引擎本來就當「動作被拒」（`NetTimedAction.java:159-163`），只有 log 噪音 | `:308` 之前檢查 `item` | `test_moveables_action_guard.lua`（28 項） |
 | MDFX_LockDoorsGuard | `MDFX_LockDoorsGuard.lua` | `ISLockDoors.lua:46` 對 `VehiclePart` 做 `..` | 2 次/8 天 | 車門只鎖到一半（邊走邊寫留下部分更新） | `:46` 的 `part` 包上 `tostring`（像 `:42`） | `test_lock_doors_guard.lua`（33 項） |
@@ -444,9 +444,7 @@ exithint）。
 | MilkAnimalGuard | 形狀判準永真（吞掉一切） | 15 項 |
 | MilkAnimalGuard | 形狀判準永假（守衛失效） | 12 項 |
 | MilkAnimalGuard | 診斷節流拆掉 | 1 項 |
-| ConsolidateDrainableGuard | 型別判準永真（守衛失效） | 14 項（部分更新全部復發） |
-| ConsolidateDrainableGuard | 只驗來源、不驗目的物 | 11 項 |
-| ConsolidateDrainableGuard | `complete` 那道防線拆掉 | 3 項 |
+| ConsolidateDrainableGuard | `--mutants` 14 個：不載入、只看目的物、`update` 不結束動作、`complete` 回 true 或不記、取類型不先判物品、不寫類別、來源與目的對調、同組合不節流、沒有組合上限或上限說明、取類型不包 `pcall`、`MDFX_Guard` 閘門與 marker | 全部抓到 |
 | ClothingExtraGuard | nil 判準拆掉 | 7 項 |
 | ClothingExtraGuard | 回傳值改成 true（不走 Reject） | 2 項 |
 | MoveablesActionGuard | 形狀判準拆掉 | 7 項 |
@@ -457,9 +455,9 @@ exithint）。
 
 ### 殘留風險
 
-`ISConsolidateDrainable` 實際被當成目的物的是什麼型別，log 判斷不出來
-（只知道它沒有 `setUsedDelta`）。玩家實際損失量要在隔離環境實測才能宣稱，
-不做量化推測。
+診斷行在原本的 `source or target is not a DrainableComboItem` 後面加上兩邊的物品類型與 Java 類別（待發版）：`(source=<全名>(<類別>) target=<全名>(<類別>))`，不是物品時只寫類別（nil 寫 `nil`）。
+同一種「來源→目的」組合一 session 印一行，最多 8 種，第 8 種另附 `Reached LOG_LIMIT=8 item type pairs`；取類型出錯時改印一次 `could not log the item types`，動作照樣中止。
+舊版沒寫兩邊的物品類型，正式服的 24 次看不出是哪種「來源→目的」組合。玩家實際損失量要在隔離環境實測才能宣稱，不做量化推測。
 
 ---
 
@@ -1376,6 +1374,67 @@ marker），某一個形狀變了只影響它自己。
 ### 可退場條件
 
 四個各自獨立：官方在哪個 class 的 `complete`（或 `isValid`）補上 `self.animal` 的 nil 檢查，就把那一個移出。
+
+---
+
+## MDFX_HutchGrabEggGuard — 撿蛋時巢箱已經空了，伺服器照樣去拿下一顆（每次三段錯誤、白給經驗）
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `server/Fixes/MDFX_HutchGrabEggGuard.lua` |
+| 影響版本 | Build 42.22.2 實測（原版 `shared/TimedActions/Animals/ISHutchGrabEgg.lua`，反編譯快照 `42.22.2-20261109`）；正式服 log 從 2026-08 起就有 |
+| 端 | 多人伺服器，只在 `isServer()` 安裝（單人巢空時動作就停，不會發生） |
+| 類型 | 前置判準包裝原版 `animEvent`：伺服器要拿蛋時巢是空的，就結束動作；一 session 一行診斷 |
+| 狀態 | **現役**（待發版） |
+| 官方回報 | 還沒回報 |
+
+### 症狀
+
+多人遊戲撿蛋時，伺服器 log 出現一段 `IndexOutOfBoundsException`，接著兩段 `AddItem`／`sendAddItemToContainer` 收到 nil 的錯誤，每次三段；同一次撿蛋可能連發。
+正式服 `DebugLog-server`：1,327 次、37 個檔（2026-08～11-25）；42.22.2 起 416 次，單檔最多 276 次，相鄰間隔 0.53～0.74 秒。
+每一次也給和真的拿到一顆蛋相同的畜牧經驗。
+
+### 根因（行號為 42.22.2 原版 Lua 與反編譯快照）
+
+- 多人撿蛋由伺服器拿蛋：`serverStart`（`:46-49`）用 `emulateAnimEvent` 每 timePerEgg×20 毫秒（預設 800 ms）送一次 `"update"`；
+  `animEvent`（`:51-61`）每次直接 `removeEgg(0)` → `hutch:sync()` → 給 1 點畜牧經驗 → `AddItem(egg)` → `sendAddItemToContainer`，不看巢裡還有沒有蛋。
+- 撿的途中巢被清空（別人先撿走、小雞孵化拿掉蛋）時，伺服器下一次 `"update"` 打到空巢：`NestBox.removeEgg` 直接 `eggs.remove(index)`（`IsoHutch.java:1219-1221`），
+  空清單拋 `IndexOutOfBoundsException`。Java 方法的例外被記 log 後 Lua 拿到 nil、照樣往下跑（`MethodCaller.java:29-43`），`AddItem(nil)` 與 `sendAddItemToContainer` 又各拋一次。
+- 正式服同一次撿蛋連發的條件沒重現。
+
+### 修法
+
+只在 `isServer()` 包裝 `ISHutchGrabEgg.animEvent`。只有事件是 `"update"`、巢箱在、而且 `getEggsNb()` 恰好是 0 時改道：
+照原版這一刻也會送的 `hutch:sync()` 同步一次，再用 `self.netAction:forceComplete()` 結束動作
+（原版擠奶等動作的寫法，`ISMilkAnimal.lua:62`），不拿蛋、不給經驗、印一行。其餘（有蛋、別的事件、巢箱是 nil、`getEggsNb()` 讀不到）一律原樣呼叫原函式；
+讀蛋數本身出錯時另印一次，也照原版。
+
+### 與原版的差異
+
+- 巢裡有蛋時完全照原版。改道的那一次原版只會拋錯、白給經驗，沒有拿到任何東西。
+- 包在同一個函式外面、照呼叫前後蛋數計數的 MOD（例：任務的撿蛋計數）看到的結果和原版相同。
+- 巢箱是 nil 時原版自己拋錯，沒有實據，不承接。
+
+### Log
+
+```
+[MinidoracatFixes] MDFX_HutchGrabEggGuard: the nest box was already empty when the server went to take the next egg; ended the action without taking one. Further occurrences suppressed this session. See docs/fixes.md MDFX_HutchGrabEggGuard
+```
+
+每次開機第一次改道時一行（`server-console.txt`）。另有 `… MDFX_HutchGrabEggGuard could not read the nest box egg count; vanilla behavior kept: …`：讀蛋數出錯，一次，照原版跑；
+和 `MDFX_Guard` 的 `NOT installed`：包裝目標不在。兩種都要回頭對版。
+
+### 驗證
+
+離線：`lua scripts/test_hutch_grab_egg_guard.lua`（照載本機原版 `ISHutchGrabEgg.lua`，巢箱、背包與經驗用 Lua 模擬，38 項）；`--mutants` 17 個突變都要被抓到。
+
+實機（42.22.2，9950X3D，`fixes-e2e` 的 `hutch-egg-empty` 情境；另見 `fxeg-mp-1201a`）：舊版對照 `fxhe-ctl-1201c` 重現了和正式服相同的空巢例外與白給的經驗；
+修正組 `fxhe-fix-1201a`（暫時 commit `54c718d8`）`RESULT PASS`：空巢例外 0 段、經驗與蛋數不變、伺服器只印一行診斷，開服後沒有其他例外。
+
+### 可退場條件
+
+官方在 `animEvent` 拿蛋之前檢查巢裡還有沒有蛋。`check_vanilla_alignment.py` 的退場提示（`animEvent` 裡出現 `getEggsNb`）
+出現時，重跑實機的空巢對照組。42.23.0 RC1（讀碼）孵化不再從巢移除蛋，「孵化清空巢」這條觸發消失，剩兩人搶最後一顆，守衛照樣要。
 
 ---
 
@@ -2584,8 +2643,8 @@ log 上限與上限提示；出錯後停用並只印一次；多人客戶端不�
 | 檔案 | `server/Fixes/MDFX_SledgehammerGuard.lua` |
 | 影響版本 | Build 42.22.2 實測（原版 `shared/TimedActions/ISDestroyStuffAction.lua`，反編譯快照 `42.22.2-20261109`）；殘骸拆不掉在 42.20 就有（見 `MDFX_MultiTileFurniture`） |
 | 端 | 多人伺服器與單人（放 `server/`，沒有 `isServer()` 閘門；多人客戶端不安裝：大錘的 `complete` 在伺服器跑） |
-| 類型 | 一、原版**靜默不移除**：只在原版完成之後補移除被敲的那一片。二、強化伺服器端驗證：原函式之前照原版 42.22 的伺服器規則檢查一次 |
-| 狀態 | **現役**（`42.22.2-0.18.0` 起） |
+| 類型 | 一、原版**靜默不移除**：只在原版完成之後補移除被敲的那一片。二、強化伺服器端驗證：大錘拆除照原版的規則檢查（多人伺服器另照原版右鍵選單與大錘游標的規則） |
+| 狀態 | **現役**（`42.22.2-0.18.0` 起；四道規則待發版） |
 | 官方回報 | 缺片拆不掉：[#103627](https://theindiestone.com/forums/topic/103627-x/)（2026-12-01 開串）；舊串 [#84783](https://theindiestone.com/forums/topic/84783-x/?do=findComment&comment=499237)、[#99673](https://theindiestone.com/forums/topic/99673-x/?do=findComment&comment=499239)、[#100571](https://theindiestone.com/forums/topic/100571-x/?do=findComment&comment=499241) 留言連過去。伺服器規則那半還沒回報 |
 
 ### 症狀
@@ -2612,6 +2671,18 @@ log 上限與上限提示；出錯後停用並只印一次；多人客戶端不�
 目標是 nil 時不檢查，交給原函式（原版自己回 false）。檢查本身出錯（引擎 API 變了）時印一次、原樣重拋，不呼叫原函式：檢查照原版的寫法，原版的 `complete` 在同一處也會出錯。
 拒絕時每次記一行（每個連線有上限）；目標已經不在格子上（例：別人先拆掉了）時原版同樣回 false，不是違規，不記。
 
+**原函式之前，多人伺服器再查四道**（使用者 2026-12-01 同意）：上面兩道放行後，照原版右鍵選單與大錘游標的規則依序再檢查：
+
+1. 伺服器選項 `AllowDestructionBySledgehammer`（原版選單 `ISWorldObjectContextMenuLogic.java:1204`）。
+2. 目標所在的安全屋允不允許這位玩家互動（`SafeHouse.isSafehouseAllowInteract`，原版選單 `:564`、`:1128` 用同一個值）。
+3. 目標和角色在不在同一層。
+4. 原版大錘游標給不給拆這種目標（`server/BuildingObjects/ISDestroyCursor.lua:293-362` 的 `canDestroy`）：樹、地上的物品、植物、繩梯、
+   樓梯頂的地板、還有門的門框牆、地下室臨虛空的牆、幾種指定圖塊與圖塊字首、地面層的地板都不給。
+
+不過就回 false、不呼叫原函式，記一行（和上面兩道共用每個連線的額度）。有 `UseBuildCheat` 的帳號四道都不檢查；單人不檢查。
+第 4 道呼叫現行 `ISDestroyCursor` 的輔助函式（改了它們的 MOD 照樣生效），`canDestroy` 本體照原版 42.22.2。
+讀不到選項或安全屋權限、`ISDestroyCursor` 形狀不符、或這四道的檢查本身出錯時，各印一次（見 Log）。
+
 **原函式之後（缺片的多格物件）**：
 
 1. 回傳值不是 `true` 就照回，不做任何事（原版或別的 MOD 判定不能拆）。
@@ -2637,6 +2708,8 @@ component 的內容（製作中的材料、液體）沒倒，單片移除會連�
 - 原本敲不掉的缺片多格圖塊物件（巨石、一般家具），敲哪一片就少哪一片；同一組剩下的其他片不動，要一片一片敲。
 - 完整的多格物件、單格物件、被拒絕的大錘動作都照原版：正常情況引擎只被呼叫一次，結果不變。原函式回 true 卻留著整組都在的多格物件時也不碰。
 - 原函式是原版時，原函式之前的檢查和原版自己的檢查結果相同。載入整支取代 `complete` 的 MOD 時，不符合原版 42.22 伺服器規則的大錘拆除照原版拒絕（使用者 2026-11-11 同意）。
+- 多人伺服器上，不符合原版選單與游標那四道規則的大錘拆除拒絕（使用者 2026-12-01 同意）。有 `UseBuildCheat` 的帳號不受這四道限制
+  （原版選單在 `AllowDestructionBySledgehammer` 關掉時對所有人都不顯示拆除；這裡給有建造作弊權限的帳號例外）。
 - 除錯模式下背包沒有大錘時，原版的檢查會建一把臨時大錘（`:17-19`）；本補丁先檢查一次，等於多建一把。只在除錯模式。
 - 一組的其他格子有沒載入的、而載入的那幾格都不缺時不介入，照原版敲不掉（分不出是缺片還是沒載入；玩家身邊的格子都載入，沒有實測到這種情況）。
 - 沒有改的原版行為：缺片的多格家具仍然撿不起來、拆解不了（原版 `ISMoveableSpriteProps:getSpriteGridInfo` 找不齊就不給撿，實機 `canPickUpMoveable=false`）；
@@ -2654,6 +2727,8 @@ component 的內容（製作中的材料、液體）沒倒，單片移除會連�
 - NicksSledgehammerFix（3780532913）在 `shared/` 整支取代 `complete`；本檔在 `server/`，載入較晚，包到的是它的版本（實機一起載入通過）。
 - MinidoracatSafehouseFor42 在開服時把 `complete` 再包一層（`Permissions.lua` 的 `wrapCompleteCells`），沒有建造權限時回 false、不呼叫內層：本補丁不會跑。
   包裝先後反過來也擋得住：本補丁在外層時，規則過了才呼叫內層，安全屋在內層照樣回 false；殘片處理看的是整條鏈的回傳值（離線測試兩種先後都驗，實機驗安全屋在外層）。
+- 讓原版游標不給拆的目標也能拆的 MOD，在多人伺服器上會被第 4 道擋，伺服器 log 會出現 `refused a sledgehammer hit (target is not something the sledgehammer may destroy)`；
+  只改輔助函式的 MOD（例：Excavation 放行地下室的牆）不受影響。
 
 ### Log
 
@@ -2661,17 +2736,26 @@ component 的內容（製作中的材料、液體）沒倒，單片移除會連�
   ——每次開機第一次介入時印一行（多人在 `server-console.txt`，單人在 `console.txt`）。
 - `[MinidoracatFixes] MDFX_SledgehammerGuard refused a sledgehammer hit (<規則>) on <圖塊> at <x>,<y>,<z> by player="<名稱>" onlineID=<n> steamid~<SteamID> (#n). …`
   ——原函式之前的檢查拒絕時每次一行，每個連線每次開機最多 20 行，之後印一行 `reached LOG_LIMIT for player=… onlineID=… steamid~…; further refused sledgehammer hits from this connection are not logged this session.`。
-  規則是 `no usable sledgehammer within reach` 或 `SledgehammerOnlyInSafehouse outside an allowed safehouse`。名稱由客戶端提供，認人看 SteamID。
+  規則是 `no usable sledgehammer within reach`、`SledgehammerOnlyInSafehouse outside an allowed safehouse`，多人伺服器另有
+  `AllowDestructionBySledgehammer is off`、`target is in a safehouse that does not allow this player`、`target is on another floor`、
+  `target is not something the sledgehammer may destroy`。名稱由客戶端提供，認人看 SteamID。
   SteamID 是近似值（伺服器的 Lua 讀不到完整數字，捨入到 16 的倍數）；精確值看伺服器 `Logs/*_user.txt` 裡這位玩家 `fully connected` 那一行（開頭是 SteamID）。
 - `[MinidoracatFixes] MDFX_SledgehammerGuard could not log a refused sledgehammer hit. …`——記拒絕行時出錯，一次；那一下照樣拒絕。
 - `[MinidoracatFixes] MDFX_SledgehammerGuard could not check the server rules for a sledgehammer hit; NOT masking it (re-throwing): …`——檢查本身出錯，一次；原錯誤照樣拋出（原版在同一處也會出錯），這一下不拆。
+- `[MinidoracatFixes] MDFX_SledgehammerGuard could not run the extra server rule checks for a sledgehammer hit; this hit was not checked by them: …`——
+  多人伺服器的四道檢查本身出錯，一次。看到這一行＝那四道沒在運作，回頭對版。
+- `[MinidoracatFixes] MDFX_SledgehammerGuard could not read AllowDestructionBySledgehammer; that check is skipped, the others still run. …`、
+  `… could not check the safehouse permission; that check is skipped, the others still run. …`——讀到 nil（Java 端出錯），各一次；那一道沒在運作，回頭對版。
+- `[MinidoracatFixes] MDFX_SledgehammerGuard target-kind check skipped: vanilla ISDestroyCursor shape changed; the other server checks still run. …`——
+  找不到原版游標或它的輔助函式，一次；第 4 道沒在運作，其他照樣檢查。
 - `[MinidoracatFixes] MDFX_SledgehammerGuard could not check for or remove a leftover piece; vanilla result kept: …`——自己那段出錯、或單片移除之後物件還在（`… is still on its square after the single-piece removal`），照原版結果，一次。
   沒有敲殘缺物件卻看到這一行＝檢查用到的引擎方法變了，本補丁已經不運作，回頭對版（`check_vanilla_alignment.py` 的依賴符號會先轉紅）。
 - `[MinidoracatFixes] MDFX_SledgehammerGuard NOT installed: vanilla ISDestroyStuffAction shape changed; …`——包裝目標不在，回頭對版。
 
 ### 驗證
 
-離線：`lua scripts/test_sledgehammer_guard.lua`（照載原版 `ISDestroyStuffAction.lua`，Java 端的格子、圖塊組與兩種移除用 Lua 模擬，101 項）；`--mutants` 42 個突變都要被抓到。
+離線：`lua scripts/test_sledgehammer_guard.lua`（照載原版 `ISDestroyStuffAction.lua` 與 `ISDestroyCursor.lua`，Java 端的格子、圖塊組與兩種移除用 Lua 模擬，229 項；
+第 4 道和原版 `canDestroy` 在 42 個樣本上逐一比對）；`--mutants` 82 個突變都要被抓到。
 
 實機（42.22.2，9950X3D，`fixes-e2e` 的 `broken-multitile` 情境；伺服器在 Muldraugh 主街旁的空地照圖塊自己的 SpriteGrid 擺一顆完整的 2×2 巨石、
 一顆只剩 `boulders_19`＋`boulders_16` 的巨石、一張只剩一片的雙格長椅，客戶端用原版大錘游標敲）：
@@ -2685,14 +2769,20 @@ component 的內容（製作中的材料、液體）沒倒，單片移除會連�
   `complete` 回 false、殘缺巨石還在、本補丁沒印診斷行；還原後照常敲得掉。
 - 伺服器規則（`fxbm-fix-srv-mp-1111i`，同一個暫時 commit；伺服器在大錘動作完成前把角色的大錘拿走，再敲完整巨石）：`RESULT PASS steps=11 checks=12`。
   `complete` 回 false、巨石兩端都還在、拒絕行恰一行（`no usable sledgehammer within reach`）；之後殘片與長椅照常敲掉。
-- 沒有實機驗的：`SledgehammerOnlyInSafehouse`、規則檢查本身出錯、沒載入的格子、圖塊組的空位置、單片移除失敗，只有離線測試。
+- 多人伺服器多查的四道（2026-12-01，`fixes-e2e` 的 `sledge-rules` 情境，暫時 commit `54c718d8`，和收錄版只差一行註解；兩個客戶端，B 不是 A 的安全屋成員，
+  敲第一個目標前伺服器關掉 `AllowDestructionBySledgehammer`、敲完再打開）：`fxsr-rules-1201b` `RESULT PASS`。B 敲四個目標各被拒絕一次，原因依序是 `AllowDestructionBySledgehammer is off`、
+  `target is not something the sledgehammer may destroy`、`target is on another floor`、`target is in a safehouse that does not allow this player`，
+  兩端圖塊都還在、拒絕行恰四行；椅子、樓上的地板、自己是成員的安全屋照常敲掉。有 `UseBuildCheat` 的帳號（`fxsr-cheat-1201b`）四個都敲得掉、沒有拒絕行；
+  單人（`fxsr-sp-1201a`）不查這四道。三輪伺服器開服後都沒有例外，沒有 `target-kind check skipped`、`could not run the extra server rule checks`、`NOT installed`。
+  同一個暫時 commit 重跑 `broken-multitile`（`fxbmr-fix-mp-1201b`、`fxbmr-fix-sh-mp-1201b`，這次沒載 NicksSledgehammerFix）：結果和上面相同。
+- 沒有實機驗的：`SledgehammerOnlyInSafehouse`、規則檢查本身出錯、伺服器選項或安全屋讀不到、樓層判定的邊界值、沒載入的格子、圖塊組的空位置、單片移除失敗，只有離線測試。
 
 ### 可退場條件
 
 缺片的多格物件：官方讓缺片的多格物件拆得掉：`transmitRemoveItemFromSquare` 對找不齊的整組不再回 -1，或大錘改用別的移除方式。到時原版在第 2 步就移掉了，本補丁自動不介入。
 `check_vanilla_alignment.py` 的爆點轉 CHANGED 時，重跑 E2E `broken-multitile` 的對照組：`hit-broken-*` 的殘片被原版敲掉了，就移出這一段。
-伺服器規則：常見的整支取代 `complete` 的 MOD 都帶上原版 42.22 的那兩道規則時可以拿掉；原函式是原版時這一段和原版同結果，留著無害。
-原版改了那兩道規則（指紋的依賴符號轉紅）時，照新的寫法改，或拿掉。
+伺服器規則：兩道那一段在常見的整支取代 `complete` 的 MOD 都帶上原版 42.22 的那兩道規則時可以拿掉；四道那一段在官方調整大錘拆除的規則時重新評估
+（`check_vanilla_alignment.py` 會提醒）。原函式是原版時兩道那一段和原版同結果，留著無害。原版改了規則（指紋的依賴符號轉紅）時，照新的寫法改，或拿掉。
 
 ---
 

@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import types
 
 DEFAULT_PZ_HOME = r"D:/SteamLibrary/steamapps/common/ProjectZomboid"
 
@@ -43,6 +44,51 @@ NO_LIST_REORDER = (
     r"(?![\s\S]*// Method java/util/ArrayList\.addAll:\(ILjava/util/Collection;\)Z)(?![\s\S]*ListIterator)"
     r"(?![\s\S]*// Method java/util/Collections\.)(?![\s\S]*\.sort:)"
 )
+
+
+# Lua 詞法：註解與字串整段吃掉（註解丟掉），其餘名稱、數字、兩三個字元的運算子各一個 token，再其餘一個字元一個
+LUA_LEX = re.compile(r"""--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|[A-Za-z_]\w*|\d+(?:\.\d+)?|==|~=|<=|>=|\.\.\.?|::|\S""")
+
+
+def lua_tokens(code):
+    return [(m.group(), m.start()) for m in LUA_LEX.finditer(code) if not m.group().startswith("--")]
+
+
+class LuaShape:
+    """一段 Lua 原文的 token 序列。整檔照同樣的詞法切 token 後，要找得到一模一樣的連續序列：
+    空白與註解可以不同；插入、刪掉、改動或註解掉任何程式都找不到。"""
+
+    def __init__(self, code):
+        self.toks = [t for t, _ in lua_tokens(code)]
+
+    def search(self, content):
+        toks = lua_tokens(content)
+        n = len(self.toks)
+        for i in range(len(toks) - n + 1):
+            if toks[i][0] == self.toks[0] and [t for t, _ in toks[i:i + n]] == self.toks:
+                return types.SimpleNamespace(start=lambda pos=toks[i][1]: pos)
+        return None
+
+    def __str__(self):
+        return "LuaShape(" + " ".join(self.toks[:8]) + " …)"
+
+
+_FN = "function f(a)\n\tif not a then return false end\n\tfor i=1,n do end\nend"
+_SHAPE = LuaShape(_FN)
+assert _SHAPE.search("function f(a) -- note\n  if not a then  return false end --[[ x ]]\n  for i = 1 , n do end\nend"), "LuaShape: 只改空白與註解要找得到"
+assert not _SHAPE.search("function f(a)\n\t-- if not a then return false end\n\tfor i=1,n do end\nend"), "LuaShape: 註解掉一行要找不到"
+assert not _SHAPE.search("function f(a)\n\t--[[\n\tif not a then return false end\n\t--]]\n\tfor i=1,n do end\nend"), "LuaShape: 註解掉一段要找不到"
+assert not _SHAPE.search("function f(a)\n\tif not a then return false end\n\tif b then return false end\n\tfor i=1,n do end\nend"), "LuaShape: 插入一行要找不到"
+assert not _SHAPE.search("function f(a)\n\tif nota then return false end\n\tfor i=1,n do end\nend"), "LuaShape: 兩個名稱黏在一起要找不到"
+assert not _SHAPE.search("function f(a)\n\tif not a then return false end --[[x]] if b then return false end --[[y]]\n\tfor i=1,n do end\nend"), "LuaShape: 夾在兩段區塊註解之間的新程式要找不到"
+assert not _SHAPE.search("--[[\n" + _FN + "\n]]\nlocal x = '--'"), "LuaShape: 整支函式被註解包住要找不到"
+assert _SHAPE.search('local s = "abc\\\n--[["\n' + _FN + "\n--[[ note ]]"), "LuaShape: 反斜線接換行的字串裡的 --[[ 不算註解"
+
+# 兩個高度相比（大錘退場提示用）：一個 getZ() 與另一個 getZ() 之間是比較或相減，右邊可包一層函式；括號內與運算子前後可有空白、換行
+Z_COMPARE = r"getZ\(\s*\)\s*\)?\s*(?:~=|==|-|[<>]=?)\s*(?:[\w.]+\(\s*)?[\w.]+[:.]getZ\(\s*\)"
+for _want, _src in [(True, "math.floor(a:getZ() ) ~= math.floor( b:getZ() )"), (True, "if a:getZ( ) ~=\n    b:getZ() then"),
+                    (True, "math.abs(a:getZ() - b.c:getZ()) >= 1"), (False, "if a:getZ() > 0 then record(b:getZ()) end")]:
+    assert bool(re.search(Z_COMPARE, _src)) == _want, "Z_COMPARE: " + _src
 
 # 每條修復的指紋。pattern 都是對「整檔內容」的 regex search。
 FIXES = [
@@ -1670,6 +1716,120 @@ FIXES = [
         ],
     },
     {
+        "name": "MDFX_SledgehammerGuard（前之二：多人伺服器多查的四道）",
+        "file": "media/lua/shared/TimedActions/ISDestroyStuffAction.lua",
+        "exithint": [
+            # complete 的拆除規則有變動時提醒對版：complete 裡出現選項、安全屋互動、兩個高度相比或游標的 canDestroy
+            r"function ISDestroyStuffAction:complete\(\)(?:(?!\nfunction )[\s\S])*?"
+            r"(?:AllowDestructionBySledgehammer|isSafehouseAllowInteract|canDestroy|" + Z_COMPARE + ")",
+        ],
+    },
+    {
+        "name": "MDFX_SledgehammerGuard（目標種類：照抄原版游標的 canDestroy）",
+        "file": "media/lua/server/BuildingObjects/ISDestroyCursor.lua",
+        "depends": [
+            # 守衛以 class 表當 self 呼叫這六個輔助函式（改了它們的 MOD 照樣生效）；任一個不在，守衛只跳過目標種類這一道
+            r"function ISDestroyCursor:isBasementWallAdjacentToTheVoid\(object\)",
+            r"function ISDestroyCursor:_isDoorWallN\(object\)",
+            r"function ISDestroyCursor:_isDoorWallW\(object\)",
+            r"function ISDestroyCursor:_isDoorN\(object\)",
+            r"function ISDestroyCursor:_isDoorW\(object\)",
+            r"function ISDestroyCursor:isFloorAtTopOfStairs\(object\)",
+            # canDestroy 全文（:293-362）連續比對、註解與空白不算：任何增刪改都轉紅，
+            # notDestroyable 與 test_sledgehammer_guard.lua 的 S15 樣本要跟著重新對照
+            LuaShape("""
+function ISDestroyCursor:canDestroy(object)
+	if self:isBasementWallAdjacentToTheVoid(object) then
+		return false
+	end
+	if self:_isDoorWallN(object) or self:_isDoorWallW(object) then
+		local isNorth = self:_isDoorWallN(object)
+		local objects = object:getSquare():getObjects()
+		for i=1,objects:size() do
+			local object2 = objects:get(i-1)
+			if isNorth and self:_isDoorN(object2) and object ~= object2 then return false end
+			if (not isNorth) and self:_isDoorW(object2) and object ~= object2 then return false end
+		end
+	end
+	if self.dismantle then
+		return object and instanceof(object, "IsoThumpable") and object:isDismantable()
+	end
+	if not object or not object:getSquare() or not object:getSprite() then return false end
+	if instanceof(object, "IsoWorldInventoryObject") then return false end
+	if instanceof(object, "IsoTree") then return false end
+	local square = object:getSquare()
+	local props = object:getProperties()
+	if not props then return false end
+	if props:has(IsoFlagType.vegitation) then return false end
+	if props:has(IsoFlagType.climbSheetTopW) or props:has(IsoFlagType.climbSheetTopE) or
+			props:has(IsoFlagType.climbSheetTopN) or props:has(IsoFlagType.climbSheetTopS) or
+			props:has(IsoFlagType.climbSheetW) or props:has(IsoFlagType.climbSheetE) or
+			props:has(IsoFlagType.climbSheetN) or props:has(IsoFlagType.climbSheetS) then
+		return false
+	end
+	if object:getZ() > 0 and self:isFloorAtTopOfStairs(object) then return false end
+	local spriteName = object:getSprite():getName()
+	if spriteName then
+		if spriteName == "advertising_01_14" then return false end
+		if spriteName == "lighting_outdoor_01_16" then return false end
+		if spriteName == "lighting_outdoor_01_17" then return false end
+		if luautils.stringStarts(spriteName, 'blends_natural_02') then return false end
+		if luautils.stringStarts(spriteName, 'blends_grassoverlays') then return false end
+		if luautils.stringStarts(spriteName, 'd_') then return false end
+		if luautils.stringStarts(spriteName, 'e_') then return false end
+		if luautils.stringStarts(spriteName, 'f_') then return false end
+		if luautils.stringStarts(spriteName, 'vegetation_') and not (luautils.stringStarts(spriteName, 'vegetation_indoor') or luautils.stringStarts(spriteName, "vegetation_drying")) then return false end
+		if luautils.stringStarts(spriteName, 'trash_01') then return false end
+		if luautils.stringStarts(spriteName, 'street_curbs') then return false end
+	end
+	if not square:isCouldSee(self.player) then
+		if self:couldSeeOpposite(object, square) then return true end
+		return false
+	end
+	if props:has(IsoFlagType.solidfloor) then return object:getZ() > 0 end
+	return true
+end
+"""),
+        ],
+    },
+    {
+        "name": "MDFX_SledgehammerGuard（依賴：安全屋互動權限）",
+        "class": "zombie.iso.areas.SafeHouse",
+        "depends": [
+            # SafeHouse.java:245-260：不在安全屋、有 CanGoInsideSafehouses、開戰中或成員都回 true；原版選單（ISWorldObjectContextMenuLogic.java:564）取同一個值
+            r"public static boolean isSafehouseAllowInteract\(zombie\.iso\.IsoGridSquare, zombie\.characters\.IsoPlayer\);",
+        ],
+    },
+    {
+        "name": "MDFX_SledgehammerGuard（依賴：伺服器選項 AllowDestructionBySledgehammer，預設 true）",
+        "class": "zombie.network.ServerOptions",
+        "depends": [
+            r"// String AllowDestructionBySledgehammer\s+\d+: iconst_1\s+",
+        ],
+    },
+    {
+        "name": "MDFX_SledgehammerGuard（依據：原版選單在多人遊戲看 AllowDestructionBySledgehammer）",
+        "class": "zombie.iso.ISWorldObjectContextMenuLogic",
+        "depends": [
+            r"private static void doDestroyMenu\((?:(?!\n  \S)[\s\S])*?// String AllowDestructionBySledgehammer",
+        ],
+    },
+    {
+        "name": "MDFX_SledgehammerGuard（依賴：地下室臨虛空牆，原版游標的輔助函式呼叫）",
+        "class": "zombie.iso.IsoCell",
+        "depends": [
+            r"public static boolean isBasementWallAdjacentToTheVoid_North\(zombie\.iso\.IsoObject\);",
+            r"public static boolean isBasementWallAdjacentToTheVoid_West\(zombie\.iso\.IsoObject\);",
+        ],
+    },
+    {
+        "name": "MDFX_SledgehammerGuard（依賴：有建造作弊權限的帳號不檢查四道規則）",
+        "class": "zombie.characters.Capability",
+        "depends": [
+            r"public static final zombie\.characters\.Capability UseBuildCheat;",
+        ],
+    },
+    {
         "name": "MDFX_SledgehammerGuard（成因：伺服器的安全移除，多格物件找不齊整組就回 -1）",
         "class": "zombie.iso.IsoGridSquare",
         "crash": [
@@ -1797,6 +1957,50 @@ FIXES = [
         "class": "zombie.characters.IsoPlayer",
         "depends": [
             r"public java\.lang\.String getUsername\(\);",
+        ],
+    },
+    # ── MDFX_HutchGrabEggGuard：撿蛋時巢箱已經空了，伺服器照樣去拿下一顆 ─────────────
+    {
+        "name": "MDFX_HutchGrabEggGuard",
+        "file": "media/lua/shared/TimedActions/Animals/ISHutchGrabEgg.lua",
+        "crash": [
+            # :53-56 拿蛋前不看巢裡還有沒有蛋。行變了＝官方動了拿蛋，重跑 E2E egg-empty 對照組
+            r'if event == "update" then\s*local egg = self\.nestbox:removeEgg\(0\)\s*self\.hutch:sync\(\)\s*addXp\(self\.character, Perks\.Husbandry, 1\)',
+        ],
+        "depends": [
+            # 包裝目標與參數
+            r"function ISHutchGrabEgg:animEvent\(event, parameter\)",
+            # 伺服器每 timePerEgg×20 毫秒送一次 "update"（:46-49）
+            r'emulateAnimEvent\(self\.netAction, period, "update", nil\)',
+            # 伺服器上 self.nestbox 是伺服器的巢箱（:84-85）
+            r"o\.nestbox = hutch:getNestBox\(nestbox\)",
+            # 伺服器上 getDuration 回 -1（:70-71）：守衛改道時用 forceComplete 結束動作（同原版擠奶）
+            r"elseif isServer\(\) then\s*return -1;",
+        ],
+        "exithint": [
+            # 官方在拿蛋前看蛋數的跡象
+            r"function ISHutchGrabEgg:animEvent\((?:(?!\nfunction )[\s\S])*?getEggsNb",
+        ],
+    },
+    {
+        "name": "MDFX_HutchGrabEggGuard（成因與依賴：巢箱的蛋數與拿蛋）",
+        "class": "zombie.iso.objects.IsoHutch$NestBox",
+        "crash": [
+            # IsoHutch.java:1219-1221：直接 eggs.remove(index)，空清單拋 IndexOutOfBounds
+            r"public zombie\.inventory\.types\.Food removeEgg\(int\);\s+Code:\s+0: aload_0\s+1: getfield\s+#\d+\s+// Field eggs:Ljava/util/ArrayList;\s+"
+            r"4: iload_1\s+5: invokevirtual #\d+\s+// Method java/util/ArrayList\.remove:\(I\)Ljava/lang/Object;",
+        ],
+        "depends": [
+            r"public int getEggsNb\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_HutchGrabEggGuard（依賴：結束伺服器上的動作）",
+        "class": "zombie.core.NetTimedAction",
+        "depends": [
+            # NetTimedAction.java:173-175：把 endTime 設成現在
+            r"public void forceComplete\(\);\s+Code:\s+0: aload_0\s+1: invokestatic\s+#\d+\s+// Method zombie/GameTime\.getServerTimeMills:\(\)J\s+"
+            r"4: putfield\s+#\d+\s+// Field endTime:J",
         ],
     },
     # ── MDFX_ConsumedContainerGuard：配方把裝著東西的容器物品當材料用掉，裡面的東西跟著消失 ─────────────
@@ -2313,9 +2517,13 @@ def main():
                 problems += 1
 
         for pat in fix.get("depends", []):
-            m = re.search(pat, content)
+            m = pat.search(content) if isinstance(pat, LuaShape) else re.search(pat, content)
             if m:
                 print(f"  OK       依賴符號仍在（:{line_of(content, m)}）")
+            elif isinstance(pat, LuaShape):
+                print(f"  CHANGED  原版本體已變：{pat}")
+                print("           修復照樣安裝、照的是舊版的副本：重新對照，跟著改照抄的那段與測試樣本")
+                problems += 1
             else:
                 print(f"  CHANGED  依賴符號消失：/{pat}/")
                 print("           修復不會安裝（線上印 NOT installed），需要改寫")

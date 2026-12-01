@@ -17,10 +17,16 @@
 --   * 自己那段拋錯：照回原版結果、只印一次；原版拋錯原樣外洩
 --   * 形狀不符印 NOT installed；重複載入不疊；後載 MOD 替換後 OnInitGlobalModData 再包一層（OnGameBoot 在單人載 server/ 前就觸發過，不算）；多人客戶端不安裝
 --   * 官方修好（引擎不再拒絕）時補丁不介入
+--   * 多人伺服器上的四道規則（伺服器選項 AllowDestructionBySledgehammer、別人的安全屋、樓層、原版游標不准拆的目標種類）：
+--     各自單獨成立就擋、拒絕原因依序取第一條、既有兩道先；有 UseBuildCheat 的帳號與單人不檢查；
+--     Java 端回 nil 時印一次、其餘照查（兩種各自一次）；安全屋問的是目標那一格與動手的玩家；樓層邊界值；檢查出錯只印一次；
+--     游標形狀不符只跳過目標種類；改輔助函式的 MOD 照樣生效、改 canDestroy 的不影響伺服器；
+--     照載本機原版 server/BuildingObjects/ISDestroyCursor.lua，目標種類與原版 canDestroy 逐一比對；新舊拒絕共用每連線的 log 額度
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 
 local PZ_HOME = os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"
 local VANILLA = PZ_HOME .. "/media/lua/shared/TimedActions/ISDestroyStuffAction.lua"
+local CURSOR = PZ_HOME .. "/media/lua/server/BuildingObjects/ISDestroyCursor.lua"
 local FIX = "MOD/MinidoracatFixesFor42/Contents/mods/MinidoracatFixesFor42/42/media/lua/server/Fixes/MDFX_SledgehammerGuard.lua"
 
 local realPrint = print
@@ -32,10 +38,10 @@ local function readFile(path)
     return s
 end
 
-local SOURCES = { vanilla = readFile(VANILLA), fix = readFile(FIX) }
+local SOURCES = { vanilla = readFile(VANILLA), fix = readFile(FIX), cursor = readFile(CURSOR) }
 
 -- ── 假 Java 端 ─────────────────────────────────────────────────────
-local prints, bootHandlers, W, opts
+local prints, bootHandlers, W, opts, last
 
 -- 格子與圖塊組位置的鍵：底層沿用 "x,y"，其他樓層是 "x,y,z"
 local function key(x, y, z)
@@ -71,8 +77,9 @@ local function makeGrid(w, h, names, levels)
 end
 
 
-local function plainSprite(name)
-    local props = { has = function() return false end }
+-- flags：圖塊屬性（IsoFlagType 名稱或屬性名）→ true
+local function plainSprite(name, flags)
+    local props = { has = function(_, f) return flags ~= nil and flags[f] == true end }
     return { name = name, getName = function() return name end, getSpriteGrid = function() return nil end,
         getProperties = function() return props end }
 end
@@ -116,6 +123,8 @@ local function newWorld()
         function sq:getY() return self.y end
         function sq:getZ() return self.z end
         function sq:getWall() return nil end
+        function sq:isCouldSee() return true end -- 原版 canDestroy 對照用
+        function sq:has(t) return self.stairs == t end
         function sq:getObjects()
             local objs = self.objs
             return { size = function() return #objs end, get = function(_, i) return objs[i + 1] end }
@@ -149,7 +158,17 @@ local function newWorld()
             return self.sprite:getSpriteGrid()
         end
         function o:getSquare() return self.sq end
-        function o:getProperties() return self.sprite:getProperties() end
+        function o:getProperties()
+            if self.noProps or not self.sprite then return nil end
+            return self.sprite:getProperties()
+        end
+        function o:hasProperty(f)
+            local p = self:getProperties()
+            return p ~= nil and p:has(f)
+        end
+        function o:getX() return self.sq.x end
+        function o:getY() return self.sq.y end
+        function o:getZ() return self.sq.z end
         function o:getObjectIndex() return (indexOf(self.sq, self) or 0) - 1 end
         function o:dumpContentsInSquare() world.dumps = world.dumps + 1 end
         function o:componentSize() return self.components or 0 end
@@ -198,20 +217,25 @@ end
 -- opts.noSledge＝背包沒有大錘；opts.buildCheat＝建造作弊；opts.privileged＝角色的身分有 UseBuildCheat；opts.name＝客戶端給的名稱；
 -- SteamID 固定 76561198000000016（16 的倍數，轉成浮點數不失真）。
 -- 多人的一般玩家有身分、只是沒有那項權限；單人沒有身分（nil）
-local function player(x, y)
+local function player(x, y, z)
     local inv = { getFirstEvalRecurse = function(_, pred) return not opts.noSledge and pred(SLEDGE) and SLEDGE or nil end }
     local role = { hasCapability = function(_, cap) return opts.privileged == true and cap == "UseBuildCheat" end }
     return { _class = "IsoPlayer", isBuildCheat = function() return opts.buildCheat == true end, isTimedActionInstant = function() return false end,
         getPerkLevel = function() return 5 end, getInventory = function() return inv end, getPrimaryHandItem = function() return SLEDGE end,
         getRole = function() return not opts.sp and role or nil end, getX = function() return x end, getY = function() return y end,
-        getZ = function() return 0 end, getUsername = function() return opts.name or "tester" end,
-        getOnlineID = function() return opts.onlineID or 7 end, getSteamID = function() return 76561198000000016 end }
+        getZ = function() return z or 0 end, getUsername = function() return opts.name or "tester" end,
+        getOnlineID = function() return opts.onlineID or 7 end, getSteamID = function() return 76561198000000016 end,
+        getSquare = function() return W.squares[key(math.floor(x), math.floor(y), z or 0)] end }
 end
 
 -- 重設全域、載原版，再視需要載補丁。o.client＝多人客戶端；o.sp＝單人；o.safehouseOnly＝伺服器選項 SledgehammerOnlyInSafehouse；
--- o.safeAllowed＝那一格在安全屋裡（true／false＝這位玩家可不可以用），nil＝不在安全屋
+-- o.safeAllowed＝那一格在安全屋裡（true／false＝這位玩家可不可以用），nil＝不在安全屋；
+-- o.noDestruction／o.optionNil＝AllowDestructionBySledgehammer 是 false／nil（預設 true）；
+-- o.noInteract＝最近一次敲的目標那一格、對動手的玩家，SafeHouse.isSafehouseAllowInteract 回 false（別的格子、別的角色照樣回 true）；
+-- o.interactNil／o.interactThrow＝它回 nil／拋錯（預設 true）；
+-- o.noCursor＝沒有 ISDestroyCursor；o.cursorWithout＝ISDestroyCursor 少了這個輔助函式
 local function setup(srcs, withFix, o)
-    opts = o or {}
+    opts, last = o or {}, {}
     SLEDGE.broken = false
     prints, bootHandlers = {}, {}
     print = function(...)
@@ -234,11 +258,23 @@ local function setup(srcs, withFix, o)
     Metabolics = setmetatable({}, { __index = name })
     getServerOptions = function()
         if opts.optionsThrow then error("boom options") end
-        return { getBoolean = function(_, k) return k == "SledgehammerOnlyInSafehouse" and opts.safehouseOnly == true end }
+        return { getBoolean = function(_, k)
+            if k == "SledgehammerOnlyInSafehouse" then return opts.safehouseOnly == true end
+            if k == "AllowDestructionBySledgehammer" then
+                if opts.optionNil then return nil end
+                return opts.noDestruction ~= true
+            end
+            return false
+        end }
     end
     SafeHouse = { isSafeHouse = function()
         if opts.safeAllowed == nil then return nil end
         return { playerAllowed = function() return opts.safeAllowed end }
+    end, isSafehouseAllowInteract = function(sq, chr)
+        if opts.interactThrow then error("boom interact") end
+        if opts.interactNil then return nil end
+        -- 傳錯格子或漏傳角色就會放行：測試抓得到
+        return not (opts.noInteract and sq ~= nil and sq == last.sq and chr ~= nil and chr == last.player)
     end }
     SCampfireSystem = { instance = { getLuaObjectOnSquare = function() return nil end } }
     local none = function() return {} end
@@ -261,6 +297,20 @@ local function setup(srcs, withFix, o)
     end
     ISDestroyStuffAction = nil
     assert(load(srcs.vanilla, "=ISDestroyStuffAction.lua"))()
+    IsoObjectType = setmetatable({}, { __index = name })
+    IsoCell = { isBasementWallAdjacentToTheVoid_North = function(o) return o.voidN == true end,
+        isBasementWallAdjacentToTheVoid_West = function(o) return o.voidW == true end }
+    luautils = { stringStarts = function(s, p) return string.sub(s, 1, #p) == p end }
+    ISBuildingObject = {}
+    function ISBuildingObject:derive(type)
+        local cls = { Type = type }
+        cls.__index = cls
+        return cls
+    end
+    ISDestroyCursor = nil
+    assert(load(srcs.cursor, "=ISDestroyCursor.lua"))()
+    if opts.noCursor then ISDestroyCursor = nil end
+    if opts.cursorWithout then ISDestroyCursor[opts.cursorWithout] = nil end
     if withFix then assert(load(srcs.fix, "=MDFX_SledgehammerGuard.lua"))() end
 end
 
@@ -280,9 +330,16 @@ local function printCount(needle)
     return n
 end
 
--- 站在目標西邊一格敲一下，回 complete 的回傳值
+-- 站在目標西邊一格、高度 pz 敲一下，回 complete 的回傳值
+local function hitFrom(obj, pz)
+    local p = player(obj.sq.x - 0.5, obj.sq.y + 0.5, pz)
+    last.sq, last.player = obj.sq, p
+    return ISDestroyStuffAction:new(p, obj):complete()
+end
+
+-- 站在目標西邊一格、同一層敲一下
 local function hit(obj)
-    return ISDestroyStuffAction:new(player(obj.sq.x - 0.5, obj.sq.y + 0.5), obj):complete()
+    return hitFrom(obj, obj.sq.z)
 end
 
 local function fullGone()
@@ -662,10 +719,215 @@ local function runAll(srcs, quiet)
             and printCount("MDFX_SledgehammerGuard") == 0, "retire: with the engine fixed vanilla removes the piece and the guard stays out")
     end)
 
+    -- ── 多人伺服器上的四道規則（原版選單與游標）───────────────────────
+    -- 整支取代 complete、只數呼叫次數的版本（不移除）：回 false＝本補丁擋下
+    local function counting(o)
+        setup(srcs, false, o)
+        buildWorld()
+        local calls = { n = 0 }
+        ISDestroyStuffAction.complete = function() calls.n = calls.n + 1 return true end
+        loadFix(srcs)
+        return calls
+    end
+    local function chair(x, y, z) return W.object(x, y, plainSprite("furniture_seating_indoor_01_0"), z) end
+    local function rubble(x, y, z) return W.object(x, y, plainSprite("d_generic_1_31"), z) end
+
+    -- S1 單人：四道都不檢查
+    scenario(function()
+        local calls = counting({ sp = true, noDestruction = true, noInteract = true })
+        local floor = W.object(20, 0, plainSprite("floors_exterior_street_01_0", { solidfloor = true }))
+        check(hit(floor) == true and hitFrom(rubble(21, 0, 1), 0) == true and calls.n == 2 and printCount("MDFX_SledgehammerGuard") == 0,
+            "extra: single player is not checked by the four rules")
+    end)
+
+    -- S2 伺服器、一般帳號、四道都過
+    scenario(function()
+        local calls = counting({})
+        check(hit(chair(20, 0)) == true and calls.n == 1 and printCount("MDFX_SledgehammerGuard") == 0, "extra: a normal hit on the server passes all four")
+    end)
+
+    -- S3–S6 四道各自單獨成立
+    scenario(function()
+        local calls = counting({ noDestruction = true })
+        check(hit(chair(20, 0)) == false and calls.n == 0
+            and printCount("refused a sledgehammer hit (AllowDestructionBySledgehammer is off) on furniture_seating_indoor_01_0 at 20,0,0 by player=\"tester\"") == 1,
+            "extra: AllowDestructionBySledgehammer off: refused and logged")
+        calls = counting({ noInteract = true })
+        check(hit(chair(20, 0)) == false and calls.n == 0 and printCount("(target is in a safehouse that does not allow this player)") == 1,
+            "extra: someone else's safehouse: refused")
+        calls = counting({})
+        check(hitFrom(chair(20, 0, 1), 0) == false and calls.n == 0
+            and printCount("(target is on another floor) on furniture_seating_indoor_01_0 at 20,0,1") == 1, "extra: a target one floor up: refused")
+        calls = counting({})
+        check(hit(rubble(20, 0)) == false and calls.n == 0 and printCount("(target is not something the sledgehammer may destroy) on d_generic_1_31") == 1,
+            "extra: a target the vanilla cursor never offers: refused")
+    end)
+
+    -- S7 同時成立時依序取第一條；S16 既有兩道先
+    scenario(function()
+        counting({ noDestruction = true, noInteract = true })
+        check(hitFrom(rubble(20, 0, 1), 0) == false and printCount("(AllowDestructionBySledgehammer is off)") == 1 and printCount("refused") == 1,
+            "extra: with all four failing the option is named")
+        counting({ noInteract = true })
+        check(hitFrom(rubble(20, 0, 1), 0) == false and printCount("(target is in a safehouse that does not allow this player)") == 1,
+            "extra: then the safehouse")
+        counting({})
+        check(hitFrom(rubble(20, 0, 1), 0) == false and printCount("(target is on another floor)") == 1, "extra: then the floor, before the target kind")
+        counting({ noSledge = true, noDestruction = true })
+        check(hit(chair(20, 0)) == false and printCount("(no usable sledgehammer within reach)") == 1
+            and printCount("AllowDestructionBySledgehammer") == 0, "extra: the existing rules are named before the four")
+    end)
+
+    -- S8 UseBuildCheat 的帳號四道都不檢查
+    scenario(function()
+        local calls = counting({ privileged = true, noDestruction = true, noInteract = true })
+        check(hitFrom(rubble(20, 0, 1), 0) == true and calls.n == 1 and printCount("MDFX_SledgehammerGuard") == 0,
+            "extra: a role with UseBuildCheat is not checked by the four rules")
+    end)
+
+    -- S9 Java 端出錯（Lua 拿到 nil）：同一次開機兩種各印一次，其餘照查
+    scenario(function()
+        local calls = counting({ optionNil = true })
+        hit(chair(20, 0))
+        hit(chair(21, 0))
+        check(calls.n == 2 and printCount("could not read AllowDestructionBySledgehammer; that check is skipped") == 1 and printCount("refused") == 0,
+            "extra: a nil option is logged once")
+        opts.noInteract = true
+        check(hit(chair(22, 0)) == false and printCount("(target is in a safehouse that does not allow this player)") == 1,
+            "extra: after a nil option the safehouse is still checked")
+        opts.optionNil, opts.noInteract, opts.interactNil = false, false, true
+        hit(chair(23, 0))
+        hit(chair(24, 0))
+        check(calls.n == 4 and printCount("could not check the safehouse permission; that check is skipped") == 1
+            and printCount("could not read AllowDestructionBySledgehammer") == 1 and printCount("refused") == 1,
+            "extra: a nil safehouse answer is logged once, apart from the option")
+        check(hitFrom(chair(25, 0, 1), 0) == false and printCount("(target is on another floor)") == 1,
+            "extra: after a nil safehouse answer the floor is still checked")
+    end)
+
+    -- S10 樓層邊界
+    scenario(function()
+        local calls = counting({})
+        check(hitFrom(chair(20, 0, 0), 0.99) == true, "floor: boundary 0.99")
+        check(hitFrom(chair(21, 0, 0), 1) == false, "floor: boundary +1")
+        check(hitFrom(chair(22, 0, 0), -1) == false, "floor: boundary -1")
+        check(hitFrom(chair(23, 0, 0), 0.5) == true and hitFrom(chair(24, 0, 1), 0.5) == true, "floor: boundary 0.5 both ways")
+        check(calls.n == 3, "floor: only the allowed hits reach the original")
+    end)
+
+    -- S11 檢查出錯：只印一次；好了之後照樣擋
+    scenario(function()
+        local calls = counting({ interactThrow = true })
+        for i = 1, 3 do hit(chair(19 + i, 0)) end
+        check(calls.n == 3 and printCount("could not run the extra server rule checks for a sledgehammer hit; this hit was not checked by them: ") == 1
+            and printCount("boom interact") == 1, "extra: a failing extra check is logged once")
+        opts.interactThrow, opts.noInteract = false, true
+        check(hit(chair(24, 0)) == false and calls.n == 3, "extra: once the check works again it refuses")
+    end)
+
+    -- S12 游標形狀不符：只跳過目標種類
+    scenario(function()
+        local calls = counting({ noCursor = true })
+        local floor = W.object(20, 0, plainSprite("floors_exterior_street_01_0", { solidfloor = true }))
+        check(hit(floor) == true and hit(rubble(21, 0)) == true and calls.n == 2, "cursor missing: the target-kind check is skipped")
+        check(printCount("target-kind check skipped: vanilla ISDestroyCursor shape changed; the other server checks still run.") == 1,
+            "cursor missing: logged once")
+        opts.noDestruction = true
+        check(hit(chair(22, 0)) == false, "cursor missing: the other checks still refuse")
+        check(printCount("could not run the extra server rule checks") == 0, "cursor missing: not reported as a failure")
+        counting({ cursorWithout = "_isDoorW" })
+        check(hit(rubble(20, 0)) == true and printCount("target-kind check skipped") == 1, "cursor missing one helper: skipped as well")
+    end)
+
+    -- S13 改輔助函式的 MOD（例：Excavation）照樣生效；S14 改 canDestroy 的不影響伺服器
+    scenario(function()
+        local calls = counting({})
+        local wall = W.object(20, 0, plainSprite("walls_basement_01_0", { WallN = true }))
+        wall.voidN = true
+        check(hit(wall) == false and calls.n == 0, "void: a basement wall next to the void is refused")
+        local orig = ISDestroyCursor.isBasementWallAdjacentToTheVoid
+        ISDestroyCursor.isBasementWallAdjacentToTheVoid = function() return false end
+        check(hit(wall) == true and calls.n == 1, "void: a mod that patches the helper is followed")
+        ISDestroyCursor.isBasementWallAdjacentToTheVoid = orig
+        check(hit(wall) == false and calls.n == 1, "void: back to vanilla it refuses again")
+        ISDestroyCursor.canDestroy = function() return false end
+        check(hit(chair(22, 0)) == true and calls.n == 2, "a mod that makes canDestroy stricter does not change the server")
+    end)
+
+    -- S15 目標種類和原版 canDestroy（看得到的格子）逐一比對
+    scenario(function()
+        counting({})
+        local cur = setmetatable({ player = 0, dismantle = false }, ISDestroyCursor)
+        local x = 28
+        local function sample(label, expect, sprite, z, prep)
+            x = x + 2 -- 隔一格：樓梯頂的判斷會看 x+1 與 y+1 的下一層
+            local o = W.object(x, 0, sprite, z)
+            if prep then prep(o) end
+            local want = cur:canDestroy(o) == true
+            local got = hit(o) == true
+            check(want == expect, "diff: vanilla canDestroy on " .. label .. " is " .. tostring(want))
+            check(got == want, "diff: guard agrees with vanilla on " .. label)
+        end
+        local function flagged(flags) return plainSprite("misc_x_01_0", flags) end
+        local function cls(c) return function(o) o._class = c end end
+        local function door(north) return function(o)
+            local d = W.object(o.sq.x, 0, plainSprite("fixtures_doors_01_0"), o.sq.z)
+            d._class, d.getNorth = "IsoDoor", function() return north end
+        end end
+        sample("furniture", true, plainSprite("furniture_seating_indoor_01_0"))
+        sample("a tree", false, plainSprite("trees_01_0"), 0, cls("IsoTree"))
+        sample("an item on the ground", false, plainSprite("food_01_0"), 0, cls("IsoWorldInventoryObject"))
+        sample("the vegitation flag", false, flagged({ vegitation = true }))
+        for _, f in ipairs({ "climbSheetTopW", "climbSheetTopE", "climbSheetTopN", "climbSheetTopS", "climbSheetW", "climbSheetE", "climbSheetN", "climbSheetS" }) do
+            sample(f, false, flagged({ [f] = true }))
+        end
+        sample("no sprite", false, nil)
+        sample("no properties", false, plainSprite("misc_x_01_0"), 0, function(o) o.noProps = true end)
+        for _, n in ipairs({ "advertising_01_14", "lighting_outdoor_01_16", "lighting_outdoor_01_17" }) do sample(n, false, plainSprite(n)) end
+        for _, n in ipairs({ "blends_natural_02_0", "blends_grassoverlays_01_0", "d_generic_1_31", "e_americanholly_1_0", "f_bushes_1_0",
+            "trash_01_0", "street_curbs_01_0" }) do
+            sample(n, false, plainSprite(n))
+        end
+        sample("vegetation_groundcover_01_0", false, plainSprite("vegetation_groundcover_01_0"))
+        sample("vegetation_indoor_01_0", true, plainSprite("vegetation_indoor_01_0"))
+        sample("vegetation_drying_01_0", true, plainSprite("vegetation_drying_01_0"))
+        sample("a floor at z -1", false, flagged({ solidfloor = true }), -1)
+        sample("a floor at z 0", false, flagged({ solidfloor = true }), 0)
+        sample("a floor at z 1", true, flagged({ solidfloor = true }), 1)
+        sample("a floor above west-facing stairs", false, flagged({ solidfloor = true }), 1, function(o) W.square(o.sq.x + 1, 0, 0).stairs = "stairsTW" end)
+        sample("a floor above north-facing stairs", false, flagged({ solidfloor = true }), 1, function(o) W.square(o.sq.x, 1, 0).stairs = "stairsTN" end)
+        sample("a north door-wall with a north door", false, flagged({ DoorWallN = true }), 0, door(true))
+        sample("a north door-wall with a west door", true, flagged({ DoorWallN = true }), 0, door(false))
+        sample("a north door-wall without a door", true, flagged({ DoorWallN = true }))
+        sample("a north door-wall that is itself the door", true, flagged({ DoorWallN = true }), 0, function(o)
+            o._class, o.isDoor, o.getNorth = "IsoThumpable", function() return true end, function() return true end
+        end)
+        sample("a west door-wall with a west door", false, flagged({ DoorWallW = true }), 0, door(false))
+        sample("a west door-wall with a north door", true, flagged({ DoorWallW = true }), 0, door(true))
+        sample("a north wall next to the void", false, flagged({ WallN = true }), 0, function(o) o.voidN = true end)
+        sample("a west wall next to the void", false, flagged({ WallW = true }), 0, function(o) o.voidW = true end)
+        sample("a corner wall next to the void", false, flagged({ WallNW = true }), 0, function(o) o.voidN, o.voidW = true, true end)
+        sample("a corner wall with the void on one side", true, flagged({ WallNW = true }), 0, function(o) o.voidN = true end)
+    end)
+
+    -- S17 新舊拒絕共用每連線的 log 額度
+    scenario(function()
+        counting({ noSledge = true })
+        local c = chair(20, 0)
+        for _ = 1, 12 do hit(c) end
+        opts.noSledge, opts.noDestruction = false, true
+        for _ = 1, 11 do hit(c) end
+        check(printCount("(no usable sledgehammer within reach)") == 12 and printCount("(AllowDestructionBySledgehammer is off)") == 8
+            and printCount("reached LOG_LIMIT for player=") == 1, "extra: old and new refusals share one per-connection quota")
+    end)
+
     return checks, failures
 end
 
 -- ── 突變 ───────────────────────────────────────────────────────────
+local EXTRA_ALLOW = '    if allowed == false then return "AllowDestructionBySledgehammer is off" end\n'
+local EXTRA_SAFE = '    if interact == false then return "target is in a safehouse that does not allow this player" end\n'
+local EXTRA_KIND = '    if notDestroyable(item, sq) then return "target is not something the sledgehammer may destroy" end\n'
 local MUTANTS = {
     { "act even when the original did not return true", "        if result == true then\n", "        if true then\n" },
     { "no rule check before the original",
@@ -674,7 +936,7 @@ local MUTANTS = {
     { "refusal logging without pcall", "if not pcall(logRefusal, self, why) then", "if logRefusal(self, why) then" },
     { "log refusals of targets already gone", "    if item:getObjectIndex() == -1 then return end -- 目標已經不在格子上", "    -- " },
     { "a failed rule check passes to the original", "            error(why)\n", "" },
-    { "check a nil target", "    if item == nil then return nil end", "" },
+    { "check a nil target", "    if item == nil then return nil end -- 原版", "    --" },
     { "one quota for everyone", "local key = sid ~= \"none\" and (sid .. \"|\" .. id) or (id .. \"|\" .. tostring(p:getUsername()))", "local key = \"all\"" },
     { "do not check that the target is still on its square", "if item == nil or item:getObjectIndex() == -1 then return end",
         "if item == nil then return end" },
@@ -685,8 +947,9 @@ local MUTANTS = {
     { "build cheat does not exempt from the sledgehammer rule", "not character:isBuildCheat() and ", "" },
     { "ignore SledgehammerOnlyInSafehouse", 'if getServerOptions():getBoolean("SledgehammerOnlyInSafehouse") then', "if false then" },
     { "a privileged role is not exempt", "if not (role and role:hasCapability(Capability.UseBuildCheat)) then", "if true then" },
-    { "any role counts as privileged", "role and role:hasCapability(Capability.UseBuildCheat)", "role" },
-    { "check a different capability", "role:hasCapability(Capability.UseBuildCheat)", "role:hasCapability(Capability.SeePlayersConnected)" },
+    { "any role counts as privileged", "(role and role:hasCapability(Capability.UseBuildCheat))", "(role)" },
+    { "check a different capability", "if not (role and role:hasCapability(Capability.UseBuildCheat)) then",
+        "if not (role and role:hasCapability(Capability.SeePlayersConnected)) then" },
     { "any safehouse is enough", "if not (safe and safe:playerAllowed(character)) then", "if not safe then" },
     { "refusals not limited", "    if n > LOG_LIMIT then\n", "    if false then\n" },
     { "names not cleaned", '"[%c\\"]", "?"', '"[%z]", "?"' },
@@ -715,6 +978,48 @@ local MUTANTS = {
         "    Events.OnGameBoot.Add(install)\n" },
     { "installed on the MP client", 'if type(isClient) ~= "function" or isClient() then return end', "" },
     { "installed on the dedicated server only", "isClient() then return end", "isClient() or not isServer() then return end" },
+    -- 多人伺服器上的四道規則
+    { "extra checks on single player too", ' and type(isServer) == "function" and isServer() then', " then" },
+    { "extra checks run even when the existing rules refused", "if checked and why == nil and", "if checked and" },
+    { "a privileged role is not exempt from the extra checks", "    if role and role:hasCapability(Capability.UseBuildCheat) then return nil end\n", "" },
+    { "a nil option counts as off", "if allowed == false then", "if not allowed then" },
+    { "a nil safehouse answer counts as a refusal", "if interact == false then", "if not interact then" },
+    { "a nil option is not reported", 'if allowed == nil then warnOnce("option", ', 'if false then warnOnce("option", ' },
+    { "a nil safehouse answer is not reported", 'if interact == nil then warnOnce("safehouse", ', 'if false then warnOnce("safehouse", ' },
+    { "a nil option skips the remaining checks", 'if allowed == nil then warnOnce(', 'if allowed == nil then return nil end if false then warnOnce(' },
+    { "a nil safehouse answer skips the remaining checks", 'if interact == nil then warnOnce(', 'if interact == nil then return nil end if false then warnOnce(' },
+    { "the two nil warnings share one key", 'warnOnce("safehouse", "could not check', 'warnOnce("option", "could not check' },
+    { "safehouse check without the player", "SafeHouse.isSafehouseAllowInteract(sq, character)", "SafeHouse.isSafehouseAllowInteract(sq, nil)" },
+    { "safehouse check on the player's square", "SafeHouse.isSafehouseAllowInteract(sq, character)",
+        "SafeHouse.isSafehouseAllowInteract(character:getSquare(), character)" },
+    { "no AllowDestructionBySledgehammer check", EXTRA_ALLOW, "" },
+    { "no safehouse check", EXTRA_SAFE, "" },
+    { "a full floor apart is the same floor", "character:getZ()) >= 1 then", "character:getZ()) > 1 then" },
+    { "floor difference without abs", "math.abs(sq:getZ() - character:getZ())", "(sq:getZ() - character:getZ())" },
+    { "no floor check", '    if math.abs(sq:getZ() - character:getZ()) >= 1 then return "target is on another floor" end\n', "" },
+    { "no target-kind check", EXTRA_KIND, "" },
+    { "target kind before the option", "    -- 比 false 不用 not：", EXTRA_KIND .. "    -- 比 false 不用 not：" },
+    { "no cursor shape check", "    if not cursorReady() then\n", "    if false then\n" },
+    { "a basement wall next to the void is allowed", "    if C.isBasementWallAdjacentToTheVoid(C, object) then return true end\n", "" },
+    { "the door-wall itself counts as its door", "if isNorth and C._isDoorN(C, other) and object ~= other then", "if isNorth and C._isDoorN(C, other) then" },
+    { "a north door-wall looks for a west door", "if isNorth and C._isDoorN(C, other)", "if isNorth and C._isDoorW(C, other)" },
+    { "trees are allowed", ' or instanceof(object, "IsoTree")', "" },
+    { "items on the ground are allowed", 'instanceof(object, "IsoWorldInventoryObject") or ', "" },
+    { "the vegitation flag is allowed", "    if props:has(IsoFlagType.vegitation) then return true end\n", "" },
+    { "one sheet rope flag missing", '"climbSheetN", "climbSheetS" }', '"climbSheetN" }' },
+    { "a floor at the top of stairs is allowed", "    if object:getZ() > 0 and C.isFloorAtTopOfStairs(C, object) then return true end\n", "" },
+    { "one fixed sprite missing", "lighting_outdoor_01_17 = true", "lighting_outdoor_01_17 = false" },
+    { "prefix blends_natural_02 missing", '"blends_natural_02", ', "" },
+    { "prefix blends_grassoverlays missing", '"blends_grassoverlays", ', "" },
+    { "prefix d_ missing", '"d_", ', "" },
+    { "prefix e_ missing", '"e_", ', "" },
+    { "prefix f_ missing", '"f_", ', "" },
+    { "prefix trash_01 missing", '"trash_01", ', "" },
+    { "prefix street_curbs missing", ', "street_curbs"', "" },
+    { "vegetation_indoor not exempt", 'starts(name, "vegetation_indoor") or ', "" },
+    { "a ground floor at z 0 is allowed", "object:getZ() <= 0 -- :360", "object:getZ() < 0 -- :360" },
+    { "a failing extra check is re-thrown", '" .. tostring(extra) .. ".")', '" .. tostring(extra) .. ".") error(extra)' },
+    { "the extra-check failure is logged every time", 'warnOnce("extra", ', "print(" },
 }
 
 local function mutate(src, from, to)
@@ -732,7 +1037,7 @@ if failures > 0 then os.exit(1) end
 if arg[1] == "--mutants" then
     local survived = 0
     for _, m in ipairs(MUTANTS) do
-        local _, failed = runAll({ vanilla = SOURCES.vanilla, fix = mutate(SOURCES.fix, m[2], m[3]) }, true)
+        local _, failed = runAll({ vanilla = SOURCES.vanilla, fix = mutate(SOURCES.fix, m[2], m[3]), cursor = SOURCES.cursor }, true)
         print = realPrint
         if failed == 0 then
             survived = survived + 1

@@ -14,7 +14,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Acts only where vanilla would error[/b]: plus two farming fixes against duplicate traffic and save overflow, one that stops re-sending notices for crops already trampled under a parked vehicle, one that stops vanilla from losing mod settings, one that skips vanilla's needless per-frame recalculation for battery chargers, one that has the server handle multiplayer deaths it missed, one that puts a vehicle back above the ground after it dropped below it, one that puts a character back where it stood after it dropped outside the basement walls, one that puts the items in a bag a recipe used up back where the bag was, one that keeps body temperature stable while the server fast-forwards through everyone's sleep, one that lets a window vanilla misjudged go back on its wall, one that has the server clear a worn item it left behind after you placed it on the ground, and one that strengthens the server's validation of the health cheat.
 [*] [b]Rechecked after game updates[/b]: fixes are removed once officially fixed.
 [/list]
-=== 🧰 Animals: butchering, petting, milking, watering, leashing
+=== 🧰 Animals: butchering, petting, milking, watering, leashing, eggs
 [h3]Some animal corpses can never be butchered[/h3]
 [list]
 [*] [b]Symptom[/b]: the full butchering action plays, no meat, the corpse stays; retries always fail.
@@ -55,6 +55,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Scope[/b]: MP server only.
 [*] [b]Retired[/b]: each one separately, once vanilla adds its check.
 [/list]
+[h3]In multiplayer, the server keeps collecting eggs after the nest box is empty[/h3]
+[list]
+[*] [b]Symptom[/b]: collecting eggs in MP, the server log shows an IndexOutOfBoundsException followed by two more errors, sometimes many times in a row for one collection. Each time still gives Husbandry XP, but no egg.
+[*] [b]Cause[/b]: in MP the server takes one egg at a time from the nest without checking that one is left. If the nest empties mid-action (someone else took them, a chick hatched), the server takes from an empty nest, errors and still gives XP.
+[*] [b]Fix[/b]: when the nest is already empty as the server goes to take an egg, it syncs the hen house once as vanilla does and ends the action, with no egg and no XP, logging one line per start. With eggs in the nest, nothing changes.
+[*] [b]Scope[/b]: MP server only (in SP the action stops when the nest empties); clients don't need the update.
+[*] [b]Retired[/b]: when vanilla checks for an egg before taking one.
+[/list]
 === 🧰 Items & actions: reloading, tools, pouring, clothing, doors
 [h3]Reload does nothing: non-firearm in hand with an ammo strap, or revolvers and shotguns with a shoulder holster or chest rig[/h3]
 [list]
@@ -76,7 +84,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: the source loses liquid, the target gains none. The only fix here preventing real loss.
 [*] [b]Cause[/b]: vanilla drains the source, then fills the target, never checking the target.
-[*] [b]Fix[/b]: both must be liquid containers before either is touched, else nothing happens. Vanilla already requires this in SP, so nothing that works today is blocked.
+[*] [b]Fix[/b]: both must be liquid containers before either is touched, else nothing happens. Vanilla already requires this in SP, so nothing that works today is blocked. When blocked, the server logs the item types on both sides so admins can see which items cause it (one line per pair per start, up to 8 pairs).
 [*] [b]Scope[/b]: MP server.
 [*] [b]Retired[/b]: when vanilla checks both sides first.
 [/list]
@@ -282,14 +290,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Scope[/b]: MP servers only. Does nothing in SP.
 [*] [b]Retired[/b]: once vanilla fully validates the health cheat on the server and admins can still use it on others.
 [/list]
-=== 🧰 Multiplayer: sledgehammer destruction follows the vanilla server rules
-[h3]Stronger server-side validation: sledgehammer destruction is checked against the vanilla server rules[/h3]
+=== 🧰 Multiplayer: sledgehammer destruction follows the vanilla rules
+[h3]Stronger server-side validation: sledgehammer destruction is checked against the vanilla rules[/h3]
 [list]
-[*] [b]Fix[/b]: before a sledgehammer destroys anything, MP servers check the vanilla rules once more: the character needs a usable sledgehammer within reach; on servers with "sledgehammer only in safehouses" on, the target must be in a safehouse the character may use (accounts with the build-cheat permission excepted). Otherwise the hit is refused and nothing is destroyed.
-[*] [b]Difference from vanilla[/b]: with the vanilla sledgehammer code the result is the same as vanilla. Some mods replace the sledgehammer destruction code entirely; the vanilla rules are checked then too.
-[*] [b]Log[/b]: each refusal adds one line to the server's server-console.txt: [MinidoracatFixes] MDFX_SledgehammerGuard refused a sledgehammer hit …, with the rule, target, position, name and SteamID (up to 20 per connection per start). The name comes from the client, so identify players by SteamID; the SteamID there is approximate (the server's Lua can't read the full number); the exact one is on the player's fully connected line in *_user.txt in the server's Logs folder.
+[*] [b]Fix[/b]: before a sledgehammer destroys anything, MP servers check the vanilla rules once more: the character needs a usable sledgehammer within reach; on servers with "sledgehammer only in safehouses" on, the target must be in a safehouse the character may use. The vanilla context menu and sledgehammer cursor rules apply too: the server turned sledgehammer destruction off, the target is in a safehouse you may not touch, the target is on another floor, or the vanilla cursor doesn't allow that target (trees, plants, items on the ground, ground-level floors and so on). Accounts with the build-cheat permission are exempt. Otherwise the hit is refused and nothing is destroyed.
+[*] [b]Difference from vanilla[/b]: destruction that follows the vanilla rules is unaffected; MP servers refuse targets that break them. Some mods replace the sledgehammer destruction code entirely; the vanilla rules are checked then too. The vanilla context menu hides destruction from everyone when the server turns it off; here accounts with the build-cheat permission are exempt. Mods that let the vanilla cursor destroy more targets are refused on those extra targets in MP; mods that only adjust details (for example allowing basement walls) are unaffected.
+[*] [b]Log[/b]: each refusal adds one line to the server's server-console.txt: [MinidoracatFixes] MDFX_SledgehammerGuard refused a sledgehammer hit …, with the rule, target, position, name and SteamID (up to 20 per connection per start). The name comes from the client, so identify players by SteamID; the SteamID there is approximate (the server's Lua can't read the full number); the exact one is on the player's fully connected line in *_user.txt in the server's Logs folder. could not run the extra server rule checks, could not read AllowDestructionBySledgehammer or could not check the safehouse permission means some of the added checks are not running; target-kind check skipped means only the "targets the vanilla cursor doesn't allow" check is not running. Please report any of them.
 [*] [b]Scope[/b]: in MP it runs on the server and takes effect once the server updates the mod and restarts; in SP the result is the same as vanilla.
-[*] [b]Retired[/b]: once the common mods that replace sledgehammer destruction carry the vanilla rules.
+[*] [b]Retired[/b]: the first two checks once the common mods that replace sledgehammer destruction carry the vanilla rules; the others are re-evaluated when the official sledgehammer rules change.
 [/list]
 === ⚠️ Known limitations
 [list]
