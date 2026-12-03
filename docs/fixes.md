@@ -1106,7 +1106,7 @@ Lua 端另登記原版 `fromModData` 本體只寫 KEYS 那 26 個鍵（多寫一
 | 端 | server，且只在 `isServer()` 安裝（單人與客戶端的動物與水容器是 `new()` 當下的本地物件，不會是 nil） |
 | 類型 | 前置判準包裝原版 `animEvent`／`complete`，每個動作記一行診斷 |
 | 狀態 | **現役**（42.21.0-0.11.0 起） |
-| 官方回報 | [#103625](https://theindiestone.com/forums/topic/103625-x/)（2026-12-01 開串）；牽繩等四個動作（`MDFX_AnimalCompleteGuard`）沒回報 |
+| 官方回報 | [#103625](https://theindiestone.com/forums/topic/103625-x/)（2026-12-01 開串）；2026-12-03 [補充留言](https://theindiestone.com/forums/topic/103625-x/?do=findComment&comment=499503)：抱著動物重登是伺服器找不到動物的一個原生來源，另開 [#103729](https://theindiestone.com/forums/topic/103729-x/)；牽繩等四個動作（`MDFX_AnimalCompleteGuard`）沒回報 |
 
 ### 症狀
 
@@ -1283,6 +1283,7 @@ nil 動物（`:42-44`），不會拋錯。擠奶與剪毛在 parse 時那一次�
 | 端 | server，且只在 `isServer()` 安裝（同上，單人與客戶端的動物是本地物件） |
 | 類型 | 前置判準包裝四個原版動作的 `complete`，每個動作記一行診斷 |
 | 狀態 | **現役**（42.21.0-0.11.0 起） |
+| 官方回報 | 四個動作的 complete 拋錯沒回報；其中一個原因（抱著動物重登後 online ID 對不上，再從手上裝拖車）：[#103729](https://theindiestone.com/forums/topic/103729-x/)（2026-12-03 開串） |
 
 ### 症狀
 
@@ -1386,7 +1387,7 @@ marker），某一個形狀變了只影響它自己。
 | 端 | 多人伺服器，只在 `isServer()` 安裝（單人巢空時動作就停，不會發生） |
 | 類型 | 前置判準包裝原版 `animEvent`：伺服器要拿蛋時巢是空的，就結束動作；一 session 一行診斷 |
 | 狀態 | **現役**（`42.22.2-0.25.0` 起） |
-| 官方回報 | 還沒回報 |
+| 官方回報 | [#103731](https://theindiestone.com/forums/topic/103731-x/)（2026-12-03 開串） |
 
 ### 症狀
 
@@ -2221,6 +2222,7 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 | 端 | 多人伺服器（dedicated server 與合作主機的伺服器程序；本檔放 `shared/` 只為了比原版 `server/` 先載入，客戶端與單人不作用） |
 | 類型 | 原版**伺服器指令的驗證缺口**：沒有 `UseHealthCheat` 的寄件者不能用健康作弊；參數不對不再讓原版丟錯 |
 | 狀態 | **現役**（42.21.0-0.17.0 起） |
+| 官方回報 | [#103725](https://theindiestone.com/forums/topic/103725-x/)（2026-12-03 開串） |
 
 > 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節、繞過方式與正式服紀錄只寫在本機知識庫，
 > 這裡只記修法、驗證與退場條件。
