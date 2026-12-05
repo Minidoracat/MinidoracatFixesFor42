@@ -2452,6 +2452,95 @@ end
             r"public java\.lang\.Double getDouble\(java\.lang\.String\);",
         ],
     },
+    # ── MDFX_StaleFallGuard ──（N＝停在同一個方法區塊內的任意內容）
+    {
+        "name": "MDFX_StaleFallGuard（缺陷：伺服器自己判斷遠端玩家在不在掉，只看伺服器上的狀態；每 tick 加速度 × 0.16）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "crash": [
+            # IsoGameCharacter.java:9622-9640：翻欄杆、翻窗只看本機狀態，遠端玩家在伺服器上不會進這兩個狀態
+            r"public boolean shouldBeFalling\(\);" + N + r"// Method zombie/ai/states/ClimbOverFenceState\.instance:" + N
+            + r"// Method zombie/ai/states/ClimbThroughWindowState\.instance:",
+            # :9573-9604：伺服器 dt × 0.16，lastFallSpeed 每 tick 累積，落地時用累積的速度 DoLand
+            r"private void updateFalling\(\);" + N + r"// Method shouldBeFalling:\(\)Z" + N
+            + r"// Field zombie/network/GameServer\.server:Z\s+\d+: ifeq\s+\d+\s+\d+: fload_1\s+\d+: ldc_w?\s+#\d+\s+// float 0\.16f\s+\d+: fmul"
+            + N + r"// Method DoLand:\(F\)V",
+        ],
+        "depends": [
+            # :9079-9081 updateInternal 先 setLastZ 再 updateFalling；:9613 結束時 llz＝lastZ（setZ 同時 setLastZ，所以是這一 tick 下墜後的高度，OnTick 讀 getLlz 比前後 tick）
+            r"// Method getZ:\(\)F\s+\d+: invokevirtual\s+#\d+\s+// Method setLastZ:\(F\)F\s+\d+: pop\s+\d+: aload_0\s+\d+: invokevirtual\s+#\d+\s+"
+            r"// Method updateBeardAndHair:\(\)V\s+\d+: aload_0\s+\d+: invokevirtual\s+#\d+\s+// Method updateFalling:\(\)V",
+            r"private void updateFalling\(\);" + N + r"// Method getLastZ:\(\)F\s+\d+: putfield\s+#\d+\s+// Field llz:F\s+\d+: return",
+            r"public float getLlz\(\);\s+Code:\s+\d+: aload_0\s+\d+: getfield\s+#\d+\s+// Field llz:F\s+\d+: freturn",
+            r"public float getLastFallSpeed\(\);",
+            r"public void setLastFallSpeed\(float\);",
+            r"public void setFallTime\(float\);",
+        ],
+        "exithint": [
+            # 官方若讓 shouldBeFalling 對遠端玩家另外判斷，多半會在這裡看連線端或網路狀態
+            r"public boolean shouldBeFalling\(\);" + N + r"(?:// Field zombie/network/GameServer\.server:Z|// Method isLocal\w*:|// Method isRemote\w*:|// Method getNetworkCharacterAI:)",
+        ],
+    },
+    {
+        "name": "MDFX_StaleFallGuard（缺陷：伺服器每 tick 把遠端玩家的位置拉回最後收到的那一筆）",
+        "class": "zombie.characters.IsoPlayer",
+        "crash": [
+            # IsoPlayer.java:6779-6782
+            r"protected boolean updateRemotePlayer\(\);" + N + r"// Field realz:F\s+\d+: invokevirtual\s+#\d+\s+// Method setZ:\(F\)F\s+\d+: pop\s+\d+: aload_0\s+\d+: aload_0"
+            r"\s+\d+: getfield\s+#\d+\s+// Field realz:F\s+\d+: invokevirtual\s+#\d+\s+// Method setLastZ:\(F\)F",
+        ],
+        "depends": [
+            # :2767-2773：多人客戶端不扣摔落傷害，只有伺服器扣
+            r"protected void handleLandingImpact\(zombie\.characters\.FallDamage\);" + N
+            + r"// Field zombie/network/GameClient\.client:Z\s+\d+: ifeq\s+\d+\s+\d+: return" + N
+            + r"// Method zombie/characters/IsoLivingCharacter\.handleLandingImpact:",
+        ],
+    },
+    {
+        "name": "MDFX_StaleFallGuard（依賴：一般封包的高度只取整數層，往下掉才看得出來）",
+        "class": "zombie.characters.NetworkPlayerAI",
+        "depends": [
+            # NetworkPlayerAI.java:558-559（爬繩、爬梯的封包有小數）與 :569-571（其餘取整數層）
+            r"public void parse\(zombie\.network\.packets\.character\.PlayerPacket\);" + N
+            + r"// Method isClimbPredictionType:\(B\)Z" + N + r"// Field zombie/network/fields/character/Prediction\.z:F\s+\d+: putfield\s+#\d+\s+// Field zombie/characters/IsoPlayer\.realz:F"
+            + N + r"// Field zombie/network/fields/character/Prediction\.z:F\s+\d+: f2i\s+\d+: i2b\s+\d+: i2f\s+\d+: putfield\s+#\d+\s+// Field zombie/characters/IsoPlayer\.realz:F",
+        ],
+    },
+    {
+        "name": "MDFX_StaleFallGuard（前提：真的摔落照用戶端送來的衝擊扣血）",
+        "class": "zombie.ai.states.PlayerFallingState",
+        "depends": [
+            # PlayerFallingState.java:74-77
+            r"public void processOnExit\(zombie\.characters\.IsoGameCharacter, java\.util\.Map<java\.lang\.Object, java\.lang\.Object>\);\s+Code:\s+\d+: aload_1\s+\d+: getstatic\s+#\d+\s+// Field LANDING_IMPACT:"
+            + N + r"// Method zombie/characters/IsoGameCharacter\.DoLand:\(F\)V",
+        ],
+    },
+    {
+        "name": "MDFX_StaleFallGuard（診斷：落地等級的門檻高度與公式）",
+        "class": "zombie.characters.FallingConstants",
+        "formula": [
+            r"public static float getIsoImpactSpeedFromHeight\(float\);\s+Code:\s+\d+: fload_0\s+\d+: fconst_2\s+\d+: fmul\s+\d+: ldc\s+#\d+\s+// float 5\.0010414f\s+\d+: fdiv"
+            r"\s+\d+: invokestatic\s+#\d+\s+// Method zombie/core/math/PZMath\.sqrt:\(F\)F\s+\d+: fstore_1\s+\d+: ldc\s+#\d+\s+// float 5\.0010414f\s+\d+: fload_1\s+\d+: fmul\s+\d+: freturn",
+            r"// float 0\.35f\s+\d+: invokestatic\s+#\d+\s+// Method getIsoImpactSpeedFromHeight:\(F\)F\s+\d+: putstatic\s+#\d+\s+// Field isFallingThreshold:F",
+            r"// float 1\.5f\s+\d+: invokestatic\s+#\d+\s+// Method getIsoImpactSpeedFromHeight:\(F\)F\s+\d+: putstatic\s+#\d+\s+// Field hardFallThreshold:F",
+            r"// float 2\.5f\s+\d+: invokestatic\s+#\d+\s+// Method getIsoImpactSpeedFromHeight:\(F\)F\s+\d+: putstatic\s+#\d+\s+// Field severeFallThreshold:F",
+            r"// float 3\.5f\s+\d+: invokestatic\s+#\d+\s+// Method getIsoImpactSpeedFromHeight:\(F\)F\s+\d+: putstatic\s+#\d+\s+// Field lethalFallThreshold:F",
+        ],
+    },
+    {
+        "name": "MDFX_StaleFallGuard（前提：OnTick 在玩家更新之後）",
+        "class": "zombie.gameStates.IngameState",
+        "depends": [
+            r"updateInternal\(\);" + N + r"// Method zombie/iso/IsoWorld\.update:\(\)V" + N + r"// Method onTick:\(\)V",
+        ],
+    },
+    {
+        "name": "MDFX_StaleFallGuard（依賴：伺服器的 getOnlinePlayers 走 GameServer.getPlayers）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static java\.util\.ArrayList<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);" + N
+            + r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/ArrayList;",
+        ],
+    },
 ]
 
 

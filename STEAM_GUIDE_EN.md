@@ -11,7 +11,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Requires[/b]: Build 42.20.4+.
 [*] [b]Install[/b]: subscribe and enable; no settings, sandbox options or keys. In MP the server enables it.
 [*] [b]Vanilla bugs only[/b]: no balance changes, items or UI.
-[*] [b]Acts only where vanilla would error[/b]: plus two farming fixes against duplicate traffic and save overflow, one that stops re-sending notices for crops already trampled under a parked vehicle, one that stops vanilla from losing mod settings, one that skips vanilla's needless per-frame recalculation for battery chargers, one that has the server handle multiplayer deaths it missed, one that puts a vehicle back above the ground after it dropped below it, one that puts a character back where it stood after it dropped outside the basement walls, one that puts the items in a bag a recipe used up back where the bag was, one that keeps body temperature stable while the server fast-forwards through everyone's sleep, one that lets a window vanilla misjudged go back on its wall, one that has the server clear a worn item it left behind after you placed it on the ground, and one that strengthens the server's validation of the health cheat.
+[*] [b]Acts only where vanilla would error[/b]: plus two farming fixes against duplicate traffic and save overflow, one that stops re-sending notices for crops already trampled under a parked vehicle, one that stops vanilla from losing mod settings, one that skips vanilla's needless per-frame recalculation for battery chargers, one that has the server handle multiplayer deaths it missed, one that puts a vehicle back above the ground after it dropped below it, one that puts a character back where it stood after it dropped outside the basement walls, one that puts the items in a bag a recipe used up back where the bag was, one that keeps body temperature stable while the server fast-forwards through everyone's sleep, one that stops the server from building up fall speed on its own from a stale position after a rope climb, one that lets a window vanilla misjudged go back on its wall, one that has the server clear a worn item it left behind after you placed it on the ground, and one that strengthens the server's validation of the health cheat.
 [*] [b]Rechecked after game updates[/b]: fixes are removed once officially fixed.
 [/list]
 === 🧰 Animals: butchering, petting, milking, watering, leashing, eggs
@@ -281,6 +281,17 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Not covered[/b]: servers with 4- to 6-hour days are outside the range where it acts. Sleeping outdoors at 35°C or hotter, body temperature swings up and down slightly and the first-level hyperthermia icon may show; players are not woken (vanilla behaviour).
 [*] [b]Retired[/b]: once vanilla puts an upper limit on the step of the body temperature calculation (or the fast-forward multiplier no longer grows with the day length).
 [/list]
+=== 🧰 Multiplayer: hurt after a freeze while hopping a railing
+[h3]In multiplayer, a freeze while hopping the railing at the top of a sheet rope hurts or kills you on the platform[/h3]
+[list]
+[*] [b]Symptom[/b]: in multiplayer, you climb a sheet rope up one floor and hop over the railing at the top. If your game freezes for a few seconds during the hop, you take fall damage once you stand on the platform; a freeze of 7 seconds or more kills you outright. A normal hop doesn't hurt, and single player isn't affected.
+[*] [b]Cause[/b]: in multiplayer the server calculates fall damage. During the hop the server doesn't know you are hopping a railing: it sees you on the rope square, which has no floor, and treats you as falling. While your game is frozen the server gets no new position, so the fall speed keeps building up; when your position on the platform arrives, the server lands you with that speed. A normal hop takes less than a second and never builds up enough to hurt.
+[*] [b]Fix[/b]: on every server tick, if the server has you falling but the height your game reports hasn't gone down, the fall speed the server built up is reset to zero.
+[*] [b]Difference from vanilla[/b]: the server no longer builds up fall speed on its own while it gets no new position; however long your game freezes, standing on the platform won't hurt you because of it. A real fall still deals damage from the landing impact your game sends, as in vanilla.
+[*] [b]Log[/b]: the first time after each start that it stops a fall vanilla would have counted as damaging, the server's server-console.txt gets one line: [MinidoracatFixes] MDFX_StaleFallGuard kept the server from turning a stale position into a fall: …, with the account, the landing speed vanilla would have used and its severity.
+[*] [b]Scope[/b]: it runs only on multiplayer servers, and players don't need to do anything. It does nothing in single player. Verified on a 42.22.2 multiplayer server on 2026-12-05: freezes of 7 and 8 seconds during the hop caused no damage (vanilla kills you); 10 normal climbs caused no damage; walking off a platform and falling one floor dealt the same damage as vanilla.
+[*] [b]Retired[/b]: once vanilla stops the server from building up fall speed on its own from a stale position.
+[/list]
 === 🧰 Multiplayer: only admins can use the health cheat
 [h3]Stronger server-side validation: only admins can use the health cheat (an admin feature)[/h3]
 [list]
@@ -320,6 +331,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Objects with missing pieces[/b]: only the sledgehammer is fixed. Furniture with missing pieces still can't be picked up or disassembled, and it still doesn't disappear when zombies or players break it. Only the piece you hit is removed each time. Large stations that hold crafting equipment or fluids (the kind built from the build menu) aren't handled when pieces are missing and still can't be destroyed.
 [*] [b]Woken by cold when everyone sleeps[/b]: only covers the time when everyone on a multiplayer server is asleep and the server is fast-forwarding; it does nothing in single player. If another mod on the server also adjusts the speed of the body temperature calculation, this fix yields to it and stays off until the next start (the log gets one line saying it was disabled).
 [*] [b]Vehicle parked on crops[/b]: only crops the server already trampled are skipped. Right after a crop is hit, before the server's state reaches your game, it is reported as in vanilla (usually for a frame or two).
+[*] [b]Hurt after hopping a railing[/b]: it only handles the fall speed the server builds up on its own from a stale position; it doesn't fix why your game froze. A freeze while climbing through a window is probably the same problem; not tested.
 [/list]
 === ⚠️ Before removing this mod
 [list]

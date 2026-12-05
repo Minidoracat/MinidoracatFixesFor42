@@ -41,6 +41,7 @@ A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix ret
 [*] In a house where the wall beside a staircase was knocked down, stepping onto the stairs from the side drops you outside the basement walls: no way back, even after relogging
 [*] A recipe that uses up a bag still holding items (for example garbage bags when building a rain collector barrel, or ripping a sack with Rip Sack) makes the items inside disappear
 [*] On multiplayer servers with very long days (12 hours or longer, real-time days included), everyone sleeping at once gets woken by cold within minutes: hypothermia shows up even indoors at a normal temperature, and nobody sleeps the night through
+[*] In multiplayer, if your game freezes for a few seconds while you hop over the railing at the top of a sheet rope, you take fall damage once you are on the platform; a freeze of 7 seconds or more kills you outright
 [*] Stronger server-side validation: in multiplayer only admins can use the health cheat (an admin feature)
 [*] Stronger server-side validation: in multiplayer, sledgehammer destruction follows the vanilla rules (accounts with build cheat permission are exempt)
 [/list]

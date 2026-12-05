@@ -3201,6 +3201,98 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
+## MDFX_StaleFallGuard — 多人遊戲爬床單繩上樓、翻欄杆時遊戲卡住，站上平台就摔傷或摔死
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `server/Fixes/MDFX_StaleFallGuard.lua` |
+| 影響版本 | Build 42.22.2 實測（反編譯快照 `42.22.2-20261109`）；更早的版本沒查 |
+| 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝：多人時摔落傷害只在伺服器算，單人的本機玩家翻欄杆時不會被判定在掉） |
+| 類型 | 原版**多人同步缺陷**：伺服器收不到玩家的新位置時，用最後一筆位置自己算出他在往下掉 |
+| 狀態 | **現役**（待發版） |
+| 官方回報 | 還沒發（2026-12-05 稿已備妥，暫不發） |
+
+### 症狀
+
+- 正式服 2026-12-02：一位玩家爬床單繩上一層、翻過欄杆後在平台上摔死（`killedByFall`）；他的用戶端記錄顯示死前約 15 秒遊戲幾乎停住。
+- 42.22.2 實機（9950X3D，`fixes-e2e` 的 `rope-railing` 情境，不裝本 MOD）：正常爬繩翻欄杆 MP、SP × 兩種欄杆 × 兩種負重各 20 次全部無傷，MP 伺服器每次算出的落地速度 0.55～0.72。
+  在翻欄杆的第一幀讓用戶端忙等（`--define stall=<毫秒>`），伺服器算出的落地速度隨卡住的秒數上升：
+
+| 用戶端卡住 | 伺服器算出的落地速度（等級） | 生命 | 輪次 |
+|---|---|---|---|
+| 0 秒 | 0.53（None） | 不變 | `fxrope-mp-dose-1205e` |
+| 2 秒 | 2.14（Light） | 不變 | 同上 |
+| 4 秒 | 3.68（Light） | −1.3 | 同上 |
+| 6 秒 | 5.27（Severe） | −3.5 | 同上 |
+| 7 秒 | 6.08（Lethal） | 摔死（`killedByFall`） | 同上 |
+| 8 秒 | 6.91（Lethal） | 摔死 | `fxrope-mp-stallcli8-1205d` |
+
+  對照：卡在爬到頂、還沒翻欄杆時（`fxrope-mp-top8-1205e`，0.48）、翻完在平台上走路時（`-walk8-1205e`，0.54～0.64）、伺服器自己卡 8 秒（`-stallsrv8-1205d`，≤0.08）、單人卡 8 秒（`fxrope-sp-stall8-1205e`）都不受傷。
+
+### 根因
+
+多人時摔落傷害只在伺服器算（`IsoPlayer.handleLandingImpact`，`IsoPlayer.java:2767-2773`，客戶端直接 return）。伺服器每個 tick 對遠端玩家：
+
+1. `updateRemotePlayer` 把位置拉回最後收到的那一筆（`IsoPlayer.java:6779-6782`：`setZ(realz)`、`setLastZ(realz)`）。一般封包的 `realz` 只到整數層（`NetworkPlayerAI.java:569-571`），爬繩、爬梯的封包才有小數（`:558-559`）。
+2. 接著 `updateFalling`（`IsoGameCharacter.java:9077-9081`、`9573-9615`）。`shouldBeFalling()`（`:9622-9640`）只看伺服器上這個角色的狀態，遠端玩家在伺服器上不會進 `ClimbOverFenceState`、`ClimbThroughWindowState`（狀態只在用戶端套用，`IsoPlayer.java:6803-6841`；伺服器收到狀態封包只跑 `processOnEnter`／`processOnExit`，`StatePacket.java:135-175`，爬繩的 `bClimbing` 就是這樣來的，`ClimbState.java:416-428`）；
+   翻欄杆時人還在繩子那一格（沒有地板），就被判定在掉，`lastFallSpeed` 每 tick 加 `5.0010414 × timeDelta × 0.16`（實測約 0.078，每秒約 0.78）。位置每 tick 都被拉回 `realz`，等不到落地，速度一直累積。
+3. 收到站上平台的位置時，平台有地板，就用累積的速度 `DoLand`（`:9595-9604`）。等級門檻：Light 1.871、Hard 3.873、Severe 5.0005、Lethal 5.917（`FallingConstants`）；Lethal 扣 1000，不看血量與負重（`:2484-2486`；有 1/(80−靈巧) 的機率改成乘 0.05，`:2456`）。
+
+正常翻欄杆約 0.7 秒收不到新位置，累積不到 Light；用戶端卡住時這段跟著拉長。真的摔下去走另一條路：用戶端落地時把自己算的衝擊放進狀態封包，伺服器照它 `DoLand`（`PlayerFallingState.java:74-77`）。
+
+### 修法
+
+伺服器掛 `OnTick`（所有玩家更新之後：`IngameState.java:1535` IsoWorld.update → `:1562` onTick）。對每位線上、活著的玩家：
+這一 tick 伺服器算出了下墜速度（`getLastFallSpeed() > 0`），而這一 tick 的高度沒有比上一 tick 低超過半層，就把 `lastFallSpeed` 與 `fallTime` 歸零。
+
+- 高度用 `getLlz()`：這一 tick 下墜後的高度（`setZ` 同時 `setLastZ`，`IsoMovingObject.java:529-535`，所以 `:9613` 的 `llz = getLastZ()` 記到下墜後的值），只在判定在掉的 tick 更新。每 tick 都歸零時，`llz` 固定比 `realz` 低 2.5 × dt²（約 0.0006），前後 tick 可比；跨過整數層時差一整層。
+- 門檻取半層：沒歸零的那一 tick（跨層、第一次看到）讓下一 tick 多低 5 × dt²，10 tps 是 0.0012、伺服器慢到約 2 tps 也只有 0.03。門檻太小時慢伺服器會把這一點當成在往下，之後一直不歸零（離線測試第 16 項）。
+- 下一 tick 原版只會再累積一格（約 0.08）就落地，到不了 Light。
+- 回報的高度往下的那一 tick（跨過整數層、爬繩往下）不歸零。真的摔落照用戶端送來的衝擊扣血，不經過這段。
+
+### 和原版的差異（使用者 2026-12-05 同意，設計稿決定 1 選 A）
+
+伺服器上遠端玩家的 `lastFallSpeed`、`fallTime` 在高度沒往下時不再累積：卡住再久，站上平台都不會因此摔傷；`isbFalling()` 也不會因此變成 true（原版卡 2.4 秒以上才會）。
+「高度沒往下」包含任何高度不變的懸空，例如管理員穿牆水平飛行：這段也不再累積，落地時伺服器那份速度只剩一格。B（多人時一律不讓伺服器自己累積下墜速度）和 A 實際只差高度往下的那一 tick 保留一格（約 0.08）；選 A 是使用者的裁定。
+
+### 已知限制
+
+- 第一次看到某位玩家的那一 tick 沒有上一 tick 可比，不歸零（最多多一格）。
+- 真的連摔好幾層時，伺服器自己算的那份落地速度比原版小（只有跨過整數層的 tick 保留那一格）。原版那份是 0.78 × 摔落秒數，要摔約 14 層才到 Light，扣血本來就看用戶端送來的衝擊。
+- 玩家的遊戲為什麼會卡住，記錄看不出來，沒查；本修復讓卡住不再造成摔傷。
+
+### Log
+
+- 原版可能落地受傷時（同一位玩家連續歸零的速度加總 ≥ 1.871；原版至多累積到這麼多，中途落地或開始爬繩就更少）：
+  `[MinidoracatFixes] MDFX_StaleFallGuard kept the server from building up fall speed from a stale position: <帳號>, <速度> held back (vanilla could have landed at up to <等級>); logged once per session.`，每次開機一行。
+- 出錯停用：`… disabled after an internal error (vanilla behaviour from here on): <錯誤>.`
+- 形狀不符：`… NOT installed: engine API shape changed; re-check docs/fixes.md.`
+
+### 驗證
+
+離線：`lua scripts/test_stale_fall_guard.lua` 假引擎照原版每 tick 的順序（`updateRemotePlayer` → `updateFalling` → `OnTick`），34 項全過（含慢伺服器 dt 0.08 從跨層、從第一次看到開始卡 80 tick）；`--mutants` 30 個突變全部抓到。
+
+實機（9950X3D，42.22.2，多人，`rope-railing`）。`-1205a` 輪次的本修復是較早的版本（往下容差 0.01，其餘相同），之後的輪次是現在的檔案（容差半層）：
+
+| 輪次 | 設定 | 結果 |
+|---|---|---|
+| `fxsf-mp-stall-1205b` | 本修復，翻欄杆時用戶端卡 7／8／7／8 秒 | 4 次都沒受傷，伺服器算出的落地速度 0.000；伺服器記錄一行 `test, 6.13 held back (vanilla could have landed at up to Lethal)`（原版同設定 6.08、6.91 摔死）。較早版本 `-1205a` 相同 |
+| `fxsf-mp-nat-1205i` | 本修復，正常爬 10 次 | 全部無傷，伺服器 0.000（原版 0.55～0.72）。較早版本 `-1205a` 相同 |
+| `fxsf-mp-drop1-v-1205a`／`-m-1205b` | 原版／本修復，從 z=1 平台走下去各 3 次 | 兩邊相同：用戶端衝擊 3.163（Light），伺服器照它扣血（原版 −1.0～−1.1、本修復 −0.9～−1.0；扣多少原版就乘亂數 0.5～1.0 與負重比例，`IsoGameCharacter.java:2462-2466`） |
+| `fxsf-mp-drop2-v-1205h`／`-m-1205h` | 原版／本修復，站在 z=2 平台上、伺服器拿掉腳下那格地板，直接掉兩層到地面，各 3 次 | 兩邊相同：用戶端衝擊 4.473（Hard），伺服器照它扣血（原版 −1.1～−2.5、本修復 −1.2～−1.9）；伺服器自己算的那份從 0.48～0.88 降到 0.08，沒有記錄（低於 Light） |
+
+其他修復的多人 E2E：較早版本跑 `regress.py mp` 23 個情境全過；現在的檔案另跑會掉落的 `basement-void`（`fxsf-mp-bv-1205i`，6 項 CHECK 全過、血量 100 → 100）。
+
+沒有實機驗的：三層以上的真摔（照讀碼，扣血一樣走用戶端的衝擊）、爬窗（推測同一個缺陷）、多位玩家同時卡住。
+
+### 可退場條件
+
+官方讓伺服器不再用舊位置自己累積遠端玩家的下墜速度（例如 `shouldBeFalling` 對遠端玩家看用戶端的狀態）。`check_vanilla_alignment.py` 的指紋（`updateFalling` 的伺服器步長與落地、`updateInternal` 的順序、
+`updateRemotePlayer` 拉回 `realz`、`realz` 的整數量化、`PlayerFallingState` 照用戶端衝擊落地）轉 CHANGED 時，用沒有本檔的 MOD 樹跑 E2E `rope-railing` 多人 `--define stall=8000`：
+`RR SUMMARY` 的 worst 不到 Light，就移出本檔。
+
+---
+
 
 ## MDFX_CleanUIConfigLoad — CleanUI 缺失的 `CleanUIConfig.loadConfig`
 
