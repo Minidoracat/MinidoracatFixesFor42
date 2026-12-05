@@ -2647,7 +2647,7 @@ log 上限與上限提示；出錯後停用並只印一次；多人客戶端不�
 | 端 | 多人伺服器與單人（放 `server/`，沒有 `isServer()` 閘門；多人客戶端不安裝：大錘的 `complete` 在伺服器跑） |
 | 類型 | 一、原版**靜默不移除**：只在原版完成之後補移除被敲的那一片。二、強化伺服器端驗證：大錘拆除照原版的規則檢查（多人伺服器另照原版右鍵選單與大錘游標的規則） |
 | 狀態 | **現役**（`42.22.2-0.18.0` 起；四道規則 `42.22.2-0.25.0` 起） |
-| 官方回報 | 缺片拆不掉：[#103627](https://theindiestone.com/forums/topic/103627-x/)（2026-12-01 開串）；舊串 [#84783](https://theindiestone.com/forums/topic/84783-x/?do=findComment&comment=499237)、[#99673](https://theindiestone.com/forums/topic/99673-x/?do=findComment&comment=499239)、[#100571](https://theindiestone.com/forums/topic/100571-x/?do=findComment&comment=499241) 留言連過去。伺服器規則那半還沒回報 |
+| 官方回報 | 缺片拆不掉：[#103627](https://theindiestone.com/forums/topic/103627-x/)（2026-12-01 開串）；舊串 [#84783](https://theindiestone.com/forums/topic/84783-x/?do=findComment&comment=499237)、[#99673](https://theindiestone.com/forums/topic/99673-x/?do=findComment&comment=499239)、[#100571](https://theindiestone.com/forums/topic/100571-x/?do=findComment&comment=499241) 留言連過去。伺服器規則：[#103681](https://theindiestone.com/forums/topic/103681-x/)（2026-12-02 開串） |
 
 ### 症狀
 
@@ -3290,6 +3290,83 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 官方讓伺服器不再用舊位置自己累積遠端玩家的下墜速度（例如 `shouldBeFalling` 對遠端玩家看用戶端的狀態）。`check_vanilla_alignment.py` 的指紋（`updateFalling` 的伺服器步長與落地、`updateInternal` 的順序、
 `updateRemotePlayer` 拉回 `realz`、`realz` 的整數量化、`PlayerFallingState` 照用戶端衝擊落地）轉 CHANGED 時，用沒有本檔的 MOD 樹跑 E2E `rope-railing` 多人 `--define stall=8000`：
 `RR SUMMARY` 的 worst 不到 Light，就移出本檔。
+
+---
+
+## MDFX_TakeEnginePartsGuard — 強化伺服器端驗證（拿取引擎零件）
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `server/Fixes/MDFX_TakeEnginePartsGuard.lua` |
+| 影響版本 | Build 42.22.2 實測（原版 `shared/Vehicles/TimedActions/ISTakeEngineParts.lua`；反編譯快照 `42.22.2-20261109`）；更早的版本沒查 |
+| 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝：多人時這個動作由伺服器完成、決定給什麼，單人沒有不受信任的客戶端） |
+| 類型 | 強化伺服器端驗證：「拿取引擎零件」完成時照原版機械選單給這個選項的條件檢查 |
+| 狀態 | **現役**（`42.22.2-0.27.0` 起） |
+
+> 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節、繞過方式與實測紀錄只寫在本機知識庫，
+> 這裡只記修法、驗證與退場條件。
+
+### 根因（行號為 42.22.2 原版 Lua 與反編譯快照）
+
+- 多人遊戲的「拿取引擎零件」由伺服器執行 `ISTakeEngineParts:complete`（`:31-71`）；原版機械選單只在符合條件時給這個選項（`ISVehicleMechanics.lua:324-326`）。本條讓伺服器完成這個動作時照這些條件再檢查一次。
+
+### 修法
+
+包 `ISTakeEngineParts.complete`（`MDFX_Guard.wrap`，只在多人伺服器安裝）。物品、零件或車是 nil 時交給原函式，照原版處理。其餘依序檢查，第一項不符就拒絕：
+
+| 順序 | 檢查 | 依據 | 拒絕原因（log） |
+|---|---|---|---|
+| 1 | 零件是 `VehiclePart`、`getId()` 是 `Engine` | 選單 `:324` | `not the engine` |
+| 2 | 物品是 `InventoryItem`、在角色自己身上（最外層容器就是角色的主背包 `getInventory()`，背包裡的袋子也算）、有 `ItemTag.WRENCH` 標籤、`getCondition() > 0` | 選單 `:325`、取扳手 `:469-472`；選單只收耐久大於 0 的工具（`Vehicles.lua:1032-1033`） | `no usable wrench` |
+| 3 | 引擎車況大於 10 | 選單 `:325` | `engine condition too low` |
+| 4 | 機械等級 ≥ 車輛腳本的 `getEngineRepairLevel()` | 選單 `:325` | `mechanics skill too low` |
+| 5 | 角色到引擎區中心（`BaseVehicle:getAreaCenter`）的水平距離 ≤ 引擎區半對角線（`VehicleScript:getAreaById` 的長寬，已含模型倍率，`VehicleScript.java:482-487`）＋ 2 格 | 選單排動作前先走到引擎區（`:469-472`） | `too far from the engine` |
+
+- 拒絕：不呼叫原函式、回 false。不給零件、不改車況、不給經驗。
+- 讀不到引擎區（車輛腳本沒有 `Engine` 區）或檢查本身出錯時，每次開機印一行（見 Log）；看到就代表檢查有一部分沒在運作，回頭對版。原函式自己的錯原樣外洩。
+
+### 和原版的差異（使用者 2026-12-06 同意）
+
+- 照原版選單操作、動作完成時條件仍成立的情況和原版相同。
+- 兩人先後拿同一具引擎的零件時，後完成的那位被拒（第一位拿完後引擎車況是 0，不符第 3 項）。
+- 動作結束時角色已經不在引擎附近（例如拿到一半車被開走），不給零件。
+- 管理員不豁免，和原版選單相同。
+
+### 和其他 MOD
+
+- 別的 MOD 也包 `ISTakeEngineParts.complete` 時照載入順序串接。`MinidoracatVehicleManagerFor42` 在 `OnServerStarted` 才包，位在本守衛外層，它的權限檢查先跑；Minidoracat Tesla 在 `shared/` 先包，位在本守衛內層。
+- 自己寫 `complete` 的衍生動作不經過本守衛，由那個 MOD 自己檢查。
+
+### Log
+
+- 每次拒絕一行：
+  `[MinidoracatFixes] MDFX_TakeEnginePartsGuard refused taking engine parts (<原因>) from <零件> of <車輛腳本> id=<車輛編號> at <x>,<y>,<z> by player="<名稱>" onlineID=<n> steamid~<數字> (#<第幾行>). See docs/fixes.md MDFX_TakeEnginePartsGuard`
+  位置是車的位置；距離那一道的原因後面附上 `: <距離> > <門檻>`（格）。每個連線（Steam 伺服器是 SteamID 加 onlineID，否則是 onlineID 加名稱）最多 `LOG_LIMIT`（20）行，超過印一次
+  `… reached LOG_LIMIT for <連線>; further refused engine part takes from this connection are not logged until the counters reset.`、照樣拒絕。伺服器記住 500 個連線；第 501 個連線出現時整表重新計算，之前封頂的連線也會再從 `#1` 記起，所以 `#1` 不一定代表重新連線或伺服器重啟。
+  名稱與 `steamid~` 的讀法同 `MDFX_SledgehammerGuard`：名稱由客戶端提供、去掉控制字元與引號、最多 32 字；`steamid~` 是捨入值，精確值看 `Logs/*_user.txt` 這位玩家 fully connected 那一行。
+- 檢查出錯：`… could not check taking engine parts: <錯誤>.`（每次開機一次）
+- 讀不到引擎區：`… could not find the engine area of a <車輛腳本>.`（每種車每次開機一次）
+- 記錄拒絕時出錯：`… could not log a refused engine part take.`（每次開機一次，照樣拒絕）
+- 形狀不符：`NOT installed`（`MDFX_Guard` 的格式）。
+
+### 驗證
+
+離線：`lua scripts/test_take_engine_parts_guard.lua` 照載本機遊戲的原版 `ISTakeEngineParts.lua`，全部通過；`--mutants` 57 個突變全部抓到。
+
+實機（42.22.2，家族 E2E `take-engine-parts`，一台 `Base.CarNormal`＋一台 `Base.StepVan`，21 案）：
+
+| 輪次 | 設定 | 結果 |
+|---|---|---|
+| 修正 | 多人、`--define mode=fix` | 符合五項條件的 8 案（含走原版選單函式的三案、扳手放在身上背包裡的兩案、車況 11、機械等級剛好等於要求）照原版給零件；不符合的 13 案都拒絕：伺服器與客戶端的零件數、經驗、車況都不變，伺服器各記一行原因相符的拒絕，沒有 `NOT installed` 與 `could not` |
+| 並存 | 修正輪加載 `MinidoracatVehicleManagerFor42` 與 Minidoracat Tesla | 同修正輪，21 案結果相同（VehicleManager 在本守衛外層） |
+| 單人 | `--sp`、`--define mode=fix` | 不安裝，`complete` 照原版 |
+
+走原版選單函式（`ISVehicleMechanics.onTakeEngineParts`）的三案，`complete` 時角色到引擎區中心的距離是 0.00 格，門檻 2.92 格（兩款車的引擎區一樣大）。
+
+### 可退場條件
+
+官方調整這個動作的伺服器端檢查時重新評估：`check_vanilla_alignment.py` 的指紋（`ISTakeEngineParts:complete` 的開頭、選單的條件）轉 CHANGED 時，
+用沒有本檔的 MOD 樹重跑 E2E `take-engine-parts` 的對照組（`--define mode=control`）比對。
 
 ---
 

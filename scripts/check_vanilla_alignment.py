@@ -2541,6 +2541,106 @@ end
             + r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/ArrayList;",
         ],
     },
+    # ── MDFX_TakeEnginePartsGuard：強化伺服器端驗證，拿取引擎零件照原版機械選單的條件檢查 ─────────────
+    {
+        "name": "MDFX_TakeEnginePartsGuard",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISTakeEngineParts.lua",
+        "crash": [
+            # complete 開頭（:31-42）。轉紅＝官方動了 complete 的開頭，對照守衛的五項重新評估（可能可以退場），重跑 E2E take-engine-parts 對照組
+            r"function ISTakeEngineParts:complete\(\)\s*if self\.item == nil then\s*return false\s*end\s*if self\.vehicle then\s*"
+            r"if not self\.part then\s*print\('no such part Engine'\)\s*return false\s*end\s*local cond = self\.part:getCondition\(\);",
+        ],
+        "depends": [
+            # 包裝目標；new 由零件取車（:91-102）
+            r"function ISTakeEngineParts:new\(character, part, item, maxTimeInit\)",
+            r"o\.vehicle = part:getVehicle\(\)",
+            # 守衛的等級那一道照這個公式的兩邊（:42）
+            r"local skill = self\.character:getPerkLevel\(Perks\.Mechanics\) - self\.vehicle:getScript\(\):getEngineRepairLevel\(\);",
+        ],
+        "exithint": [
+            # complete 的拿取規則有變動時提醒對版
+            r"function ISTakeEngineParts:complete\(\)(?:(?!\nfunction )[\s\S])*?"
+            r"(?:getId\(\)\s*~=\s*\"Engine\"|hasTag|isInArea|getCondition\(\)\s*(?:<=|>=|<|>)\s*1[01])",
+            # 動作的範圍判斷有變動時提醒對版（只認沒註解掉的那一行）
+            r"(?m)^[ \t]*return self\.vehicle:isInArea\(self\.part:getArea\(\), self\.character\)",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依據：原版機械選單給這個選項的條件與取扳手）",
+        "file": "media/lua/client/Vehicles/ISUI/ISVehicleMechanics.lua",
+        "depends": [
+            # :324-325：轉紅＝原版改了條件，守衛的五項要跟著改
+            r'if part:getId\(\) == "Engine" and not VehicleUtils\.RequiredKeyNotFound\(part, self\.chr\) then\s*'
+            r"if part:getCondition\(\) > 10 and self\.chr:getPerkLevel\(Perks\.Mechanics\) >= part:getVehicle\(\):getScript\(\):getEngineRepairLevel\(\) and wrench then\s*"
+            r'option = self\.context:addOption\(getText\("IGUI_TakeEngineParts"\), playerObj, ISVehicleMechanics\.onTakeEngineParts, part\);',
+            # :469-472：扳手先搬進主背包、再走到零件的區域
+            r"local item = tagToItem\[ItemTag\.WRENCH\]\[1\]\s*ISVehiclePartMenu\.toPlayerInventory\(playerObj, item\)\s*"
+            r"ISTimedActionQueue\.add\(ISPathFindAction:pathToVehicleArea\(playerObj, part:getVehicle\(\), part:getArea\(\)\)\)",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依據：原版選單取工具只收耐久 > 0 的）",
+        "file": "media/lua/server/Vehicles/Vehicles.lua",
+        "depends": [
+            r"local item = container:getItems\(\):get\(i-1\)\s*if item:getCondition\(\) > 0 then\s*typeToItem\[item:getFullType\(\)\]",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依賴：零件）",
+        "class": "zombie.vehicles.VehiclePart",
+        "depends": [
+            r"public java\.lang\.String getId\(\);",
+            r"public java\.lang\.String getArea\(\);",
+            r"public int getCondition\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依賴：引擎區的中心）",
+        "class": "zombie.vehicles.BaseVehicle",
+        "depends": [
+            r"public zombie\.iso\.Vector2 getAreaCenter\(java\.lang\.String\);",
+            r"public zombie\.scripting\.objects\.VehicleScript getScript\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依賴：車輛腳本的引擎區與修引擎等級）",
+        "class": "zombie.scripting.objects.VehicleScript",
+        "depends": [
+            r"public zombie\.scripting\.objects\.VehicleScript\$Area getAreaById\(java\.lang\.String\);",
+            r"public int getEngineRepairLevel\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依賴：區域的長寬）",
+        "class": "zombie.scripting.objects.VehicleScript$Area",
+        "depends": [
+            r"public java\.lang\.Double getW\(\);",
+            r"public java\.lang\.Double getH\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依賴：物品的最外層容器、標籤、耐久）",
+        "class": "zombie.inventory.InventoryItem",
+        "depends": [
+            r"public zombie\.inventory\.ItemContainer getOutermostContainer\(\);",
+            r"public boolean hasTag\(zombie\.scripting\.objects\.ItemTag\);",
+            r"public int getCondition\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依賴：角色的主背包）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "depends": [
+            r"public zombie\.inventory\.ItemContainer getInventory\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_TakeEnginePartsGuard（依賴：扳手標籤）",
+        "class": "zombie.scripting.objects.ItemTag",
+        "depends": [
+            r"public static final zombie\.scripting\.objects\.ItemTag WRENCH;",
+        ],
+    },
 ]
 
 
