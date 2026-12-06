@@ -3465,7 +3465,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 |---|---|---|
 | 修正 | 家族 E2E `vehicle-actions-control`、`--define mode=fix`，一台 `Base.CarNormal`，含鎖車門 | 26 案：走原版選單函式的 8 案照原版；不符合條件的 17 案都拒絕，伺服器各記一行原因相符的拒絕，動作沒有生效；機械作弊帳號 1 案照原版選單放行。打氣被拒後客戶端與伺服器的胎壓一致，開關車窗被拒後客戶端的車窗回到原狀。沒有 `NOT installed` 與 `could not` |
 | 並存 | 修正輪加載 Minidoracat Tesla、AnyCar、VehicleManager、KI5 的 M911、Tsar's Common Library、damnlib | 結果同修正輪（VehicleManager 在本守衛外層） |
-| MOD 路徑 | 家族 E2E `vehicle-compat`，加載同上，排各 MOD 自己的動作 | 9 案：Tsar's Common Library 油罐車抽油、加油；KI5 M911 坐在駕駛座開車窗、拆裝 MOD 輪胎；Tesla 車卡放在背包裡拆頭燈；AnyCar 修理置物槽、翻新引擎；VehicleManager 車主拆輪胎。都照各 MOD 的結果完成，守衛沒有拒絕，沒有 `NOT installed` 與 `could not` |
+| MOD 路徑 | 家族 E2E `vehicle-compat`，加載同上，排各 MOD 自己的動作 | 10 案：Tsar's Common Library 油罐車抽油、加油；KI5 M911 坐在駕駛座開車窗、拆裝 MOD 輪胎；Tesla 車卡放在背包裡拆頭燈；AnyCar 修理置物槽、翻新引擎、修理加熱器；VehicleManager 車主拆輪胎。都照各 MOD 的結果完成，守衛沒有拒絕，沒有 `NOT installed` 與 `could not`（加熱器那案要 AnyCar 0.6.1 以上：0.6.0 在翻新之後修加熱器會被原版走位卡住，伺服器收不到完成，和本守衛無關） |
 
 ### 可退場條件
 
