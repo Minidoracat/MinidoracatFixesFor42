@@ -428,7 +428,7 @@ exithint）。
 和原版的差異（使用者 2026-12-06 同意）：沒坐在這台車上時，不能用這個動作鎖或解鎖整台車的門。拒絕時伺服器記一行
 `[MinidoracatFixes] MDFX_LockDoorsGuard refused locking or unlocking the doors (not seated in this vehicle) of <車輛腳本> id=<車輛編號> at <x>,<y>,<z> by <連線> (#<第幾行>). See docs/fixes.md MDFX_LockDoorsGuard`，
 連線的寫法與額度同 `MDFX_TakeEnginePartsGuard`（每個連線 20 行，超過印一次 `… further refused door locks from this connection are not logged until the counters reset.`）；
-記錄時出錯印一次 `… could not log a refused door lock.`、照樣拒絕。
+記錄時出錯印一次 `… could not log a refused door lock.`、照樣拒絕。實機驗證併在 `MDFX_VehicleActionGuard` 的 E2E `vehicle-actions-control`（見該節「驗證」）。
 
 ### 共用骨架的驗證
 
@@ -3428,7 +3428,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 - 照原版選單操作、動作完成時條件仍成立的情況和原版相同。機械作弊帳號拆裝零件時照原版選單放行，其他動作照查。
 - 拆、裝、打氣、打破車窗完成時角色已不在那一區附近（例：車被別人開走）就拒絕；拆、裝、抽油、加油、打氣時坐在車上就拒絕。
 - 兩人同時把零件裝進同一個槽位時，後完成的那位被拒，物品留在他身上。
-- 開關車窗要坐在這台車上（原版機械視窗只讓管理員坐在別台車上時開這個選項）。
+- 開關車窗要坐在這台車上。原版選單只有一條路徑受影響：管理員、moderator 或 debug 模式坐在別台車上時，從機械視窗開關這台車的窗。
 - 打氣中途停下時，不符合條件的不寫入胎壓。
 - 拆裝的工具、配方、職業、鑰匙在完成時由伺服器再判一次。
 
@@ -3456,6 +3456,14 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 ### 驗證
 
 離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 8 個原版動作檔的形狀，241 項全部通過；`--mutants` 78 個突變全部抓到。
+
+實機（42.22.2，多人專用伺服器，`0.28.0`）：
+
+| 輪次 | 設定 | 結果 |
+|---|---|---|
+| 修正 | 家族 E2E `vehicle-actions-control`、`--define mode=fix`，一台 `Base.CarNormal`，含鎖車門 | 26 案：走原版選單函式的 8 案照原版；不符合條件的 17 案都拒絕，伺服器各記一行原因相符的拒絕，動作沒有生效；機械作弊帳號 1 案照原版選單放行。打氣被拒後客戶端與伺服器的胎壓一致，開關車窗被拒後客戶端的車窗回到原狀。沒有 `NOT installed` 與 `could not` |
+| 並存 | 修正輪加載 Minidoracat Tesla、AnyCar、VehicleManager、KI5 的 M911、Tsar's Common Library、damnlib | 結果同修正輪（VehicleManager 在本守衛外層） |
+| MOD 路徑 | 家族 E2E `vehicle-compat`，加載同上，排各 MOD 自己的動作 | 9 案：Tsar's Common Library 油罐車抽油、加油；KI5 M911 坐在駕駛座開車窗、拆裝 MOD 輪胎；Tesla 車卡放在背包裡拆頭燈；AnyCar 修理置物槽、翻新引擎；VehicleManager 車主拆輪胎。都照各 MOD 的結果完成，守衛沒有拒絕，沒有 `NOT installed` 與 `could not` |
 
 ### 可退場條件
 

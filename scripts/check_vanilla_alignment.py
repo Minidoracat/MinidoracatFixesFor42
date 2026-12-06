@@ -2959,6 +2959,17 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard／MDFX_TakeEnginePartsGuard（依據：原版選單走到區域中心）",
+        "class": "zombie.pathfind.PathFindBehavior2",
+        "depends": [
+            # 「在附近」量到 getAreaCenter，因為選單排的走位目標就是這一點；官方改了走位目標，門檻要跟著重看
+            r"public void pathToVehicleArea\(zombie\.vehicles\.BaseVehicle, java\.lang\.String\);" + N
+            + r"// Method zombie/vehicles/BaseVehicle\.getAreaCenter:\(Ljava/lang/String;\)Lzombie/iso/Vector2;" + N
+            + r"// Method zombie/iso/Vector2\.getX:\(\)F" + N + r"// Method zombie/iso/Vector2\.getY:\(\)F" + N
+            + r"// Method setData:\(FFF\)V",
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依賴：零件）",
         "class": "zombie.vehicles.VehiclePart",
         "depends": [
