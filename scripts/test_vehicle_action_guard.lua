@@ -192,7 +192,8 @@ local function newVehicle(o)
     }
     local noAreas = o.noAreas or {}
     local script = {
-        getName = function() return o.scriptName or "Base.CarNormal" end,
+        getName = function() return o.scriptName or "CarNormal" end,
+        getFullName = function() return (o.module or "Base") .. "." .. (o.scriptName or "CarNormal") end,
         getAreaById = function(_, id)
             if o.areaError then error("boom area") end
             if noAreas[id] then return nil end
@@ -220,14 +221,10 @@ local function newVehicle(o)
     function v:isEngineRunning() return o.engineRunning == true end
     function v:getPartCount() return 0 end
     function v:getPartByIndex() return nil end
-    v.partSyncs, v.windowSyncs = {}, {}
+    v.partSyncs = {}
     function v:transmitPartModData(part)
         if o.syncError then error("boom sync") end
         table.insert(self.partSyncs, part)
-    end
-    function v:transmitPartWindow(part)
-        if o.syncError then error("boom sync") end
-        table.insert(self.windowSyncs, part)
     end
     return v
 end
@@ -812,7 +809,7 @@ local function runSuite(srcs, quiet)
         check("2 沒有腳本物品的東西不讓 test 出錯", S.printCount("could not run the part test") == 0, dump())
     end
 
-    -- test 執行期間的暫時補丁與還原
+    -- test 呼叫前後的全域狀態
     local seenMech, seenGetItems
     InspectTest = {
         Run = function()
@@ -823,15 +820,15 @@ local function runSuite(srcs, quiet)
     }
     ISVehicleMechanics = nil
     callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "InspectTest.Run" }))
-    check("2 test 執行時暫補 ISVehicleMechanics 且執行後回到 nil",
+    check("2 test 呼叫後全域狀態還原（一）",
         type(seenMech) == "table" and seenMech.cheat == false and ISVehicleMechanics == nil)
-    check("2 test 執行時暫換 VehicleUtils.getItems 且執行後回到原版",
+    check("2 test 呼叫後全域狀態還原（二）",
         seenGetItems ~= origGetItems and VehicleUtils.getItems == origGetItems)
 
     local existingMech = { keep = 1 }
     ISVehicleMechanics = existingMech
     callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "InspectTest.Run" }))
-    check("2 ISVehicleMechanics 原本有值時呼叫完仍是同一個表", ISVehicleMechanics == existingMech and existingMech.keep == 1)
+    check("2 全域原本有值時呼叫完不變", ISVehicleMechanics == existingMech and existingMech.keep == 1)
     ISVehicleMechanics = nil
 
     local boomCalls = 0
@@ -843,17 +840,17 @@ local function runSuite(srcs, quiet)
         end,
     }
     assertPassed("2 test 拋錯（第一次）", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "BoomTest.Run" }))
-    check("2 test 拋錯後 ISVehicleMechanics 與 getItems 照樣還原",
+    check("2 test 拋錯後全域狀態照樣還原",
         ISVehicleMechanics == nil and VehicleUtils.getItems == origGetItems)
     assertPassed("2 test 拋錯（同車種同零件第二次）", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "BoomTest.Run" }))
-    check("2 test 拋錯印一次，同車種同零件不再呼叫",
+    check("2 異常診斷去重（同車種同零件）",
         boomCalls == 1 and S.printCount("could not run the part test BoomTest.Run on the server") == 1, dump())
     assertRefused("2 test 拋錯過的零件在遠處仍拒絕", "ISUninstallVehiclePart", "complete",
         makeUninstallEnv({ test = "BoomTest.Run", chr = { py = 140 } }), "too far from the part")
     assertRefused("2 同名 test 在別的零件照常呼叫", "ISUninstallVehiclePart", "complete",
         makeUninstallEnv({ test = "BoomTest.Run", partId = "TireFrontRight" }), "part requirements not met")
-    assertPassed("2 同名 test 在別的車種照常呼叫（拋錯）", "ISUninstallVehiclePart", "complete",
-        makeUninstallEnv({ test = "BoomTest.Run", veh = { scriptName = "Base.Van" } }))
+    assertPassed("2 同名 test 在別模組的同名車種照常呼叫（拋錯）", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ test = "BoomTest.Run", veh = { module = "ModX" } }))
     check("2 同名 test 在別的零件、別的車種各呼叫一次，拋錯仍只印一次",
         boomCalls == 3 and S.printCount("could not run the part test BoomTest.Run on the server") == 1, dump())
 
@@ -1129,18 +1126,6 @@ local function runSuite(srcs, quiet)
     assertRefused("7 有槽位但沒裝", "ISOpenCloseVehicleWindow", "complete",
         makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true, noInstalled = true }), "the window cannot be operated")
     do
-        local a, _, v, part = makeWindowEnv("ISOpenCloseVehicleWindow", {})
-        callMethod("ISOpenCloseVehicleWindow", "complete", a)
-        check("7 拒絕時把車窗狀態送回客戶端", #v.windowSyncs == 1 and v.windowSyncs[1] == part)
-        local a2, _, v2 = makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true })
-        callMethod("ISOpenCloseVehicleWindow", "complete", a2)
-        check("7 放行時不另送車窗狀態", #v2.windowSyncs == 0)
-        local ok3, r3 = callMethod("ISOpenCloseVehicleWindow", "complete",
-            makeWindowEnv("ISOpenCloseVehicleWindow", { veh = { syncError = true } }))
-        check("7 送回車窗狀態出錯：照樣拒絕、印一次",
-            ok3 and r3 == false and S.printCount("could not send the server state back after refusing operating a window.") == 1, dump())
-    end
-    do
         local c0 = origCalls.ISOpenCloseVehicleWindow.complete
         local ok1, r1 = callMethod("ISOpenCloseVehicleWindow", "complete", makeWindowEnv("ISOpenCloseVehicleWindow", { noPart = true }))
         local ok2, r2 = callMethod("ISOpenCloseVehicleWindow", "complete", makeWindowEnv("ISOpenCloseVehicleWindow", { noVehicle = true }))
@@ -1200,7 +1185,7 @@ local function runSuite(srcs, quiet)
         })
         assertRefused("9 未破車窗車外遠處拒絕", "ISSmashWindow", "complete", aFar, "too far from the part")
         check("9 拒絕行取自 window:getPart()（非 vehiclePart）",
-            (S.prints[#S.prints] or ""):find("on WindowRearRight of Base.CarNormal", 1, true) ~= nil, dump())
+            (S.prints[#S.prints] or ""):find("on WindowRearRight of CarNormal", 1, true) ~= nil, dump())
 
         local aSeat = newAction("ISSmashWindow", {
             character = newPlayer({ seated = v, py = 140 }),
@@ -1221,7 +1206,7 @@ local function runSuite(srcs, quiet)
     loadFix()
     assertRefused("10 格式檢查", "ISInflateTire", "complete", makeInflateEnv({ noPump = true }), "no tire pump")
     check("10 拒絕行完整格式正確",
-        S.prints[#S.prints] == '[MinidoracatFixes] MDFX_VehicleActionGuard refused inflating a tire (no tire pump) on TireFrontLeft of Base.CarNormal id=7 at 100,100,0 by player="tester" onlineID=3 steamid~76561198000000000 (#1). See docs/fixes.md MDFX_VehicleActionGuard',
+        S.prints[#S.prints] == '[MinidoracatFixes] MDFX_VehicleActionGuard refused inflating a tire (no tire pump) on TireFrontLeft of CarNormal id=7 at 100,100,0 by player="tester" onlineID=3 steamid~76561198000000000 (#1). See docs/fixes.md MDFX_VehicleActionGuard',
         dump())
     local hasLuaLine = false
     for i = 1, #S.prints do
@@ -1308,11 +1293,11 @@ local function runSuite(srcs, quiet)
         assertPassed("10 同車種同區只印一次", "ISInflateTire", "complete",
             makeInflateEnv({ veh = { noAreas = noAreas }, chr = { py = 200 } }))
         check("10 讀不到區域提示正確且只印一次",
-            S.printCount("could not find the TireFrontLeft area of a Base.CarNormal.") == 1, dump())
+            S.printCount("could not find the TireFrontLeft area of a CarNormal.") == 1, dump())
         assertPassed("10 同車種別區另印一次", "ISInflateTire", "complete",
             makeInflateEnv({ partArea = "Engine", veh = { noAreas = noAreas }, chr = { py = 200 } }))
         check("10 別區另印",
-            S.printCount("could not find the Engine area of a Base.CarNormal.") == 1, dump())
+            S.printCount("could not find the Engine area of a CarNormal.") == 1, dump())
         assertRefused("10 讀不到區域時坐車照樣拒絕", "ISInflateTire", "complete",
             makeInflateEnv({ veh = { noAreas = noAreas }, chr = { seated = {} } }), "seated in a vehicle")
     end
@@ -1348,8 +1333,12 @@ local function runSuite(srcs, quiet)
     do
         resetEnv(true)
         loadFix()
+        local firstComplete = ISInflateTire.complete
+        local first = MDFX_Guard.installed.MDFX_vehicleActionGuardISInflateTire
+        local origComplete = first and first.originals.complete
         local stopCalls = 0
-        ISInflateTire.serverStop = function() stopCalls = stopCalls + 1 end
+        local newStop = function() stopCalls = stopCalls + 1 end
+        ISInflateTire.serverStop = newStop
         S.fireBoot()
         local ok1 = callMethod("ISInflateTire", "serverStop", makeInflateEnv({ noPump = true }))
         check("10 後載只換掉 serverStop：重新包裝、拒絕不呼叫新函式", ok1 and stopCalls == 0)
@@ -1359,6 +1348,14 @@ local function runSuite(srcs, quiet)
         local ok3, r3 = callMethod("ISInflateTire", "complete", makeInflateEnv({}))
         check("10 後載只換掉 serverStop：complete 照原本的原函式",
             ok3 and r3 == true and origCalls.ISInflateTire.complete == c0 + 1)
+        local now = MDFX_Guard.installed.MDFX_vehicleActionGuardISInflateTire
+        check("10 後載只換掉 serverStop：complete 重包時只包一層",
+            now ~= nil and ISInflateTire.complete ~= firstComplete and ISInflateTire.complete == now.wrappers.complete
+                and now.originals.complete == origComplete and now.originals.serverStop == newStop)
+        local wrapped = ISInflateTire.complete
+        S.fireBoot()
+        check("10 沒有再被換掉時復查不重包",
+            ISInflateTire.complete == wrapped and MDFX_Guard.installed.MDFX_vehicleActionGuardISInflateTire == now)
     end
 
     -- 某 class 不存在
@@ -1426,6 +1423,8 @@ local MUTANTS = {
     { name = "MDFX_Guard 拆掉診斷節流", file = "guard", from = "if warned[key] then", to = "if false then" },
     { name = "MDFX_Guard 只換掉非錨的那支時不重包", file = "guard",
         from = '                if w ~= nil then stale = true end\n', to = "" },
+    { name = "MDFX_Guard 重包時沒換掉的那支包住舊 wrapper", file = "guard",
+        from = '                originals[name] = mine.originals[name]\n', to = '                originals[name] = fn\n' },
 
     -- outside
     { name = "outside 不看坐車", file = "fix",
@@ -1433,10 +1432,10 @@ local MUTANTS = {
     { name = "outside 不看距離", file = "fix",
         from = '    if dist > reach then return "too far from the part", dist, reach end',
         to = '    if false then return "too far from the part", dist, reach end' },
-    { name = "outside 讀不到區域時改成拒絕", file = "fix",
+    { name = "outside 區域診斷分支回傳值改變", file = "fix",
         from = ' .. MDFX_Guard.clip(name) .. ".")\n        return nil',
         to = ' .. MDFX_Guard.clip(name) .. ".")\n        return "too far from the part"' },
-    { name = "outside 讀不到區域不印", file = "fix",
+    { name = "outside 區域診斷不印", file = "fix",
         from = '        warnOnce("area:" .. name .. ":" .. tostring(areaId),',
         to = '        ;(function() end)("area:" .. name .. ":" .. tostring(areaId),' },
     { name = "outside 印一次的 key 不含區域名", file = "fix",
@@ -1456,21 +1455,24 @@ local MUTANTS = {
         from = '        if script ~= nil then\n', to = '        if true then\n' },
 
     -- partTest
-    { name = "partTest 不暫補 ISVehicleMechanics", file = "fix",
+    { name = "partTest 呼叫前的全域準備（一）拿掉", file = "fix",
         from = '    if mechanics == nil then ISVehicleMechanics = { cheat = false } end\n', to = "" },
-    { name = "partTest 不放回 ISVehicleMechanics", file = "fix",
+    { name = "partTest 全域還原（一）拿掉", file = "fix",
         from = '    ISVehicleMechanics, VehicleUtils.getItems = mechanics, getItems\n',
         to = '    VehicleUtils.getItems = getItems\n' },
-    { name = "partTest 不換 VehicleUtils.getItems", file = "fix",
+    { name = "partTest 呼叫前的全域準備（二）拿掉", file = "fix",
         from = '    VehicleUtils.getItems = function() return itemsOn(chr) end\n', to = "" },
-    { name = "partTest 不放回 VehicleUtils.getItems", file = "fix",
+    { name = "partTest 全域還原（二）拿掉", file = "fix",
         from = '    ISVehicleMechanics, VehicleUtils.getItems = mechanics, getItems\n',
         to = '    ISVehicleMechanics = mechanics\n' },
-    { name = "partTest 出錯不記進 brokenTests", file = "fix",
+    { name = "partTest 異常診斷去重拿掉", file = "fix",
         from = '        brokenTests[key] = true\n', to = "" },
-    { name = "partTest 壞 test 只用名稱記", file = "fix",
-        from = 'local key = name .. "|" .. tostring(vehicle:getScript():getName()) .. "|" .. tostring(part:getId())',
+    { name = "partTest 診斷去重的 key 只用名稱", file = "fix",
+        from = 'local key = name .. "|" .. tostring(vehicle:getScript():getFullName()) .. "|" .. tostring(part:getId())',
         to = 'local key = name' },
+    { name = "partTest 診斷去重的 key 用車種短名", file = "fix",
+        from = 'tostring(vehicle:getScript():getFullName()) .. "|" .. tostring(part:getId())',
+        to = 'tostring(vehicle:getScript():getName()) .. "|" .. tostring(part:getId())' },
     { name = "partTest 出錯不印", file = "fix",
         from = '        warnOnce("test:" .. name, "could not run the part test "',
         to = '        ;(function() end)("test:" .. name, "could not run the part test "' },
@@ -1597,8 +1599,6 @@ local MUTANTS = {
         to = '    rule.resync(self)' },
     { name = "打氣不送回胎壓", file = "fix",
         from = '        resync = function(a) a.vehicle:transmitPartModData(a.part) end,\n', to = "" },
-    { name = "開關車窗不送回車窗狀態", file = "fix",
-        from = '        resync = function(a) a.vehicle:transmitPartWindow(a.part) end,\n', to = "" },
 
     -- 開關車窗
     { name = "開關車窗不看坐車", file = "fix",

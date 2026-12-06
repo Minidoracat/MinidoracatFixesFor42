@@ -3419,7 +3419,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 - 拆裝的 test 由伺服器照零件表的名稱呼叫（同 `BaseVehicle.canInstallPart`／`canUninstallPart`），工具、配方、職業、特質、鑰匙都由它判；MOD 車輛的自訂 test 照樣生效。
 - 「油箱」＝內容型別以 `Gasoline` 開頭的容器零件：原版油箱是 `Gasoline`，MOD 的油罐（例：Tsar's Common Library 的 `Gasoline Storage`）也用這個開頭。
 - 每個動作只判一次：在第一個到達的函式判，結論存在動作表上，之後的函式沿用。抽油、加油在開始時判，拒絕時讓動作立刻結束，完成那一步回 false。
-  打氣、開關車窗拒絕時把伺服器上的胎壓、車窗狀態送回客戶端（客戶端在動作進行中自己先改了畫面上的值，`ISInflateTire.lua:11-33`、`ISOpenCloseVehicleWindow.lua:13-16`）。
+  打氣拒絕時把伺服器上的胎壓再同步一次給客戶端（客戶端在動作進行中自己先改了畫面上的胎壓，`ISInflateTire.lua:11-33`）。
 - 動作的參數是 nil、原版自己就回 false 或不做事的情況，交給原函式。拒絕時不呼叫原函式、回 false。
 
 ### 和原版的差異（使用者 2026-12-06 同意）
@@ -3448,13 +3448,13 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 - 檢查出錯：`… could not check <動作>: <錯誤>.`（每個動作每次開機一次）
 - 讀不到零件區：`… could not find the <區域> area of a <車輛腳本>.`（每種車的每一區每次開機一次）
 - 拆裝的 test 在伺服器上出錯：`… could not run the part test <名稱> on the server (<錯誤>).`（每支 test 每次開機一次）
-- 拒絕後把伺服器上的值送回客戶端時出錯：`… could not send the server state back after refusing <動作>.`（每個動作每次開機一次）
+- 打氣拒絕後同步胎壓時出錯：`… could not send the server state back after refusing inflating a tire.`（每次開機一次）。拒絕照樣生效，只有那位玩家畫面上的胎壓要等下一次同步才更新。
 - 記錄拒絕時出錯：`… could not log a refused vehicle action.`（每次開機一次，照樣拒絕）
-- 看到上面這幾種 `could not` 就代表檢查有一部分沒在運作，回頭對版。形狀不符：`NOT installed`（`MDFX_Guard` 的格式）。
+- 看到 `could not check`、`could not find the … area` 或 `could not run the part test` 就代表檢查有一部分沒在運作，回頭對版。形狀不符：`NOT installed`（`MDFX_Guard` 的格式）。
 
 ### 驗證
 
-離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 8 個原版動作檔的形狀，241 項全部通過；`--mutants` 77 個突變全部抓到。
+離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 8 個原版動作檔的形狀，240 項全部通過；`--mutants` 78 個突變全部抓到。
 
 ### 可退場條件
 

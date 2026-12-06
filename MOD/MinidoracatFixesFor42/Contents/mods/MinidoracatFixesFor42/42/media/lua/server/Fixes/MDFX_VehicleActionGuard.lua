@@ -25,7 +25,7 @@ MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、�
 - 「油箱」＝內容型別以 Gasoline 開頭的容器零件：原版油箱是 Gasoline，MOD 的油罐（例：Tsar's Common Library 的
   Gasoline Storage）也用這個開頭，它們走的是原版的加油、抽油選單。
 - 每個動作只判一次，結論存在動作表上，之後的函式沿用。抽油、加油在開始時判，拒絕時讓動作立刻結束，完成那一步回 false。
-  打氣、開關車窗拒絕時把伺服器上的胎壓、車窗狀態送回客戶端（客戶端在動作進行中自己先改了畫面上的值）。
+  打氣拒絕時把伺服器上的胎壓再同步一次給客戶端（客戶端在動作進行中自己先改了畫面上的胎壓）。
 - 動作的參數是 nil、原版自己就回 false 或不做事的情況交給原函式。拒絕時不呼叫原函式、回 false。
 - 拒絕的 log 以連線計額度（每個連線最多 LOG_LIMIT 行，記住的連線超過 MAX_TRACKED 個就整表重算；`MDFX_Guard.refusalLog`）。
   其他診斷行見 docs/fixes.md 的 Log 節。
@@ -117,7 +117,7 @@ local brokenTests = {} -- 在伺服器上出錯過的「test|車種|零件」組
 local function partTest(tbl, missing, vehicle, part, chr)
     local name = tbl and tbl.test
     if type(name) ~= "string" then return missing end
-    local key = name .. "|" .. tostring(vehicle:getScript():getName()) .. "|" .. tostring(part:getId())
+    local key = name .. "|" .. tostring(vehicle:getScript():getFullName()) .. "|" .. tostring(part:getId())
     if brokenTests[key] then return nil end
     local fn = resolve(name)
     if type(fn) ~= "function" then return missing end
@@ -236,7 +236,6 @@ local RULES = {
     },
     {
         class = "ISOpenCloseVehicleWindow", what = "operating a window", hooks = "complete",
-        resync = function(a) a.vehicle:transmitPartWindow(a.part) end,
         skip = function(a) return a.part == nil or a.vehicle == nil end,
         check = function(a)
             local part = a.part

@@ -2942,6 +2942,21 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard（依賴：打氣拒絕時同步零件資料）",
+        "class": "zombie.vehicles.BaseVehicle",
+        "depends": [
+            r"public void transmitPartModData\(zombie\.vehicles\.VehiclePart\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：車輛腳本名稱）",
+        "class": "zombie.scripting.objects.VehicleScript",
+        "depends": [
+            r"public java\.lang\.String getName\(\);",
+            r"public java\.lang\.String getFullName\(\);",
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依賴：零件）",
         "class": "zombie.vehicles.VehiclePart",
         "depends": [
