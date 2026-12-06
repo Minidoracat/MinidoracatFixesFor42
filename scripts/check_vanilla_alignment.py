@@ -2795,6 +2795,8 @@ end
         "depends": [
             r"function ISOpenCloseVehicleWindow:new\(character, part, open\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*"
             r"o\.part = part\s*if part ~= nil then\s*o\.vehicle = part:getVehicle\(\)",
+            # 拒絕時客戶端收到 Reject 就呼叫 stop，車窗開度由這裡回到目前的開關狀態，守衛不另外同步車窗
+            r"function ISOpenCloseVehicleWindow:stop\(\)\s*self\.window:setOpenDelta\(self\.window:isOpen\(\) and 1\.0 or 0\.0\)",
         ],
         "exithint": [
             r"function ISOpenCloseVehicleWindow:complete\(\)(?:(?!\nfunction )[\s\S])*?(?:isOpenable|isDestroyed|getVehicle\(\)\s*(?:~=|==))",

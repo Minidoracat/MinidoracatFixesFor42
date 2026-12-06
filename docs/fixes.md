@@ -3365,15 +3365,15 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 離線：`lua scripts/test_take_engine_parts_guard.lua` 照載本機遊戲的原版 `ISTakeEngineParts.lua` 與 `ISRepairEngine.lua`，169 項全部通過；`--mutants` 78 個突變全部抓到。
 
-實機（`0.27.0` 的拿取引擎零件；42.22.2，家族 E2E `take-engine-parts`，一台 `Base.CarNormal`＋一台 `Base.StepVan`，21 案）：
+實機（42.22.2，家族 E2E `take-engine-parts`，一台 `Base.CarNormal`＋一台 `Base.StepVan`；`0.28.0` 起拿取 22 案＋修理引擎 8 案）：
 
 | 輪次 | 設定 | 結果 |
 |---|---|---|
-| 修正 | 多人、`--define mode=fix` | 符合五項條件的 8 案（含走原版選單函式的三案、扳手放在身上背包裡的兩案、車況 11、機械等級剛好等於要求）照原版給零件；不符合的 13 案都拒絕：伺服器與客戶端的零件數、經驗、車況都不變，伺服器各記一行原因相符的拒絕，沒有 `NOT installed` 與 `could not` |
-| 並存 | 修正輪加載 `MinidoracatVehicleManagerFor42` 與 Minidoracat Tesla | 同修正輪，21 案結果相同（VehicleManager 在本守衛外層） |
-| 單人 | `--sp`、`--define mode=fix` | 不安裝，`complete` 照原版 |
+| 修正（`0.28.0`） | 多人、`--define mode=fix` | 符合條件的 10 案（拿取 8、修理 2，含走原版選單函式的案例、扳手放在身上背包裡的案例、車況 11、機械等級剛好等於要求）照原版；不符合的 20 案都拒絕：伺服器與客戶端的零件數、經驗、車況都不變，伺服器各記一行原因相符的拒絕，沒有 `NOT installed` 與 `could not` |
+| 單人（`0.28.0`） | `--sp`、`--define mode=fix` | 兩支都不安裝，`complete` 照原版 |
+| 並存（`0.27.0`） | 修正輪加載 `MinidoracatVehicleManagerFor42` 與 Minidoracat Tesla | 同修正輪，拿取的 21 案結果相同（VehicleManager 在本守衛外層） |
 
-走原版選單函式（`ISVehicleMechanics.onTakeEngineParts`）的三案，`complete` 時角色到引擎區中心的距離是 0.00 格，門檻 2.92 格（兩款車的引擎區一樣大）。
+走原版選單函式（`ISVehicleMechanics.onTakeEngineParts`）的案例，`complete` 時角色到引擎區中心的距離是 0.00 格，門檻 2.92 格（兩款車的引擎區一樣大）。
 
 ### 可退場條件
 
@@ -3454,7 +3454,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ### 驗證
 
-離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 8 個原版動作檔的形狀，240 項全部通過；`--mutants` 78 個突變全部抓到。
+離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 8 個原版動作檔的形狀，241 項全部通過；`--mutants` 78 個突變全部抓到。
 
 ### 可退場條件
 

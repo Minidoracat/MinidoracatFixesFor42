@@ -306,8 +306,7 @@ local HOOKS = {
     stop = { "complete", "serverStop" },
 }
 
--- 客戶端在動作進行中自己先改了畫面上的值（ISInflateTire:update 的胎壓、ISOpenCloseVehicleWindow:update 的車窗開度）；
--- 拒絕時把伺服器上的值送回去
+-- 客戶端在打氣動作進行中自己先改了畫面上的胎壓（ISInflateTire:update）；拒絕時把伺服器上的胎壓再同步一次
 local function resync(self, rule)
     if not pcall(rule.resync, self) then
         warnOnce("resync:" .. rule.class, "could not send the server state back after refusing " .. rule.what .. ".")

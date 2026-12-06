@@ -839,20 +839,26 @@ local function runSuite(srcs, quiet)
             return false
         end,
     }
-    assertPassed("2 test 拋錯（第一次）", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "BoomTest.Run" }))
-    check("2 test 拋錯後全域狀態照樣還原",
+    local function boomRun(label, o)
+        o.test = "BoomTest.Run"
+        local c0 = origCalls.ISUninstallVehiclePart.complete
+        local ok, r = callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv(o))
+        check(label, ok and r == true and origCalls.ISUninstallVehiclePart.complete == c0 + 1, tostring(r))
+    end
+    boomRun("2 異常診斷（一）", {})
+    check("2 異常診斷後全域狀態照樣還原",
         ISVehicleMechanics == nil and VehicleUtils.getItems == origGetItems)
-    assertPassed("2 test 拋錯（同車種同零件第二次）", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "BoomTest.Run" }))
+    boomRun("2 異常診斷（二，同車種同零件）", {})
     check("2 異常診斷去重（同車種同零件）",
         boomCalls == 1 and S.printCount("could not run the part test BoomTest.Run on the server") == 1, dump())
-    assertRefused("2 test 拋錯過的零件在遠處仍拒絕", "ISUninstallVehiclePart", "complete",
+    assertRefused("2 BoomTest 零件在遠處", "ISUninstallVehiclePart", "complete",
         makeUninstallEnv({ test = "BoomTest.Run", chr = { py = 140 } }), "too far from the part")
     assertRefused("2 同名 test 在別的零件照常呼叫", "ISUninstallVehiclePart", "complete",
         makeUninstallEnv({ test = "BoomTest.Run", partId = "TireFrontRight" }), "part requirements not met")
-    assertPassed("2 同名 test 在別模組的同名車種照常呼叫（拋錯）", "ISUninstallVehiclePart", "complete",
-        makeUninstallEnv({ test = "BoomTest.Run", veh = { module = "ModX" } }))
-    check("2 同名 test 在別的零件、別的車種各呼叫一次，拋錯仍只印一次",
-        boomCalls == 3 and S.printCount("could not run the part test BoomTest.Run on the server") == 1, dump())
+    boomRun("2 異常診斷（三，別模組的同名車種）", { veh = { module = "ModX" } })
+    boomRun("2 異常診斷（四，同模組的別車種）", { veh = { scriptName = "Van" } })
+    check("2 異常診斷去重：別的零件、別模組、別車種各呼叫一次，只印一次",
+        boomCalls == 4 and S.printCount("could not run the part test BoomTest.Run on the server") == 1, dump())
 
     do
         local c0 = origCalls.ISUninstallVehiclePart.complete
