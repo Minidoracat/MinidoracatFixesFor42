@@ -9,8 +9,7 @@ ISRepairEngine.lua:37-89）。本補丁讓伺服器完成這兩個動作時，�
 
 【本補丁】
 包裝 `ISTakeEngineParts.complete` 與 `ISRepairEngine.complete`（只在 `isServer()`）。拿零件時物品、零件或車是 nil，
-修引擎時零件或車是 nil，交給原函式（原版自己回 false）。修引擎帶著 AnyCar 的工作（`self.anycar`）時整支交給原函式：
-那是 AnyCar 借這個動作做的別的工作，條件由它自己查。
+修引擎時零件或車是 nil，交給原函式（原版自己回 false）。AnyCar 的修引擎照樣能用。
 其餘依序檢查，任一不符就回 false、不呼叫原函式（原版 `complete` 在這之前沒有任何作用），記一行拒絕：
 1. 角色沒坐在車上：原版選單先下車再走到引擎區（ISVehicleMechanics.lua:419、:464）。坐在駕駛座時到引擎區的距離可能在
    第 6 項的門檻內，所以另查。
@@ -64,8 +63,9 @@ local function refusal(a, repair)
     if not instanceof(part, "VehiclePart") or part:getId() ~= "Engine" then return "not the engine" end
     local wrench = ItemTag and ItemTag.WRENCH
     if wrench == nil then
-        -- 只略過標籤那一項，其餘照查。不用 error()：Kahlua 連 pcall 接住的錯也每次印堆疊（同 MDFX_SledgehammerGuard）
-        warnOnce("tag", "could not check taking engine parts: ItemTag.WRENCH is missing.")
+        -- 不用 error()：Kahlua 連 pcall 接住的錯也每次印堆疊（同 MDFX_SledgehammerGuard）
+        local k = repair and KINDS.repair or KINDS.take
+        warnOnce("tag" .. k.key, "could not check " .. k.what .. ": ItemTag.WRENCH is missing.")
     end
     local outer = instanceof(item, "InventoryItem") and item:getOutermostContainer() or nil
     -- 比主背包本身，不比容器的 parent：離身的袋子可能還留著舊的 parent

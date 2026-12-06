@@ -15,21 +15,20 @@ MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、�
 | ISAddGasolineToVehicle | serverStart、complete | 零件是油箱 → 身上的油桶裝著汽油 → 車外、在油箱口附近 | ISVehicleMenu.lua:1064-1065、ISVehiclePartMenu.lua:256-268 |
 | ISInflateTire | complete、serverStop | 零件是裝著輪胎的胎壓容器 → 身上有打氣筒 → 目標胎壓在 0～容量＋5 → 車外、在輪胎附近 | ISVehicleMechanics.lua:290-296、ISVehiclePartMenu.lua:290-303 |
 | ISOpenCloseVehicleWindow | complete | 零件有車窗 → 坐在這台車上 → 車窗可開關、沒破、已安裝 | ISVehicleMenu.lua:160-170、ISVehiclePartMenu.lua:346-357 |
-| ISSmashVehicleWindow | complete | 零件有車窗 → 車窗打得破 → 坐在這台車上，或車外、在車窗附近 | 原版選單不建立這個動作；位置照下一列的選單條件 |
+| ISSmashVehicleWindow | complete | 零件有車窗 → 車窗打得破 → 坐在這台車上，或車外、在車窗附近 | 位置同下一列 |
 | ISSmashWindow（只管車窗） | complete | 目標不是車窗、或車窗已經破了，交給原函式；其餘照上一列的位置規則 | ISVehicleMenu.lua:346-353、ISVehiclePartMenu.lua:367-377、ISVehicleMechanics.lua:285-286 |
 - 「車外、在附近」＝沒坐在任何車上，而且到那一區中心的水平距離 ≤ 區域半對角線＋2 格（`MDFX_Guard.areaReach`，
   同 MDFX_TakeEnginePartsGuard）。拆裝用零件表自帶的區域（沒有就用零件的區域），其餘用零件的區域。原版選單會先下車、
   走到這一區中心（ISVehiclePartMenu.lua:165-174、:203-209 等處）。
 - 拆裝的 test 由伺服器照零件表的名稱呼叫（同 BaseVehicle.canInstallPart／canUninstallPart），工具、配方、職業、特質、
-  鑰匙都由它判，MOD 車輛的自訂 test 與包了鑰匙規則的 MOD（例：Tesla 的車卡）照樣生效。呼叫期間補兩樣伺服器上沒有的
-  客戶端東西：`ISVehicleMechanics.cheat`（暫補 false，原版 test 第一行讀它）與 `VehicleUtils.getItems`（暫換成只收
-  角色身上物品的版本；原版選單會先把工具搬進背包或拿在手上，ISVehiclePartMenu.lua:120-161）。呼叫完照原樣放回。
-  某支 test 在伺服器上出錯時印一次（docs/fixes.md 的 Log 節）。
-- 每個動作只判一次：在第一個到達的函式判，結論存在動作表上，之後的函式沿用。油料在開始時判（油桶倒空、油箱加滿之後
-  條件就不成立），拒絕時不開始抽／加油、讓動作立刻結束，完成那一步回 false。打氣中途停下時，拒絕的就不寫入胎壓。
+  鑰匙都由它判，MOD 車輛的自訂 test 與包了鑰匙規則的 MOD（例：Tesla 的車卡）照樣生效。
+- 「油箱」＝內容型別以 Gasoline 開頭的容器零件：原版油箱是 Gasoline，MOD 的油罐（例：Tsar's Common Library 的
+  Gasoline Storage）也用這個開頭，它們走的是原版的加油、抽油選單。
+- 每個動作只判一次，結論存在動作表上，之後的函式沿用。抽油、加油在開始時判，拒絕時讓動作立刻結束，完成那一步回 false。
+  打氣、開關車窗拒絕時把伺服器上的胎壓、車窗狀態送回客戶端（客戶端在動作進行中自己先改了畫面上的值）。
 - 動作的參數是 nil、原版自己就回 false 或不做事的情況交給原函式。拒絕時不呼叫原函式、回 false。
-- 讀不到零件區或檢查本身出錯時印一次（docs/fixes.md 的 Log 節）。拒絕的 log 以連線計額度
-  （每個連線最多 LOG_LIMIT 行，記住的連線超過 MAX_TRACKED 個就整表重算；`MDFX_Guard.refusalLog`）。
+- 拒絕的 log 以連線計額度（每個連線最多 LOG_LIMIT 行，記住的連線超過 MAX_TRACKED 個就整表重算；`MDFX_Guard.refusalLog`）。
+  其他診斷行見 docs/fixes.md 的 Log 節。
 
 【行為差異】（使用者 2026-12-06 同意）
 - 拆、裝、打氣、破窗完成時角色已不在那一區附近（例：車被別人開走）就拒絕；拆、裝（機械作弊帳號除外）、抽油、加油、打氣
@@ -46,7 +45,7 @@ MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、�
 它拒絕時本補丁不會跑。
 
 【退場條件】
-官方讓伺服器完成這些動作時自己檢查這些條件。遊戲更新後跑 `python scripts/check_vanilla_alignment.py`：
+官方調整這些車輛動作的規則時重新評估。遊戲更新後跑 `python scripts/check_vanilla_alignment.py`：
 它在官方改了這些函式或原版選單的條件時轉紅。
 ]]
 
@@ -58,7 +57,7 @@ local function warnOnce(key, message)
     MDFX_Guard.warnOnce("vehicleActionGuard:" .. key, NAME .. " " .. message .. " See docs/fixes.md " .. NAME)
 end
 
--- 車外、在那一區附近。nil＝通過；讀不到區域時印一次
+-- 車外、在那一區附近。nil＝沒有拒絕原因
 local function outside(chr, vehicle, areaId)
     if chr:getVehicle() ~= nil then return "seated in a vehicle" end
     local dist, reach = MDFX_Guard.areaReach(vehicle, areaId, chr)
@@ -72,24 +71,28 @@ local function outside(chr, vehicle, areaId)
     return nil
 end
 
--- 照原版 VehicleUtils.getItems（server/Vehicles/Vehicles.lua:1026-1052）的內文收物品，容器只看角色身上（含袋子）
+-- 照原版 VehicleUtils.getItems（server/Vehicles/Vehicles.lua:1026-1052）的內文收物品，容器只看角色身上（含袋子）。
+-- 沒有腳本物品的不收：它們讀標籤會出錯，也不會是工具
 local function itemsOn(chr)
     local typeToItem, tagToItem = {}, {}
     local items = chr:getInventory():getAllEvalRecurse(function(item) return item:getCondition() > 0 end)
     for i = 0, items:size() - 1 do
         local item = items:get(i)
-        local fullType = item:getFullType()
-        typeToItem[fullType] = typeToItem[fullType] or {}
-        table.insert(typeToItem[fullType], item)
-        for _, tag in ipairs(item:getTags():toArray()) do
-            tagToItem[tag] = tagToItem[tag] or {}
-            table.insert(tagToItem[tag], item)
-        end
-        if instanceof(item, "Moveable") and item:getWorldSprite() then
-            local scriptType = item:getScriptItem():getFullName()
-            if scriptType ~= fullType then
-                typeToItem[scriptType] = typeToItem[scriptType] or {}
-                table.insert(typeToItem[scriptType], item)
+        local script = item:getScriptItem()
+        if script ~= nil then
+            local fullType = item:getFullType()
+            typeToItem[fullType] = typeToItem[fullType] or {}
+            table.insert(typeToItem[fullType], item)
+            for _, tag in ipairs(item:getTags():toArray()) do
+                tagToItem[tag] = tagToItem[tag] or {}
+                table.insert(tagToItem[tag], item)
+            end
+            if instanceof(item, "Moveable") and item:getWorldSprite() then
+                local scriptType = script:getFullName()
+                if scriptType ~= fullType then
+                    typeToItem[scriptType] = typeToItem[scriptType] or {}
+                    table.insert(typeToItem[scriptType], item)
+                end
             end
         end
     end
@@ -108,13 +111,14 @@ local function resolve(name)
     return nil
 end
 
-local brokenTests = {} -- 在伺服器上出錯過的 test 名稱：不再呼叫（Kahlua 連 pcall 接住的錯也每次印堆疊）
+local brokenTests = {} -- 在伺服器上出錯過的「test|車種|零件」組合（Kahlua 連 pcall 接住的錯也每次印堆疊）
 
--- 零件表的 install／uninstall 那一節的 test。回 nil＝通過或不能判（出錯），否則回拒絕原因
+-- 零件表的 install／uninstall 那一節的 test。回 nil 或拒絕原因
 local function partTest(tbl, missing, vehicle, part, chr)
     local name = tbl and tbl.test
     if type(name) ~= "string" then return missing end
-    if brokenTests[name] then return nil end
+    local key = name .. "|" .. tostring(vehicle:getScript():getName()) .. "|" .. tostring(part:getId())
+    if brokenTests[key] then return nil end
     local fn = resolve(name)
     if type(fn) ~= "function" then return missing end
     local mechanics, getItems = ISVehicleMechanics, VehicleUtils.getItems
@@ -123,7 +127,7 @@ local function partTest(tbl, missing, vehicle, part, chr)
     local ok, result = pcall(fn, vehicle, part, chr)
     ISVehicleMechanics, VehicleUtils.getItems = mechanics, getItems
     if not ok then
-        brokenTests[name] = true
+        brokenTests[key] = true
         warnOnce("test:" .. name, "could not run the part test " .. MDFX_Guard.clipTo(name, 64) .. " on the server ("
             .. MDFX_Guard.clipTo(result, 120) .. ").")
         return nil
@@ -132,8 +136,10 @@ local function partTest(tbl, missing, vehicle, part, chr)
     return nil
 end
 
+-- 原版油箱是 Gasoline；MOD 的油罐也用這個開頭（例：Tsar's Common Library 的 Gasoline Storage）
 local function fuelTank(part)
-    return part:isContainer() and part:getContainerContentType() == "Gasoline"
+    local kind = part:isContainer() and part:getContainerContentType()
+    return type(kind) == "string" and string.find(kind, "Gasoline", 1, true) == 1
 end
 
 -- 身上（含袋子）的流體容器；不是就回 nil
@@ -145,7 +151,8 @@ end
 local function fits(types, item)
     if types:contains(item:getFullType()) then return true end
     -- 原版選單也收搬運中家具的腳本型別（Vehicles.lua:1040-1046）
-    return instanceof(item, "Moveable") and item:getWorldSprite() ~= nil and types:contains(item:getScriptItem():getFullName())
+    local script = instanceof(item, "Moveable") and item:getWorldSprite() ~= nil and item:getScriptItem()
+    return script ~= nil and script ~= false and types:contains(script:getFullName())
 end
 
 local function smashPlace(chr, part)
@@ -212,6 +219,7 @@ local RULES = {
     },
     {
         class = "ISInflateTire", what = "inflating a tire", hooks = "stop",
+        resync = function(a) a.vehicle:transmitPartModData(a.part) end,
         skip = function(a) return a.part == nil or a.vehicle == nil end,
         check = function(a)
             local part, chr, psi = a.part, a.character, a.psiTarget
@@ -228,6 +236,7 @@ local RULES = {
     },
     {
         class = "ISOpenCloseVehicleWindow", what = "operating a window", hooks = "complete",
+        resync = function(a) a.vehicle:transmitPartWindow(a.part) end,
         skip = function(a) return a.part == nil or a.vehicle == nil end,
         check = function(a)
             local part = a.part
@@ -298,6 +307,14 @@ local HOOKS = {
     stop = { "complete", "serverStop" },
 }
 
+-- 客戶端在動作進行中自己先改了畫面上的值（ISInflateTire:update 的胎壓、ISOpenCloseVehicleWindow:update 的車窗開度）；
+-- 拒絕時把伺服器上的值送回去
+local function resync(self, rule)
+    if not pcall(rule.resync, self) then
+        warnOnce("resync:" .. rule.class, "could not send the server state back after refusing " .. rule.what .. ".")
+    end
+end
+
 for _, rule in ipairs(RULES) do
     MDFX_Guard.wrap({
         name = "vehicleActionGuard" .. rule.class,
@@ -320,11 +337,13 @@ for _, rule in ipairs(RULES) do
             end
             w.complete = function(self)
                 if rule.skip(self) or not refused(self, rule) then return originals.complete(self) end
+                if rule.resync then resync(self, rule) end
                 return false
             end
             if rule.hooks == "stop" then
                 w.serverStop = function(self)
                     if rule.skip(self) or not refused(self, rule) then return originals.serverStop(self) end
+                    if rule.resync then resync(self, rule) end
                 end
             end
             return w

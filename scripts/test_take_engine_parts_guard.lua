@@ -12,8 +12,8 @@
 --   * 距離門檻跟著引擎區大小走：同一個距離，大的引擎區放行、小的拒絕；距離量到引擎區中心，不是車身原點
 --   * 六項各自不符時：回 false、原函式不被呼叫、零件數、經驗、車況、同步都不變，記一行（原因、零件、車、玩家、SteamID）
 --   * 先查坐車再查零件、再查物品；物品、零件或車是 nil 時交給原函式；物品要在主背包（巢狀袋子算），已不在身上的袋子不算
---   * 修引擎：照同一套查（車況 < 100、身上有引擎零件，袋子裡的也算）；物品是 nil 也查（原版在用到物品前就改了車況）；
---     零件或車是 nil、帶 AnyCar 的工作時交給原函式；拒絕行與額度和拿零件分開
+--   * 修引擎：照同一套查（車況 < 100、身上有引擎零件，袋子裡的也算）；物品是 nil 也查；
+--     零件或車是 nil 時交給原函式；AnyCar 的修引擎照樣能用；拒絕行與額度和拿零件分開
 --   * 檢查本身出錯與讀不到引擎區時各印一次（引擎區以車種計；讀不到引擎區時其他項照查）；ItemTag 或 ItemTag.WRENCH 不在時另印一次、其他項照查
 --   * log 額度以連線計（SteamID|onlineID，非 Steam 用 onlineID|名稱；改名不換額度），名稱去掉控制字元與引號、截長；記 log 出錯
 --     （含格式化距離出錯）照樣拒絕；記住的連線到上限前額度照舊，超過就整表重來；距離那一道附上距離與門檻
@@ -142,7 +142,7 @@ local function newAction(o, cls, cond)
     return a
 end
 
--- 伺服器上的修引擎動作；車況預設 50；anycar＝AnyCar 借這個動作做的工作（它的 new 才會帶這個欄位）
+-- 伺服器上的修引擎動作；車況預設 50；anycar＝AnyCar 的修引擎（它的 new 才會帶這個欄位）
 local function newRepair(o)
     o = o or {}
     local a = newAction(o, ISRepairEngine, 50)
@@ -365,6 +365,11 @@ local function runSuite(srcs, quiet)
         through({}) and through({}) and S.printCount("could not check taking engine parts") == 1 and S.printed("ItemTag.WRENCH is missing"), dump())
     refused("5 ItemTag.WRENCH 不在：其他項照查（物品在地上）", { where = "floor" }, "no usable wrench")
     refused("5 ItemTag.WRENCH 不在：其他項照查（車況 0）", { cond = 0 }, "engine condition too low")
+    runRepair(newRepair({}))
+    runRepair(newRepair({}))
+    check("5 ItemTag.WRENCH 不在：修引擎另印一次、寫修引擎",
+        S.printCount("could not check repairing the engine: ItemTag.WRENCH is missing.") == 1
+            and S.printCount("could not check taking engine parts: ItemTag.WRENCH is missing.") == 1, dump())
     through({ areaError = true })
     check("5 ItemTag.WRENCH 不在之後，別的檢查出錯另印一次", S.printCount("could not check taking engine parts") == 2 and S.printed("boom area"), dump())
     resetEnv(true)
@@ -509,7 +514,7 @@ local function runSuite(srcs, quiet)
     check("10 修引擎的拒絕不算進拿零件", refusals() == 0, dump())
     local r0 = W.repairs
     ok, ret = runRepair(newRepair({ anycar = true, seated = {}, py = 140, engineParts = 0 }))
-    check("10 帶 AnyCar 的工作：整支交給原函式、不記拒絕", ok and W.repairs == r0 + 1 and repairRefusals() == 8, dump())
+    check("10 AnyCar 的修引擎照樣能用、不記拒絕", ok and W.repairs == r0 + 1 and repairRefusals() == 8, dump())
     a = ISRepairEngine:new(newPlayer({}), nil, newItem(newPlayer({}), {}), 300)
     a.vehicle = newVehicle({})
     ok, ret = runRepair(a)
@@ -529,7 +534,7 @@ local function runSuite(srcs, quiet)
     local t1 = runRepair(newRepair({ areaError = true }))
     runRepair(newRepair({ areaError = true }))
     through({ areaError = true })
-    check("10 修引擎檢查出錯：放行、印一次，和拿零件分開印",
+    check("10 修引擎檢查出錯：印一次，和拿零件分開印",
         t1 and W.repairs == 2 and S.printCount("could not check repairing the engine") == 1
             and S.printCount("could not check taking engine parts") == 1, dump())
     run(newAction({ partId = "DoorFrontLeft", steamError = true }))
@@ -571,7 +576,8 @@ local MUTANTS = {
     { name = "ItemTag 不在時直接索引", file = "fix", from = "local wrench = ItemTag and ItemTag.WRENCH", to = "local wrench = ItemTag.WRENCH" },
     { name = "ItemTag.WRENCH 不在時整個跳過", file = "fix", from = 'ItemTag.WRENCH is missing.")\n    end\n', to = 'ItemTag.WRENCH is missing.")\n        return nil\n    end\n' },
     { name = "ItemTag.WRENCH 不在時當成沒扳手", file = "fix", from = "(wrench ~= nil and not item:hasTag(wrench))", to = "(wrench == nil or not item:hasTag(wrench))" },
-    { name = "標籤與檢查出錯共用印一次的 key", file = "fix", from = 'warnOnce("tag", ', to = 'warnOnce("check", ' },
+    { name = "標籤與檢查出錯共用印一次的 key", file = "fix", from = 'warnOnce("tag" .. k.key, ', to = 'warnOnce("check" .. k.key, ' },
+    { name = "修引擎的標籤提示寫成拿零件", file = "fix", from = "local k = repair and KINDS.repair or KINDS.take", to = "local k = KINDS.take" },
     { name = "先查引擎區", file = "fix", edits = {
         { from = AREA_BLOCK, to = "" },
         { from = ENGINE_LINE, to = ENGINE_LINE .. AREA_BLOCK } } },

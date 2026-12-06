@@ -1995,7 +1995,7 @@ end
         ],
     },
     {
-        "name": "MDFX_HutchGrabEggGuard（依賴：結束伺服器上的動作）",
+        "name": "MDFX_HutchGrabEggGuard、MDFX_VehicleActionGuard（依賴：結束伺服器上的動作）",
         "class": "zombie.core.NetTimedAction",
         "depends": [
             # NetTimedAction.java:173-175：把 endTime 設成現在
@@ -2741,9 +2741,9 @@ end
         "depends": [
             r"function ISTakeGasolineFromVehicle:new\(character, part, item, otherItems\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*"
             r"o\.part = part\s*if part ~= nil then\s*o\.vehicle = part:getVehicle\(\)\s*end\s*o\.item = item",
-            # 拒絕時不呼叫 serverStart：它只註冊每秒的抽油事件（:60-63）
+            # 守衛在開始時判（:60-63）
             r'function ISTakeGasolineFromVehicle:serverStart\(\)\s*local period = 1000;[^\n]*\s*emulateAnimEvent\(self\.netAction, period, "update", nil\)\s*end',
-            # 守衛不包 serverStop：它只同步（:136-141）。轉紅＝官方在停下時改了油量，要評估一起包
+            # 停下時的形狀（:136-141）。轉紅＝重新評估守衛包哪幾支函式
             LuaShape("function ISTakeGasolineFromVehicle:serverStop()\nself.item:syncItemFields();\nself.vehicle:transmitPartModData(self.part)\nend"),
         ],
         "exithint": [
@@ -2898,6 +2898,8 @@ end
             # :1064-1074：油箱口；加油要身上有裝汽油的容器，抽油要虹吸管
             r'if not vehicle:isEngineStarted\(\) and part:isContainer\(\) and part:getContainerContentType\(\) == "Gasoline" then\s*'
             r"if playerObj:getInventory\(\):containsEvalRecurse\(predicatePetrol\)",
+            # :9-11：「裝著汽油」的判法；守衛用同一個 Fluid.Petrol
+            r"local function predicatePetrol\(item\)\s*return item:getFluidContainer\(\) and item:getFluidContainer\(\):contains\(Fluid\.Petrol\)",
             r"local hose = playerObj:getInventory\(\):getFirstTagRecurse\(ItemTag\.SIPHON_GAS\)",
         ],
     },
@@ -2905,7 +2907,7 @@ end
         "name": "MDFX_VehicleActionGuard（依賴：原版拆裝的 test 與取物品）",
         "file": "media/lua/server/Vehicles/Vehicles.lua",
         "depends": [
-            # 守衛呼叫 test 時暫補 ISVehicleMechanics.cheat、暫換 VehicleUtils.getItems：這兩支 test 都讀它們（:894-900、:932-938）
+            # 守衛照零件表呼叫這兩支 test（:894-900、:932-938）；開頭兩行變了要回頭對版
             r"function Vehicles\.InstallTest\.Default\(vehicle, part, chr\)\s*if ISVehicleMechanics\.cheat then return true; end[\s\S]{0,300}?"
             r"local typeToItem,tagToItem = VehicleUtils\.getItems\(chr:getPlayerNum\(\)\)",
             r"function Vehicles\.UninstallTest\.Default\(vehicle, part, chr\)\s*if ISVehicleMechanics\.cheat then return true; end[\s\S]{0,300}?"
@@ -3003,13 +3005,6 @@ end
         "depends": [
             r"public boolean isEmpty\(\);",
             r"public boolean contains\(zombie\.entity\.components\.fluids\.Fluid\);",
-        ],
-    },
-    {
-        "name": "MDFX_VehicleActionGuard（依賴：讓動作立刻結束）",
-        "class": "zombie.core.NetTimedAction",
-        "depends": [
-            r"public void forceComplete\(\);",
         ],
     },
     {

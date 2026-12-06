@@ -9,9 +9,9 @@ MDFX_Guard — server 端 vanilla 守衛的共用骨架
 2. **形狀檢查**——class 表存在、每個要包的 method 都還是 function；不符就印
    一次 `NOT installed: … shape changed` 並放棄安裝（不猜、不硬包）。
 3. **冪等 marker**——marker 存第一個 wrapper 的引用：`Core.ResetLua` 重載時
-   vanilla 重建整張表、marker 隨之消失、重跑重新包裝；後載 MOD 整支替換目標
-   函式時，`OnGameBoot` 復查發現 marker 與現任不符，把「他的版本」當新
-   original 再包一層（chain，兩邊行為都保留）。比本補丁更晚的替換不在保證範圍。
+   vanilla 重建整張表、marker 隨之消失、重跑重新包裝；後載 MOD 整支替換其中任一支
+   目標函式時，`OnGameBoot` 復查逐支比對，把「他的版本」當那一支的新 original 再包一層
+   （chain，兩邊行為都保留），沒被換的照用原本的 original。比本補丁更晚的替換不在保證範圍。
 4. **一 session 一次的診斷**——正式服的爆點頻率是每天數十次量級，逐次寫 log
    等於自製日誌洪水（家族 Log 坑見 pitfalls.md）。
 5. **拒絕 log 與車輛距離的小函式**——`steamText`、`clip`、`refusalLog`（每個連線的拒絕行額度）
@@ -116,6 +116,9 @@ end
 --   methods = { "complete", "update" },-- 全部都要存在才安裝；methods[1] 是 marker 的錨
 --   build   = function(originals) return { complete = fn, update = fn } end,
 -- }
+-- 每個 spec 這次裝的 wrapper 與它們包住的原函式記在 MDFX_Guard.installed[marker]（不放進 class 表）。
+-- 復查時逐一比對本守衛包過的 method：被換掉的那幾支以現任函式為原函式，沒被換的沿用原本的原函式，整組重包。
+MDFX_Guard.installed = MDFX_Guard.installed or {}
 function MDFX_Guard.wrap(spec)
     local marker = "MDFX_" .. spec.name
     local anchor = spec.methods[1]
@@ -125,14 +128,14 @@ function MDFX_Guard.wrap(spec)
         if type(cls) ~= "table" then
             cls = nil
         end
-        local originals = {}
+        local current = {}
         for i = 1, #spec.methods do
             local fn = cls and cls[spec.methods[i]]
             if type(fn) ~= "function" then
                 cls = nil
                 break
             end
-            originals[spec.methods[i]] = fn
+            current[spec.methods[i]] = fn
         end
         if not cls then
             MDFX_Guard.warnOnce(marker .. ":shape", spec.name
@@ -140,13 +143,25 @@ function MDFX_Guard.wrap(spec)
                 .. " shape changed; re-check docs/fixes.md")
             return
         end
+        local mine = MDFX_Guard.installed[marker]
+        local originals, stale = {}, false
+        for name, fn in pairs(current) do
+            local w = mine and mine.wrappers[name]
+            if w == fn then
+                originals[name] = mine.originals[name]
+            else
+                originals[name] = fn
+                if w ~= nil then stale = true end
+            end
+        end
         if cls[marker] == cls[anchor] then
-            return
+            if not stale then return end
         end
         local wrappers = spec.build(originals)
         for name, fn in pairs(wrappers) do
             cls[name] = fn
         end
+        MDFX_Guard.installed[marker] = { wrappers = wrappers, originals = originals }
         cls[marker] = cls[anchor]
     end)
 end
