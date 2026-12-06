@@ -1,0 +1,1612 @@
+-- MDFX_VehicleActionGuard 離線自我檢查
+-- 用法（repo 根目錄）： lua scripts/test_vehicle_action_guard.lua [--mutants]
+--
+-- 照載本機遊戲的原版 server/Vehicles/Vehicles.lua（InstallTest.Default、UninstallTest.Default 與 VehicleUtils），
+-- 並檢查八個原版車輛動作檔（PZ_HOME 可改安裝目錄）之欄位指派與被包的方法形狀。
+-- Java 端與動作 class 照形狀模擬：角色、背包與地上容器、物品、車輛、零件、車窗。
+-- 驗證：
+--   [0] 原版形狀（各動作 new() 欄位指派與方法存在、Vehicles.lua 函式存在）
+--   [1] isServer() 為假時八個 class 都不包裝、不留 marker、不印訊息
+--   [2] 拆零件（ISUninstallVehiclePart）
+--   [3] 裝零件（ISInstallVehiclePart）
+--   [4] 抽油（ISTakeGasolineFromVehicle）
+--   [5] 加油（ISAddGasolineToVehicle）
+--   [6] 打氣（ISInflateTire）
+--   [7] 開關車窗（ISOpenCloseVehicleWindow）
+--   [8] 打破車窗（ISSmashVehicleWindow）
+--   [9] 打破窗戶（ISSmashWindow）
+--   [10] 共用：拒絕行完整格式、不含 .lua:、額度、記 log 出錯、檢查出錯、讀不到區域、原函式錯誤外洩、重複載入與後載替換、缺席與成員快照
+-- --mutants：先跑一次沒突變的套件（要全綠），再逐一抽掉每道防線（含 MDFX_Guard 骨架），確認至少一項檢查轉紅。
+
+local S = dofile("scripts/_stub.lua")
+local realPrint = S.realPrint
+
+local PZ_HOME = os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"
+
+local function readFile(path)
+    local f = assert(io.open(path, "rb"))
+    local s = f:read("*a")
+    f:close()
+    return s
+end
+
+local SOURCES = {
+    fix = readFile(S.SERVER_FIXES .. "MDFX_VehicleActionGuard.lua"),
+    guard = readFile(S.GUARD),
+    vehicles = readFile(PZ_HOME .. "/media/lua/server/Vehicles/Vehicles.lua"),
+    uninstall = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISUninstallVehiclePart.lua"),
+    install = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISInstallVehiclePart.lua"),
+    takeGas = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISTakeGasolineFromVehicle.lua"),
+    addGas = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISAddGasolineToVehicle.lua"),
+    inflate = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISInflateTire.lua"),
+    openClose = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISOpenCloseVehicleWindow.lua"),
+    smashVehWin = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISSmashVehicleWindow.lua"),
+    smashWin = readFile(PZ_HOME .. "/media/lua/shared/TimedActions/ISSmashWindow.lua"),
+}
+
+local ACTION_SPECS = {
+    { name = "ISUninstallVehiclePart", methods = { "complete" }, anchor = "complete" },
+    { name = "ISInstallVehiclePart", methods = { "complete" }, anchor = "complete" },
+    { name = "ISTakeGasolineFromVehicle", methods = { "serverStart", "complete", "serverStop" }, anchor = "serverStart" },
+    { name = "ISAddGasolineToVehicle", methods = { "serverStart", "complete", "serverStop" }, anchor = "serverStart" },
+    { name = "ISInflateTire", methods = { "complete", "serverStop" }, anchor = "complete" },
+    { name = "ISOpenCloseVehicleWindow", methods = { "complete" }, anchor = "complete" },
+    { name = "ISSmashVehicleWindow", methods = { "complete" }, anchor = "complete" },
+    { name = "ISSmashWindow", methods = { "serverStart", "complete" }, anchor = "complete" },
+}
+
+-- ── 假物件工廠 ───────────────────────────────────────────────────
+local function newArrayList(arr)
+    local list = arr or {}
+    return {
+        size = function() return #list end,
+        get = function(_, i) return list[i + 1] end,
+        isEmpty = function() return #list == 0 end,
+        contains = function(_, val)
+            for i = 1, #list do
+                if list[i] == val then return true end
+            end
+            return false
+        end,
+    }
+end
+
+local function newContainer(parent)
+    local c = { _parent = parent, direct = {}, bags = {}, keys = {} }
+    function c:add(item)
+        item._container = self
+        self.direct[#self.direct + 1] = item
+        return item
+    end
+    function c:addBag(sub)
+        sub._parent = self
+        self.bags[#self.bags + 1] = sub
+        return sub
+    end
+    function c:outermost()
+        local cur = self
+        while cur._parent do cur = cur._parent end
+        return cur
+    end
+    function c:getItems()
+        return newArrayList(self.direct)
+    end
+    local function collectRecurse(cont, pred, out)
+        for i = 1, #cont.direct do
+            local it = cont.direct[i]
+            if not pred or pred(it) then out[#out + 1] = it end
+        end
+        for i = 1, #cont.bags do
+            collectRecurse(cont.bags[i], pred, out)
+        end
+    end
+    function c:getAllEvalRecurse(pred)
+        local out = {}
+        collectRecurse(self, pred, out)
+        return newArrayList(out)
+    end
+    function c:getFirstTagRecurse(tag)
+        for i = 1, #self.direct do
+            if self.direct[i]:hasTag(tag) then return self.direct[i] end
+        end
+        for i = 1, #self.bags do
+            local found = self.bags[i]:getFirstTagRecurse(tag)
+            if found ~= nil then return found end
+        end
+        return nil
+    end
+    function c:contains(shortType, recurse)
+        for i = 1, #self.direct do
+            if self.direct[i]:getType() == shortType then return true end
+        end
+        if recurse then
+            for i = 1, #self.bags do
+                if self.bags[i]:contains(shortType, true) then return true end
+            end
+        end
+        return false
+    end
+    function c:haveThisKeyId(id)
+        return self.keys[id] == true
+    end
+    return c
+end
+
+local function newItem(o)
+    o = o or {}
+    local isSet = { InventoryItem = true }
+    if o.is then
+        isSet = {}
+        for k, v in pairs(o.is) do isSet[k] = v end
+    elseif o.moveable then
+        isSet.Moveable = true
+    end
+    local fullType = o.fullType or "Base.LugWrench"
+    local shortType = o.shortType or fullType:match("%.([^%.]+)$") or fullType
+    local scriptName = o.scriptFullName or fullType
+    local tags = o.tags or {}
+    local cond = o.cond ~= nil and o.cond or 10
+    local fc = nil
+    if o.fluid ~= nil then
+        fc = {
+            isEmpty = function() return o.fluid == "empty" end,
+            contains = function(_, fl) return o.fluid == fl end,
+        }
+    end
+    local item = { _is = isSet, _container = o.container }
+    function item:getFullType() return fullType end
+    function item:getType() return shortType end
+    function item:getTags() return { toArray = function() return tags end } end
+    function item:hasTag(tag)
+        for i = 1, #tags do
+            if tags[i] == tag then return true end
+        end
+        return false
+    end
+    function item:getCondition() return cond end
+    function item:getContainer() return self._container end
+    function item:getOutermostContainer()
+        if not self._container then return nil end
+        return self._container:outermost()
+    end
+    function item:getFluidContainer() return fc end
+    function item:getWorldSprite() return o.worldSprite end
+    function item:getScriptItem()
+        return { getFullName = function() return scriptName end }
+    end
+    function item:getDisplayName() return o.displayName or shortType end
+    return item
+end
+
+-- 車預設在 (100,100,0)，每區 w=2, h=2（半對角線 sqrt(2) + 2 ≈ 3.4142）
+local function newVehicle(o)
+    o = o or {}
+    local vx, vy, vz = o.vx or 100, o.vy or 100, o.vz or 0
+    local areas = o.areas or {
+        TireFrontLeft = { dx = 0, dy = 0, w = o.areaW or 2, h = o.areaH or 2 },
+        Engine = { dx = 10, dy = 0, w = o.areaW or 2, h = o.areaH or 2 },
+    }
+    local noAreas = o.noAreas or {}
+    local script = {
+        getName = function() return o.scriptName or "Base.CarNormal" end,
+        getAreaById = function(_, id)
+            if o.areaError then error("boom area") end
+            if noAreas[id] then return nil end
+            local ar = areas[id]
+            if not ar then return nil end
+            return { getW = function() return ar.w end, getH = function() return ar.h end }
+        end,
+    }
+    local v = { _class = "BaseVehicle" }
+    function v:getScript() return script end
+    function v:getAreaCenter(id)
+        if noAreas[id] then return nil end
+        local ar = areas[id]
+        if not ar then return nil end
+        return { getX = function() return vx + ar.dx end, getY = function() return vy + ar.dy end }
+    end
+    function v:getId() return o.id or 7 end
+    function v:getX() return vx end
+    function v:getY() return vy end
+    function v:getZ() return vz end
+    function v:getPartById(id) return o.parts and o.parts[id] or nil end
+    function v:isSeatOccupied(n) return o.occupiedSeats and o.occupiedSeats[n] == true or false end
+    function v:getKeyId() return o.keyId or 99 end
+    function v:isEngineStarted() return o.engineStarted == true end
+    function v:isEngineRunning() return o.engineRunning == true end
+    function v:getPartCount() return 0 end
+    function v:getPartByIndex() return nil end
+    return v
+end
+
+local function newWindow(part, o)
+    o = o or {}
+    local w = { _is = { VehicleWindow = true } }
+    function w:isOpenable() return o.openable ~= false end
+    function w:isDestroyed() return o.destroyed == true end
+    function w:isHittable() return o.hittable ~= false end
+    function w:getPart() return part end
+    return w
+end
+
+local function newPart(v, o)
+    o = o or {}
+    local tables = o.tables or {}
+    local part = {}
+    local win = o.window
+    if o.hasWindow and win == nil then
+        win = newWindow(part, o.windowOpts)
+    end
+    local itemTypes = o.itemTypes
+    if o.noItemTypes then
+        itemTypes = nil
+    elseif itemTypes == nil then
+        itemTypes = newArrayList({ "Base.OldTire1", "Base.NormalTire1" })
+    end
+    function part:getId() return o.id or "TireFrontLeft" end
+    function part:getArea() return o.area or "TireFrontLeft" end
+    function part:getVehicle() return v end
+    function part:getTable(name) return tables[name] end
+    function part:getInventoryItem() return o.invItem end
+    function part:getItemType() return itemTypes end
+    function part:isContainer() return o.isContainer == true end
+    function part:getContainerContentType() return o.contentType end
+    function part:getContainerCapacity() return o.capacity or 35 end
+    function part:getContainerContentAmount() return o.contentAmount or 0 end
+    function part:setContainerContentAmount(val) o.contentAmount = val end
+    function part:getItemContainer() return o.itemContainer end
+    function part:getContainerSeatNumber() return o.seatNumber or -1 end
+    function part:getWindow()
+        if o.windowError then error("boom window") end
+        return win
+    end
+    function part:getScriptPart()
+        return { isMechanicRequireKey = function() return o.requireKey == true end }
+    end
+    return part
+end
+
+local function newPlayer(o)
+    o = o or {}
+    local inv = newContainer(nil)
+    local bag = newContainer(inv)
+    inv:addBag(bag)
+    local floor = newContainer(nil)
+    local px, py = o.px or 100, o.py or 101
+    local desc = {
+        isCharacterProfession = function(_, prof)
+            return o.profession == prof
+        end,
+    }
+    local p = {
+        inv = inv, bag = bag, floor = floor,
+        x = px, y = py,
+        hasCard = o.hasCard,
+    }
+    function p:getVehicle() return o.seated end
+    function p:isMechanicsCheat() return o.mechanicsCheat == true end
+    function p:getInventory() return self.inv end
+    function p:getPlayerNum() return o.playerNum or 0 end
+    function p:getDescriptor() return desc end
+    function p:isRecipeActuallyKnown(r) return o.recipes and o.recipes[r] == true or false end
+    function p:hasTrait(t) return o.traits and o.traits[t] == true or false end
+    function p:getX() return self.x end
+    function p:getY() return self.y end
+    function p:getUsername() return o.name or "tester" end
+    function p:getOnlineID() return o.onlineID or 3 end
+    function p:getSteamID()
+        if o.steamError then error("boom steam") end
+        return o.steam ~= nil and o.steam or 76561198000000000
+    end
+    return p
+end
+
+-- ── 測試套件（--mutants 以突變後的原始碼重跑同一套）──────────────────
+local function runSuite(srcs, quiet)
+    local checks, failures = 0, 0
+    local function check(label, cond, detail)
+        checks = checks + 1
+        if cond then
+            if not quiet then realPrint("  PASS  " .. label) end
+        else
+            failures = failures + 1
+            if not quiet then realPrint("  FAIL  " .. label .. (detail and ("  — " .. tostring(detail)) or "")) end
+        end
+    end
+    local function section(title)
+        if not quiet then realPrint(title) end
+    end
+
+    local origCalls, origFns, origGetItems
+
+    local function myInstanceof(obj, cls)
+        return type(obj) == "table" and obj._is ~= nil and obj._is[cls] == true
+    end
+
+    local function resetEnv(asServer)
+        S.reset({ server = asServer, instanceof = myInstanceof })
+        MDFX_Guard = nil
+        assert(load(srcs.guard, "=MDFX_Guard.lua"))()
+
+        LuaEventManager = { AddEvent = function() end }
+        Events.OnUseVehicle = { Add = function() end }
+        Events.OnVehicleHorn = { Add = function() end }
+
+        ItemTag = { SIPHON_GAS = "SiphonGas", get = function(x) return x end }
+        ResourceLocation = { of = function(s) return s end }
+        Fluid = { Petrol = "Petrol", Water = "Water" }
+        SandboxVars = { VehicleEasyUse = false }
+        Perks = {}
+        round = function(x) return x end
+        luautils = {
+            tableContains = function(tbl, val)
+                for _, v in ipairs(tbl) do
+                    if v == val then return true end
+                end
+                return false
+            end,
+        }
+        getPlayerInventory = function()
+            return { inventoryPane = { inventoryPage = { backpacks = {} } } }
+        end
+        getPlayerLoot = function()
+            return { inventoryPane = { inventoryPage = { backpacks = {} } } }
+        end
+        string.split = function(s, sep)
+            local pat = sep == "\\." and "." or sep
+            local res = {}
+            local start = 1
+            while true do
+                local i, j = s:find(pat, start, true)
+                if not i then
+                    res[#res + 1] = s:sub(start)
+                    break
+                end
+                res[#res + 1] = s:sub(start, i - 1)
+                start = j + 1
+            end
+            return res
+        end
+
+        ISVehicleMechanics = nil
+        TeslaCardTest = nil
+        NilResultTest = nil
+        BoomTest = nil
+        Vehicles = nil
+        VehicleUtils = nil
+        assert(load(srcs.vehicles, "=Vehicles.lua"))()
+        origGetItems = VehicleUtils.getItems
+
+        origCalls = {}
+        origFns = {}
+        for _, spec in ipairs(ACTION_SPECS) do
+            local cls = { Type = spec.name, someOtherMember = "keep" }
+            cls.__index = cls
+            origCalls[spec.name] = {}
+            origFns[spec.name] = {}
+            for _, m in ipairs(spec.methods) do
+                origCalls[spec.name][m] = 0
+                local retVal = (m == "complete") and true or nil
+                local fn = function()
+                    origCalls[spec.name][m] = origCalls[spec.name][m] + 1
+                    return retVal
+                end
+                cls[m] = fn
+                origFns[spec.name][m] = fn
+            end
+            _G[spec.name] = cls
+        end
+    end
+
+    local function loadFix()
+        assert(load(srcs.fix, "=MDFX_VehicleActionGuard.lua"))()
+    end
+
+    local function newAction(clsName, fields)
+        local a = {}
+        if fields then
+            for k, v in pairs(fields) do a[k] = v end
+        end
+        if fields and fields.noNetAction then
+            a.netAction = nil
+        elseif a.netAction == nil then
+            a._forceCompleteCount = 0
+            a.netAction = {
+                forceComplete = function()
+                    a._forceCompleteCount = a._forceCompleteCount + 1
+                end,
+            }
+        end
+        return setmetatable(a, _G[clsName])
+    end
+
+    local function refusals()
+        return S.printCount("MDFX_VehicleActionGuard refused")
+    end
+
+    local function dump()
+        return table.concat(S.prints, " | ")
+    end
+
+    local function callMethod(clsName, method, a)
+        return pcall(_G[clsName][method], a)
+    end
+
+    local function assertRefused(label, clsName, method, a, why)
+        local before = refusals()
+        local calls0 = origCalls[clsName][method]
+        local ok, ret = callMethod(clsName, method, a)
+        check(label .. "：回 false、原函式沒跑",
+            ok and ret == false and origCalls[clsName][method] == calls0,
+            tostring(ret) .. " calls=" .. origCalls[clsName][method])
+        check(label .. "：記一行、原因是 " .. why,
+            refusals() == before + 1 and (S.prints[#S.prints] or ""):find("(" .. why, 1, true) ~= nil, dump())
+    end
+
+    local function assertPassed(label, clsName, method, a)
+        local calls0 = origCalls[clsName][method]
+        local ok, ret = callMethod(clsName, method, a)
+        check(label .. "：放行並呼叫原函式一次",
+            ok and ret == true and origCalls[clsName][method] == calls0 + 1,
+            tostring(ret) .. " calls=" .. origCalls[clsName][method])
+    end
+
+    -- 幫拆零件做預設 table
+    local function makeUninstallEnv(o)
+        o = o or {}
+        local v = newVehicle(o.veh)
+        local p = newPlayer(o.chr)
+        if not o.noWrench then
+            local w = newItem({ fullType = "Base.LugWrench", cond = o.wrenchCond, moveable = o.wrenchMoveable,
+                worldSprite = o.wrenchSprite, scriptFullName = o.wrenchScript })
+            if o.wrenchWhere == "bag" then
+                p.bag:add(w)
+            elseif o.wrenchWhere == "floor" then
+                p.floor:add(w)
+            else
+                p.inv:add(w)
+            end
+        end
+        local tbl = nil
+        if not o.noTable then
+            tbl = {
+                test = o.test ~= nil and o.test or "Vehicles.UninstallTest.Default",
+                items = o.items or { { type = "Base.LugWrench" } },
+                professions = o.professions,
+                area = o.tableArea,
+            }
+        end
+        if o.rawTable then tbl = o.rawTable end
+        local installedItem = nil
+        if not o.noInstalled then installedItem = newItem({ fullType = "Base.OldTire1" }) end
+        local part = nil
+        if not o.noPart then
+            part = newPart(v, {
+                id = o.partId or "TireFrontLeft",
+                area = o.partArea or "TireFrontLeft",
+                invItem = installedItem,
+                requireKey = o.requireKey,
+                tables = { uninstall = tbl },
+            })
+        end
+        if o.hasKey and part then p.inv.keys[v:getKeyId()] = true end
+        local a = newAction("ISUninstallVehiclePart", {
+            character = p,
+            part = part,
+            vehicle = not o.noVehicle and v or nil,
+        })
+        return a, p, v, part
+    end
+
+    local function makeInstallEnv(o)
+        o = o or {}
+        local v = newVehicle(o.veh)
+        local p = newPlayer(o.chr)
+        if not o.noWrench then
+            local w = newItem({ fullType = "Base.LugWrench" })
+            p.inv:add(w)
+        end
+        local item = o.item
+        if not o.noItem and item == nil then
+            item = newItem({
+                fullType = o.itemType or "Base.OldTire1",
+                moveable = o.itemMoveable,
+                worldSprite = o.itemSprite,
+                scriptFullName = o.itemScript,
+                is = o.itemIs,
+            })
+            if o.itemWhere == "bag" then
+                p.bag:add(item)
+            elseif o.itemWhere == "floor" then
+                p.floor:add(item)
+            elseif o.itemWhere ~= "detached" then
+                p.inv:add(item)
+            end
+        end
+        local tbl = nil
+        if not o.noTable then
+            tbl = {
+                test = o.test ~= nil and o.test or "Vehicles.InstallTest.Default",
+                items = o.items or { { type = "Base.LugWrench" } },
+                area = o.tableArea,
+            }
+        end
+        local part = nil
+        if not o.noPart then
+            part = newPart(v, {
+                id = o.partId or "TireFrontLeft",
+                area = o.partArea or "TireFrontLeft",
+                invItem = o.slotOccupied and newItem({ fullType = "Base.OldTire1" }) or nil,
+                noItemTypes = o.noItemTypes,
+                tables = { install = tbl },
+            })
+        end
+        local a = newAction("ISInstallVehiclePart", {
+            character = p,
+            part = part,
+            vehicle = not o.noVehicle and v or nil,
+            item = item,
+        })
+        return a, p, v, part
+    end
+
+    local function makeGasEnv(clsName, o)
+        o = o or {}
+        local v = newVehicle(o.veh)
+        local p = newPlayer(o.chr)
+        if not o.noSiphon then
+            local hose = newItem({ fullType = "Base.SiphonHose", tags = { "SiphonGas" } })
+            if o.siphonWhere == "bag" then p.bag:add(hose) else p.inv:add(hose) end
+        end
+        local item = o.item
+        if not o.noItem and item == nil then
+            local fl = o.fluid or "empty"
+            if o.fluid == "none" then fl = nil end
+            item = newItem({
+                fullType = "Base.PetrolCan",
+                fluid = fl,
+                is = o.itemIs,
+            })
+            if o.itemWhere == "bag" then
+                p.bag:add(item)
+            elseif o.itemWhere == "floor" then
+                p.floor:add(item)
+            elseif o.itemWhere ~= "detached" then
+                p.inv:add(item)
+            end
+        end
+        local part = nil
+        if not o.noPart then
+            local ct = o.contentType or "Gasoline"
+            if o.contentType == "nil" then ct = nil end
+            part = newPart(v, {
+                id = o.partId or "GasTank",
+                area = o.partArea or "TireFrontLeft",
+                isContainer = o.isContainer ~= false,
+                contentType = ct,
+            })
+        end
+        local a = newAction(clsName, {
+            character = p,
+            part = part,
+            vehicle = not o.noVehicle and v or nil,
+            item = item,
+            noNetAction = o.noNetAction,
+        })
+        return a, p, v, part
+    end
+
+    local function makeInflateEnv(o)
+        o = o or {}
+        local v = newVehicle(o.veh)
+        local p = newPlayer(o.chr)
+        if not o.noPump then
+            local pump = newItem({ fullType = "Base.TirePump", shortType = "TirePump" })
+            if o.pumpWhere == "bag" then p.bag:add(pump) else p.inv:add(pump) end
+        end
+        local part = nil
+        if not o.noPart then
+            local ct = o.contentType or "Air"
+            if o.contentType == "nil" then ct = nil end
+            local tireItem = nil
+            if not o.noTire then tireItem = newItem({ fullType = "Base.OldTire1" }) end
+            part = newPart(v, {
+                id = o.partId or "TireFrontLeft",
+                area = o.partArea or "TireFrontLeft",
+                isContainer = o.isContainer ~= false,
+                contentType = ct,
+                capacity = o.capacity or 35,
+                invItem = tireItem,
+            })
+        end
+        local psiTarget = o.psiTarget
+        if not o.nilPsi and psiTarget == nil then psiTarget = 35 end
+        local a = newAction("ISInflateTire", {
+            character = p,
+            part = part,
+            vehicle = not o.noVehicle and v or nil,
+            psiTarget = psiTarget,
+        })
+        return a, p, v, part
+    end
+
+    local function makeWindowEnv(clsName, o)
+        o = o or {}
+        local v = newVehicle(o.veh)
+        local chrOpts = o.chr or {}
+        if o.seatedSame then chrOpts.seated = v end
+        if o.seatedOther then chrOpts.seated = newVehicle({ id = 88 }) end
+        local p = newPlayer(chrOpts)
+        local part = nil
+        if not o.noPart then
+            local winItem = nil
+            if not o.noInstalled then winItem = newItem({ fullType = "Base.FrontWindow1" }) end
+            part = newPart(v, {
+                id = o.partId or "WindowFrontLeft",
+                area = o.partArea or "TireFrontLeft",
+                hasWindow = o.hasWindow ~= false,
+                windowOpts = o.windowOpts,
+                windowError = o.windowError,
+                noItemTypes = o.noItemTypes,
+                invItem = winItem,
+            })
+        end
+        local a = newAction(clsName, {
+            character = p,
+            part = part,
+            vehicle = not o.noVehicle and v or nil,
+            window = part and not o.windowError and part:getWindow() or nil,
+        })
+        return a, p, v, part
+    end
+
+    -- ── [0] 原版形狀 ───────────────────────────────────────────────
+    section("[0] 原版形狀")
+    check("0 Vehicles.lua InstallTest.Default",
+        SOURCES.vehicles:find("function Vehicles%.InstallTest%.Default%(vehicle, part, chr%)") ~= nil)
+    check("0 Vehicles.lua UninstallTest.Default",
+        SOURCES.vehicles:find("function Vehicles%.UninstallTest%.Default%(vehicle, part, chr%)") ~= nil)
+    check("0 Vehicles.lua VehicleUtils.getItems",
+        SOURCES.vehicles:find("function VehicleUtils%.getItems%(playerNum%)") ~= nil)
+
+    check("0 ISUninstallVehiclePart new() 欄位與 complete",
+        SOURCES.uninstall:find("o%.part = part") ~= nil
+            and SOURCES.uninstall:find("o%.vehicle = part:getVehicle%(%)") ~= nil
+            and SOURCES.uninstall:find("function ISUninstallVehiclePart:complete%(%)") ~= nil)
+    check("0 ISInstallVehiclePart new() 欄位與 complete",
+        SOURCES.install:find("o%.part = part") ~= nil
+            and SOURCES.install:find("o%.vehicle = part:getVehicle%(%)") ~= nil
+            and SOURCES.install:find("o%.item = item") ~= nil
+            and SOURCES.install:find("function ISInstallVehiclePart:complete%(%)") ~= nil)
+    check("0 ISTakeGasolineFromVehicle new() 欄位與 serverStart/complete",
+        SOURCES.takeGas:find("o%.part = part") ~= nil
+            and SOURCES.takeGas:find("o%.vehicle = part:getVehicle%(%)") ~= nil
+            and SOURCES.takeGas:find("o%.item = item") ~= nil
+            and SOURCES.takeGas:find("function ISTakeGasolineFromVehicle:serverStart%(%)") ~= nil
+            and SOURCES.takeGas:find("function ISTakeGasolineFromVehicle:complete%(%)") ~= nil)
+    check("0 ISAddGasolineToVehicle new() 欄位與 serverStart/complete",
+        SOURCES.addGas:find("o%.part = part") ~= nil
+            and SOURCES.addGas:find("o%.vehicle = part:getVehicle%(%)") ~= nil
+            and SOURCES.addGas:find("o%.item = item") ~= nil
+            and SOURCES.addGas:find("function ISAddGasolineToVehicle:serverStart%(%)") ~= nil
+            and SOURCES.addGas:find("function ISAddGasolineToVehicle:complete%(%)") ~= nil)
+    check("0 ISInflateTire new() 欄位與 complete/serverStop",
+        SOURCES.inflate:find("o%.part = part") ~= nil
+            and SOURCES.inflate:find("o%.vehicle = part:getVehicle%(%)") ~= nil
+            and SOURCES.inflate:find("o%.psiTarget = psiTarget") ~= nil
+            and SOURCES.inflate:find("function ISInflateTire:complete%(%)") ~= nil
+            and SOURCES.inflate:find("function ISInflateTire:serverStop%(%)") ~= nil)
+    check("0 ISOpenCloseVehicleWindow new() 欄位與 complete",
+        SOURCES.openClose:find("o%.part = part") ~= nil
+            and SOURCES.openClose:find("o%.vehicle = part:getVehicle%(%)") ~= nil
+            and SOURCES.openClose:find("o%.window = part:getWindow%(%)") ~= nil
+            and SOURCES.openClose:find("function ISOpenCloseVehicleWindow:complete%(%)") ~= nil)
+    check("0 ISSmashVehicleWindow new() 欄位與 complete",
+        SOURCES.smashVehWin:find("o%.part = part") ~= nil
+            and SOURCES.smashVehWin:find("o%.vehicle = part:getVehicle%(%)") ~= nil
+            and SOURCES.smashVehWin:find("o%.window = part:getWindow%(%)") ~= nil
+            and SOURCES.smashVehWin:find("function ISSmashVehicleWindow:complete%(%)") ~= nil)
+    check("0 ISSmashWindow new() 欄位與 complete",
+        SOURCES.smashWin:find("o%.vehiclePart = vehiclePart") ~= nil
+            and SOURCES.smashWin:find("o%.window = window") ~= nil
+            and SOURCES.smashWin:find("function ISSmashWindow:complete%(%)") ~= nil)
+
+    -- ── [1] isServer() 為假 ────────────────────────────────────────
+    section("[1] isServer() 為假時零介入")
+    resetEnv(false)
+    loadFix()
+    S.fireBoot()
+    local noWrap = true
+    local noMarker = true
+    for _, spec in ipairs(ACTION_SPECS) do
+        local cls = _G[spec.name]
+        for _, m in ipairs(spec.methods) do
+            if cls[m] ~= origFns[spec.name][m] then noWrap = false end
+        end
+        if cls["MDFX_vehicleActionGuard" .. spec.name] ~= nil then noMarker = false end
+    end
+    check("1 八個 class 都不包裝", noWrap)
+    check("1 不留 marker", noMarker)
+    check("1 不印訊息", #S.prints == 0, dump())
+
+    -- ── [2] 拆零件 ─────────────────────────────────────────────────
+    section("[2] 拆零件（ISUninstallVehiclePart）")
+    resetEnv(true)
+    loadFix()
+    assertPassed("2 預設（主背包有扳手、車外、在區域附近）", "ISUninstallVehiclePart", "complete", makeUninstallEnv({}))
+    assertPassed("2 扳手在袋子裡也放行", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ wrenchWhere = "bag" }))
+    assertPassed("2 Moveable 工具靠腳本型別也放行", "ISUninstallVehiclePart", "complete", makeUninstallEnv({
+        wrenchMoveable = true, wrenchSprite = "carpentry_01_0", wrenchScript = "Base.LugWrench",
+        items = { { type = "Base.LugWrench" } },
+    }))
+    -- Moveable 工具改不同 fullType 測真正的 scriptType 索引
+    do
+        local a, p = makeUninstallEnv({ noWrench = true })
+        p.inv:add(newItem({ fullType = "Base.MovedItem", moveable = true, worldSprite = "sprite_1", scriptFullName = "Base.LugWrench" }))
+        assertPassed("2 Moveable 工具（fullType 不同、有 worldSprite）", "ISUninstallVehiclePart", "complete", a)
+    end
+    assertPassed("2 距離剛好在界內（3.41）", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ chr = { py = 103.41 } }))
+    assertPassed("2 機械作弊：坐車、遠處、沒工具也放行", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ noWrench = true, chr = { mechanicsCheat = true, seated = {}, py = 150 } }))
+    check("2 放行過程不印訊息", #S.prints == 0, dump())
+
+    assertRefused("2 沒工具", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ noWrench = true }), "part requirements not met")
+    assertRefused("2 工具只在地上", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ wrenchWhere = "floor" }), "part requirements not met")
+    assertRefused("2 工具耐久 0", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ wrenchCond = 0 }), "part requirements not met")
+    assertRefused("2 職業不符", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ professions = "mechanics", chr = { profession = "unemployed" } }), "part requirements not met")
+    assertPassed("2 職業符合放行", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ professions = "mechanics", chr = { profession = "mechanics" } }))
+    assertRefused("2 需要鑰匙而身上沒有", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ requireKey = true }), "part requirements not met")
+    assertPassed("2 需要鑰匙且身上有鑰匙放行", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ requireKey = true, hasKey = true }))
+
+    assertRefused("2 沒有 uninstall 表", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ noTable = true }), "the part cannot be uninstalled")
+    assertRefused("2 test 名稱不是字串", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ test = 123 }), "the part cannot be uninstalled")
+    assertRefused("2 test 名稱找不到函式", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ test = "Vehicles.UninstallTest.Missing" }), "the part cannot be uninstalled")
+
+    assertRefused("2 坐在車上", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ chr = { seated = {} } }), "seated in a vehicle")
+    assertRefused("2 距離剛好超出界外（3.42）", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ chr = { py = 103.42 } }), "too far from the part")
+    check("2 拒絕行附距離與門檻（兩位小數）", S.printed("(too far from the part: 3.42 > 3.41)"), dump())
+
+    assertPassed("2 零件表指定 area：站在該區中心附近放行", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ tableArea = "Engine", chr = { px = 110, py = 101 } }))
+    assertRefused("2 零件表指定 area：站在零件原區域拒絕", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ tableArea = "Engine", chr = { px = 100, py = 101 } }), "too far from the part")
+
+    TeslaCardTest = { Uninstall = function(_, _, c) return c.hasCard == true end }
+    assertPassed("2 MOD 自訂 test：有卡放行", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ test = "TeslaCardTest.Uninstall", chr = { hasCard = true } }))
+    assertRefused("2 MOD 自訂 test：沒卡拒絕", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ test = "TeslaCardTest.Uninstall", chr = { hasCard = false } }), "part requirements not met")
+    NilResultTest = { Run = function() return nil end }
+    assertRefused("2 test 回 nil 拒絕", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ test = "NilResultTest.Run" }), "part requirements not met")
+
+    -- test 執行期間的暫時補丁與還原
+    local seenMech, seenGetItems
+    InspectTest = {
+        Run = function()
+            seenMech = ISVehicleMechanics
+            seenGetItems = VehicleUtils.getItems
+            return true
+        end,
+    }
+    ISVehicleMechanics = nil
+    callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "InspectTest.Run" }))
+    check("2 test 執行時暫補 ISVehicleMechanics 且執行後回到 nil",
+        type(seenMech) == "table" and seenMech.cheat == false and ISVehicleMechanics == nil)
+    check("2 test 執行時暫換 VehicleUtils.getItems 且執行後回到原版",
+        seenGetItems ~= origGetItems and VehicleUtils.getItems == origGetItems)
+
+    local existingMech = { keep = 1 }
+    ISVehicleMechanics = existingMech
+    callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "InspectTest.Run" }))
+    check("2 ISVehicleMechanics 原本有值時呼叫完仍是同一個表", ISVehicleMechanics == existingMech and existingMech.keep == 1)
+    ISVehicleMechanics = nil
+
+    local boomCalls = 0
+    BoomTest = {
+        Run = function()
+            boomCalls = boomCalls + 1
+            error("boom test")
+        end,
+    }
+    assertPassed("2 test 拋錯時照放行", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "BoomTest.Run" }))
+    check("2 test 拋錯後 ISVehicleMechanics 與 getItems 照樣還原",
+        ISVehicleMechanics == nil and VehicleUtils.getItems == origGetItems)
+    assertPassed("2 同名 test 第二次不再呼叫且放行", "ISUninstallVehiclePart", "complete", makeUninstallEnv({ test = "BoomTest.Run" }))
+    check("2 test 拋錯印一次且同名不再呼叫",
+        boomCalls == 1 and S.printCount("could not run the part test BoomTest.Run on the server") == 1, dump())
+    assertRefused("2 已略過壞 test 時遠處仍拒絕", "ISUninstallVehiclePart", "complete",
+        makeUninstallEnv({ test = "BoomTest.Run", chr = { py = 140 } }), "too far from the part")
+
+    do
+        local c0 = origCalls.ISUninstallVehiclePart.complete
+        local ok1, r1 = callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ noPart = true }))
+        local ok2, r2 = callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ noVehicle = true }))
+        check("2 part 或 vehicle 是 nil 交給原函式", ok1 and r1 and ok2 and r2 and origCalls.ISUninstallVehiclePart.complete == c0 + 2)
+    end
+
+    -- ── [3] 裝零件 ─────────────────────────────────────────────────
+    section("[3] 裝零件（ISInstallVehiclePart）")
+    resetEnv(true)
+    loadFix()
+    assertPassed("3 預設（主背包有物品、型別符合）", "ISInstallVehiclePart", "complete", makeInstallEnv({}))
+    assertPassed("3 Moveable 物品靠腳本型別與 worldSprite 放行", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ itemType = "Base.MovedTire", itemMoveable = true, itemSprite = "veh_01", itemScript = "Base.OldTire1" }))
+    assertPassed("3 表有 area 時站在該區附近放行", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ tableArea = "Engine", chr = { px = 110, py = 101 } }))
+
+    assertRefused("3 槽位已有零件", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ slotOccupied = true }), "slot already has a part")
+    assertRefused("3 物品在袋子裡", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ itemWhere = "bag" }), "item not in the main inventory")
+    assertRefused("3 物品在地上", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ itemWhere = "floor" }), "item not in the main inventory")
+    do
+        local a, p = makeInstallEnv({ noItem = true })
+        a.item = { getContainer = function() return p:getInventory() end, getFullType = function() return "Base.OldTire1" end }
+        assertRefused("3 不是 InventoryItem", "ISInstallVehiclePart", "complete", a, "item not in the main inventory")
+    end
+    assertRefused("3 型別不在清單", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ itemType = "Base.WrongPart" }), "item does not fit this slot")
+    assertRefused("3 getItemType() 是 nil", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ noItemTypes = true }), "item does not fit this slot")
+    assertRefused("3 Moveable 無 worldSprite 且 fullType 不符", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ itemType = "Base.MovedTire", itemMoveable = true, itemSprite = nil, itemScript = "Base.OldTire1" }),
+        "item does not fit this slot")
+    assertRefused("3 沒工具", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ noWrench = true }), "part requirements not met")
+    assertRefused("3 無 install 表", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ noTable = true }), "the part cannot be installed")
+    assertRefused("3 坐在車上", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ chr = { seated = {} } }), "seated in a vehicle")
+    assertRefused("3 遠處拒絕", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ chr = { py = 140 } }), "too far from the part")
+    assertRefused("3 表有 area 時站在零件原區域拒絕", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ tableArea = "Engine", chr = { px = 100, py = 101 } }), "too far from the part")
+
+    assertPassed("3 機械作弊整支放行", "ISInstallVehiclePart", "complete",
+        makeInstallEnv({ slotOccupied = true, itemWhere = "floor", noWrench = true, chr = { mechanicsCheat = true, seated = {}, py = 150 } }))
+    do
+        local c0 = origCalls.ISInstallVehiclePart.complete
+        local ok1, r1 = callMethod("ISInstallVehiclePart", "complete", makeInstallEnv({ noItem = true }))
+        local ok2, r2 = callMethod("ISInstallVehiclePart", "complete", makeInstallEnv({ noPart = true }))
+        local ok3, r3 = callMethod("ISInstallVehiclePart", "complete", makeInstallEnv({ noVehicle = true }))
+        check("3 item/part/vehicle 是 nil 交給原函式",
+            ok1 and r1 and ok2 and r2 and ok3 and r3 and origCalls.ISInstallVehiclePart.complete == c0 + 3)
+    end
+
+    -- ── [4] 抽油 ───────────────────────────────────────────────────
+    section("[4] 抽油（ISTakeGasolineFromVehicle）")
+    resetEnv(true)
+    loadFix()
+    local function gasPass(label, o)
+        local a = makeGasEnv("ISTakeGasolineFromVehicle", o)
+        local s0, c0 = origCalls.ISTakeGasolineFromVehicle.serverStart, origCalls.ISTakeGasolineFromVehicle.complete
+        local ok1 = callMethod("ISTakeGasolineFromVehicle", "serverStart", a)
+        local ok2, ret2 = callMethod("ISTakeGasolineFromVehicle", "complete", a)
+        check(label .. "：serverStart 與 complete 各一次、無 forceComplete",
+            ok1 and ok2 and ret2 == true
+                and origCalls.ISTakeGasolineFromVehicle.serverStart == s0 + 1
+                and origCalls.ISTakeGasolineFromVehicle.complete == c0 + 1
+                and a._forceCompleteCount == 0,
+            "s=" .. origCalls.ISTakeGasolineFromVehicle.serverStart .. " c=" .. origCalls.ISTakeGasolineFromVehicle.complete)
+    end
+    local function gasRefuse(clsName, label, o, why)
+        local before = refusals()
+        local a = makeGasEnv(clsName, o)
+        local s0, c0 = origCalls[clsName].serverStart, origCalls[clsName].complete
+        local ok1 = callMethod(clsName, "serverStart", a)
+        local ok2, ret2 = callMethod(clsName, "complete", a)
+        check(label .. "：serverStart 沒跑、forceComplete 一次、complete 回 false 且沒跑",
+            ok1 and ok2 and ret2 == false
+                and origCalls[clsName].serverStart == s0
+                and a._forceCompleteCount == 1
+                and origCalls[clsName].complete == c0,
+            "fc=" .. tostring(a._forceCompleteCount) .. " ret=" .. tostring(ret2))
+        check(label .. "：整個動作只記一行且原因是 " .. why,
+            refusals() == before + 1 and (S.prints[#S.prints] or ""):find("(" .. why, 1, true) ~= nil, dump())
+    end
+
+    gasPass("4 空油桶放行", { fluid = "empty" })
+    gasPass("4 裝汽油油桶放行", { fluid = "Petrol" })
+    gasPass("4 油桶與虹吸管在袋子裡放行", { fluid = "empty", itemWhere = "bag", siphonWhere = "bag" })
+    check("4 放行不印訊息", #S.prints == 0, dump())
+
+    gasRefuse("ISTakeGasolineFromVehicle", "4 不是容器", { isContainer = false }, "not a fuel tank")
+    gasRefuse("ISTakeGasolineFromVehicle", "4 內容不是汽油", { contentType = "Air" }, "not a fuel tank")
+    gasRefuse("ISTakeGasolineFromVehicle", "4 油桶裝水", { fluid = "Water" }, "no usable fuel container")
+    gasRefuse("ISTakeGasolineFromVehicle", "4 油桶在地上", { itemWhere = "floor" }, "no usable fuel container")
+    gasRefuse("ISTakeGasolineFromVehicle", "4 物品無流體容器", { fluid = "none" }, "no usable fuel container")
+    gasRefuse("ISTakeGasolineFromVehicle", "4 沒有虹吸管", { noSiphon = true }, "no siphon hose")
+    gasRefuse("ISTakeGasolineFromVehicle", "4 坐在車上", { chr = { seated = {} } }, "seated in a vehicle")
+    gasRefuse("ISTakeGasolineFromVehicle", "4 遠處", { chr = { py = 140 } }, "too far from the part")
+
+    do
+        local a = makeGasEnv("ISTakeGasolineFromVehicle", { noSiphon = true, noNetAction = true })
+        local ok1 = callMethod("ISTakeGasolineFromVehicle", "serverStart", a)
+        local ok2, ret2 = callMethod("ISTakeGasolineFromVehicle", "complete", a)
+        check("4 沒有 netAction 時拒絕不拋錯", ok1 and ok2 and ret2 == false)
+    end
+    do
+        local s0, c0 = origCalls.ISTakeGasolineFromVehicle.serverStart, origCalls.ISTakeGasolineFromVehicle.complete
+        for _, opt in ipairs({ { noItem = true }, { noPart = true }, { noVehicle = true } }) do
+            local a = makeGasEnv("ISTakeGasolineFromVehicle", opt)
+            callMethod("ISTakeGasolineFromVehicle", "serverStart", a)
+            callMethod("ISTakeGasolineFromVehicle", "complete", a)
+        end
+        check("4 item/part/vehicle 是 nil：serverStart 與 complete 都交給原函式",
+            origCalls.ISTakeGasolineFromVehicle.serverStart == s0 + 3
+                and origCalls.ISTakeGasolineFromVehicle.complete == c0 + 3)
+    end
+    check("4 serverStop 沒被包", ISTakeGasolineFromVehicle.serverStop == origFns.ISTakeGasolineFromVehicle.serverStop)
+
+    -- ── [5] 加油 ───────────────────────────────────────────────────
+    section("[5] 加油（ISAddGasolineToVehicle）")
+    resetEnv(true)
+    loadFix()
+    do
+        local a = makeGasEnv("ISAddGasolineToVehicle", { fluid = "Petrol", itemWhere = "bag" })
+        local s0, c0 = origCalls.ISAddGasolineToVehicle.serverStart, origCalls.ISAddGasolineToVehicle.complete
+        local ok1 = callMethod("ISAddGasolineToVehicle", "serverStart", a)
+        local ok2, ret2 = callMethod("ISAddGasolineToVehicle", "complete", a)
+        check("5 裝汽油油桶（袋子裡也算）放行",
+            ok1 and ok2 and ret2 == true
+                and origCalls.ISAddGasolineToVehicle.serverStart == s0 + 1
+                and origCalls.ISAddGasolineToVehicle.complete == c0 + 1
+                and a._forceCompleteCount == 0)
+    end
+    gasRefuse("ISAddGasolineToVehicle", "5 空油桶", { fluid = "empty" }, "no fuel container with gasoline")
+    gasRefuse("ISAddGasolineToVehicle", "5 裝水油桶", { fluid = "Water" }, "no fuel container with gasoline")
+    gasRefuse("ISAddGasolineToVehicle", "5 油桶在地上", { fluid = "Petrol", itemWhere = "floor" }, "no fuel container with gasoline")
+    gasRefuse("ISAddGasolineToVehicle", "5 不是油箱", { fluid = "Petrol", contentType = "Air" }, "not a fuel tank")
+    gasRefuse("ISAddGasolineToVehicle", "5 坐在車上", { fluid = "Petrol", chr = { seated = {} } }, "seated in a vehicle")
+    gasRefuse("ISAddGasolineToVehicle", "5 遠處", { fluid = "Petrol", chr = { py = 140 } }, "too far from the part")
+    do
+        local s0, c0 = origCalls.ISAddGasolineToVehicle.serverStart, origCalls.ISAddGasolineToVehicle.complete
+        for _, opt in ipairs({ { noItem = true }, { noPart = true }, { noVehicle = true } }) do
+            local a = makeGasEnv("ISAddGasolineToVehicle", opt)
+            callMethod("ISAddGasolineToVehicle", "serverStart", a)
+            callMethod("ISAddGasolineToVehicle", "complete", a)
+        end
+        check("5 item/part/vehicle 是 nil：serverStart 與 complete 都交給原函式",
+            origCalls.ISAddGasolineToVehicle.serverStart == s0 + 3
+                and origCalls.ISAddGasolineToVehicle.complete == c0 + 3)
+    end
+    check("5 serverStop 沒被包", ISAddGasolineToVehicle.serverStop == origFns.ISAddGasolineToVehicle.serverStop)
+
+    -- ── [6] 打氣 ───────────────────────────────────────────────────
+    section("[6] 打氣（ISInflateTire）")
+    resetEnv(true)
+    loadFix()
+    assertPassed("6 預設（psi=容量）", "ISInflateTire", "complete", makeInflateEnv({}))
+    assertPassed("6 打氣筒在袋子裡、psi=容量+5", "ISInflateTire", "complete",
+        makeInflateEnv({ pumpWhere = "bag", psiTarget = 40 }))
+    assertPassed("6 邊界：psi=0", "ISInflateTire", "complete", makeInflateEnv({ psiTarget = 0 }))
+    assertPassed("6 邊界：距離剛好在界內", "ISInflateTire", "complete", makeInflateEnv({ chr = { py = 103.41 } }))
+
+    assertRefused("6 不是容器", "ISInflateTire", "complete", makeInflateEnv({ isContainer = false }), "not an inflatable tire")
+    assertRefused("6 不是 Air 容器", "ISInflateTire", "complete", makeInflateEnv({ contentType = "Gasoline" }), "not an inflatable tire")
+    assertRefused("6 沒裝輪胎", "ISInflateTire", "complete", makeInflateEnv({ noTire = true }), "not an inflatable tire")
+    assertRefused("6 沒有打氣筒", "ISInflateTire", "complete", makeInflateEnv({ noPump = true }), "no tire pump")
+    assertRefused("6 psi 超出上限（容量+5.01）", "ISInflateTire", "complete",
+        makeInflateEnv({ psiTarget = 40.01 }), "pressure target out of range")
+    assertRefused("6 psi 為負（-1）", "ISInflateTire", "complete",
+        makeInflateEnv({ psiTarget = -1 }), "pressure target out of range")
+    assertRefused("6 psi 為 NaN", "ISInflateTire", "complete",
+        makeInflateEnv({ psiTarget = 0 / 0 }), "pressure target out of range")
+    assertRefused("6 psi 為 nil", "ISInflateTire", "complete",
+        makeInflateEnv({ nilPsi = true }), "pressure target out of range")
+    assertRefused("6 psi 為字串", "ISInflateTire", "complete",
+        makeInflateEnv({ psiTarget = "35" }), "pressure target out of range")
+    assertRefused("6 坐在車上", "ISInflateTire", "complete",
+        makeInflateEnv({ chr = { seated = {} } }), "seated in a vehicle")
+    assertRefused("6 遠處", "ISInflateTire", "complete",
+        makeInflateEnv({ chr = { py = 140 } }), "too far from the part")
+
+    -- serverStop 與「只判一次」
+    do
+        local st0 = origCalls.ISInflateTire.serverStop
+        local aBad = makeInflateEnv({ noPump = true })
+        local before = refusals()
+        local ok1 = callMethod("ISInflateTire", "serverStop", aBad)
+        local ok2, ret2 = callMethod("ISInflateTire", "complete", aBad)
+        check("6 serverStop 拒絕不呼叫原函式，之後 complete 也回 false 且只記一行",
+            ok1 and ok2 and ret2 == false and origCalls.ISInflateTire.serverStop == st0 and refusals() == before + 1)
+
+        local aGood, pGood = makeInflateEnv({})
+        local c0 = origCalls.ISInflateTire.complete
+        local ok3, ret3 = callMethod("ISInflateTire", "complete", aGood)
+        pGood.y = 150 -- complete 放行後角色走遠
+        local before2 = refusals()
+        local ok4 = callMethod("ISInflateTire", "serverStop", aGood)
+        check("6 complete 放行後走遠，serverStop 照樣呼叫原函式且不再記一行",
+            ok3 and ret3 == true and ok4
+                and origCalls.ISInflateTire.complete == c0 + 1
+                and origCalls.ISInflateTire.serverStop == st0 + 1
+                and refusals() == before2)
+    end
+    do
+        local c0, st0 = origCalls.ISInflateTire.complete, origCalls.ISInflateTire.serverStop
+        for _, opt in ipairs({ { noPart = true }, { noVehicle = true } }) do
+            local a = makeInflateEnv(opt)
+            callMethod("ISInflateTire", "complete", a)
+            callMethod("ISInflateTire", "serverStop", a)
+        end
+        check("6 part 或 vehicle 是 nil：complete 與 serverStop 都交給原函式",
+            origCalls.ISInflateTire.complete == c0 + 2 and origCalls.ISInflateTire.serverStop == st0 + 2)
+    end
+
+    -- ── [7] 開關車窗 ───────────────────────────────────────────────
+    section("[7] 開關車窗（ISOpenCloseVehicleWindow）")
+    resetEnv(true)
+    loadFix()
+    assertPassed("7 坐在這台車上、可開關、沒破、已安裝", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true }))
+    assertPassed("7 沒有物品槽位而 getInventoryItem() nil 也放行", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true, noItemTypes = true, noInstalled = true }))
+
+    assertRefused("7 零件沒有車窗", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true, hasWindow = false }), "the part has no window")
+    assertRefused("7 先查車窗再查坐車（沒窗又沒坐車）", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { hasWindow = false }), "the part has no window")
+    assertRefused("7 沒坐車", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", {}), "not seated in this vehicle")
+    assertRefused("7 坐別台車", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { seatedOther = true }), "not seated in this vehicle")
+    assertRefused("7 不能開關", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true, windowOpts = { openable = false } }), "the window cannot be operated")
+    assertRefused("7 已破", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true, windowOpts = { destroyed = true } }), "the window cannot be operated")
+    assertRefused("7 有槽位但沒裝", "ISOpenCloseVehicleWindow", "complete",
+        makeWindowEnv("ISOpenCloseVehicleWindow", { seatedSame = true, noInstalled = true }), "the window cannot be operated")
+    do
+        local c0 = origCalls.ISOpenCloseVehicleWindow.complete
+        local ok1, r1 = callMethod("ISOpenCloseVehicleWindow", "complete", makeWindowEnv("ISOpenCloseVehicleWindow", { noPart = true }))
+        local ok2, r2 = callMethod("ISOpenCloseVehicleWindow", "complete", makeWindowEnv("ISOpenCloseVehicleWindow", { noVehicle = true }))
+        check("7 part 或 vehicle 是 nil 交給原函式",
+            ok1 and r1 and ok2 and r2 and origCalls.ISOpenCloseVehicleWindow.complete == c0 + 2)
+    end
+
+    -- ── [8] 打破車窗 ───────────────────────────────────────────────
+    section("[8] 打破車窗（ISSmashVehicleWindow）")
+    resetEnv(true)
+    loadFix()
+    assertPassed("8 坐在這台車上（遠處也放行）", "ISSmashVehicleWindow", "complete",
+        makeWindowEnv("ISSmashVehicleWindow", { seatedSame = true, chr = { py = 150 } }))
+    assertPassed("8 車外近處放行", "ISSmashVehicleWindow", "complete",
+        makeWindowEnv("ISSmashVehicleWindow", {}))
+
+    assertRefused("8 零件沒有車窗", "ISSmashVehicleWindow", "complete",
+        makeWindowEnv("ISSmashVehicleWindow", { hasWindow = false }), "the part has no window")
+    assertRefused("8 isHittable() 為假", "ISSmashVehicleWindow", "complete",
+        makeWindowEnv("ISSmashVehicleWindow", { windowOpts = { hittable = false } }), "the window cannot be smashed")
+    assertRefused("8 坐在別台車上", "ISSmashVehicleWindow", "complete",
+        makeWindowEnv("ISSmashVehicleWindow", { seatedOther = true }), "seated in a vehicle")
+    assertRefused("8 車外遠處", "ISSmashVehicleWindow", "complete",
+        makeWindowEnv("ISSmashVehicleWindow", { chr = { py = 140 } }), "too far from the part")
+
+    do
+        local c0 = origCalls.ISSmashVehicleWindow.complete
+        local ok1, r1 = callMethod("ISSmashVehicleWindow", "complete", makeWindowEnv("ISSmashVehicleWindow", { noPart = true }))
+        check("8 part 是 nil 交給原函式", ok1 and r1 and origCalls.ISSmashVehicleWindow.complete == c0 + 1)
+        assertRefused("8 vehicle 是 nil 但 part 在：照查且車取自零件", "ISSmashVehicleWindow", "complete",
+            makeWindowEnv("ISSmashVehicleWindow", { noVehicle = true, chr = { py = 140 } }), "too far from the part")
+    end
+
+    -- ── [9] 打破窗戶（ISSmashWindow）────────────────────────────────
+    section("[9] 打破窗戶（ISSmashWindow）")
+    resetEnv(true)
+    loadFix()
+    do
+        local c0 = origCalls.ISSmashWindow.complete
+        local buildingWin = { _is = {}, isDestroyed = function() return false end }
+        local a = newAction("ISSmashWindow", { character = newPlayer({ py = 140 }), window = buildingWin })
+        local ok, ret = callMethod("ISSmashWindow", "complete", a)
+        check("9 建築窗戶交給原函式、不印", ok and ret == true and origCalls.ISSmashWindow.complete == c0 + 1 and #S.prints == 0, dump())
+
+        local v = newVehicle({})
+        local realPart = newPart(v, { id = "WindowFrontLeft", hasWindow = true, windowOpts = { destroyed = true } })
+        local aDest = newAction("ISSmashWindow", { character = newPlayer({ py = 140 }), window = realPart:getWindow() })
+        ok, ret = callMethod("ISSmashWindow", "complete", aDest)
+        check("9 已破車窗交給原函式、不印", ok and ret == true and origCalls.ISSmashWindow.complete == c0 + 2 and #S.prints == 0, dump())
+
+        local intactPart = newPart(v, { id = "WindowRearRight", area = "TireFrontLeft", hasWindow = true })
+        local decoyPart = newPart(v, { id = "DecoyPartId", area = "TireFrontLeft", hasWindow = true })
+        local aFar = newAction("ISSmashWindow", {
+            character = newPlayer({ py = 140 }),
+            window = intactPart:getWindow(),
+            vehiclePart = decoyPart,
+        })
+        assertRefused("9 未破車窗車外遠處拒絕", "ISSmashWindow", "complete", aFar, "too far from the part")
+        check("9 拒絕行取自 window:getPart()（非 vehiclePart）",
+            (S.prints[#S.prints] or ""):find("on WindowRearRight of Base.CarNormal", 1, true) ~= nil, dump())
+
+        local aSeat = newAction("ISSmashWindow", {
+            character = newPlayer({ seated = v, py = 140 }),
+            window = intactPart:getWindow(),
+        })
+        assertPassed("9 坐在這台車上放行", "ISSmashWindow", "complete", aSeat)
+
+        local aNear = newAction("ISSmashWindow", {
+            character = newPlayer({}),
+            window = intactPart:getWindow(),
+        })
+        assertPassed("9 車外近處放行", "ISSmashWindow", "complete", aNear)
+    end
+
+    -- ── [10] 共用：格式、額度、容錯、載入與快照 ────────────────────
+    section("[10] 共用（格式、額度、容錯、載入、快照）")
+    resetEnv(true)
+    loadFix()
+    assertRefused("10 格式檢查", "ISInflateTire", "complete", makeInflateEnv({ noPump = true }), "no tire pump")
+    check("10 拒絕行完整格式正確",
+        S.prints[#S.prints] == '[MinidoracatFixes] MDFX_VehicleActionGuard refused inflating a tire (no tire pump) on TireFrontLeft of Base.CarNormal id=7 at 100,100,0 by player="tester" onlineID=3 steamid~76561198000000000 (#1). See docs/fixes.md MDFX_VehicleActionGuard',
+        dump())
+    local hasLuaLine = false
+    for i = 1, #S.prints do
+        if S.prints[i]:find(".lua:", 1, true) then hasLuaLine = true end
+    end
+    check("10 輸出的訊息都不含 .lua:", not hasLuaLine, dump())
+
+    -- 額度測試（不同動作共用同一個連線額度）
+    resetEnv(true)
+    loadFix()
+    for i = 1, 22 do
+        if i % 2 == 0 then
+            callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true }))
+        else
+            callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ noWrench = true }))
+        end
+    end
+    check("10 同連線不同動作共用：20 行＋1 行提示＋之後不記",
+        refusals() == 20 and S.printCount("further refused vehicle actions from this connection") == 1
+            and S.printCount("could not log a refused vehicle action") == 0,
+        refusals() .. " | " .. dump())
+    callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true, chr = { onlineID = 4 } }))
+    check("10 別的 onlineID 照記",
+        refusals() == 21 and S.printed("onlineID=4 steamid~76561198000000000 (#1)"), dump())
+
+    resetEnv(true)
+    loadFix()
+    for _ = 1, 21 do
+        callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true }))
+    end
+    for i = 1, 499 do
+        callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true, chr = { onlineID = 1000 + i } }))
+    end
+    local n0 = refusals()
+    callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true }))
+    check("10 記住 500 個連線時額度照舊", refusals() == n0, dump())
+    callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true, chr = { onlineID = 1500 } }))
+    callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true }))
+    check("10 第 501 個連線觸發整表重來，原連線重記 (#1)",
+        (S.prints[#S.prints] or ""):find('onlineID=3 steamid~76561198000000000 (#1)', 1, true) ~= nil, dump())
+
+    -- 記 log 出錯
+    resetEnv(true)
+    loadFix()
+    do
+        local a1 = makeInflateEnv({ noPump = true, chr = { steamError = true } })
+        local a2 = makeInflateEnv({ noPump = true, chr = { steamError = true } })
+        local ok1, r1 = callMethod("ISInflateTire", "complete", a1)
+        local ok2, r2 = callMethod("ISInflateTire", "complete", a2)
+        check("10 記 log 出錯：照樣拒絕且印一次",
+            ok1 and r1 == false and ok2 and r2 == false
+                and S.printCount("could not log a refused vehicle action") == 1, dump())
+    end
+
+    -- 檢查本身出錯
+    resetEnv(true)
+    loadFix()
+    do
+        local c0 = origCalls.ISOpenCloseVehicleWindow.complete
+        local ok1, r1 = callMethod("ISOpenCloseVehicleWindow", "complete",
+            makeWindowEnv("ISOpenCloseVehicleWindow", { windowError = true }))
+        local ok2, r2 = callMethod("ISOpenCloseVehicleWindow", "complete",
+            makeWindowEnv("ISOpenCloseVehicleWindow", { windowError = true }))
+        check("10 檢查出錯：放行且同 class 只印一次",
+            ok1 and r1 == true and ok2 and r2 == true
+                and origCalls.ISOpenCloseVehicleWindow.complete == c0 + 2
+                and S.printCount("could not check operating a window") == 1, dump())
+
+        local s0 = origCalls.ISSmashVehicleWindow.complete
+        local ok3, r3 = callMethod("ISSmashVehicleWindow", "complete",
+            makeWindowEnv("ISSmashVehicleWindow", { windowError = true }))
+        check("10 不同 class 檢查出錯各印一次",
+            ok3 and r3 == true and origCalls.ISSmashVehicleWindow.complete == s0 + 1
+                and S.printCount("could not check smashing a window") == 1, dump())
+    end
+
+    -- 讀不到區域
+    resetEnv(true)
+    loadFix()
+    do
+        local noAreas = { TireFrontLeft = true, Engine = true }
+        assertPassed("10 讀不到區域放行（第一次）", "ISInflateTire", "complete",
+            makeInflateEnv({ veh = { noAreas = noAreas }, chr = { py = 200 } }))
+        assertPassed("10 同車種同區只印一次", "ISInflateTire", "complete",
+            makeInflateEnv({ veh = { noAreas = noAreas }, chr = { py = 200 } }))
+        check("10 讀不到區域提示正確且只印一次",
+            S.printCount("could not find the TireFrontLeft area of a Base.CarNormal.") == 1, dump())
+        assertPassed("10 同車種別區另印一次", "ISInflateTire", "complete",
+            makeInflateEnv({ partArea = "Engine", veh = { noAreas = noAreas }, chr = { py = 200 } }))
+        check("10 別區另印",
+            S.printCount("could not find the Engine area of a Base.CarNormal.") == 1, dump())
+        assertRefused("10 讀不到區域時坐車照樣拒絕", "ISInflateTire", "complete",
+            makeInflateEnv({ veh = { noAreas = noAreas }, chr = { seated = {} } }), "seated in a vehicle")
+    end
+
+    -- 原函式拋錯原樣外洩
+    resetEnv(true)
+    ISInflateTire.complete = function() error("some future vanilla problem") end
+    loadFix()
+    do
+        local ok, err = callMethod("ISInflateTire", "complete", makeInflateEnv({}))
+        check("10 原函式拋錯原樣外洩且不印診斷",
+            not ok and tostring(err):find("some future vanilla problem", 1, true) ~= nil and not S.printed("[MinidoracatFixes]"),
+            tostring(err) .. " | " .. dump())
+    end
+
+    -- 重複載入與後載替換
+    resetEnv(true)
+    loadFix()
+    local wrappedInflate = ISInflateTire.complete
+    loadFix()
+    S.fireBoot()
+    check("10 重複載入不疊第二層",
+        ISInflateTire.complete == wrappedInflate and ISInflateTire.MDFX_vehicleActionGuardISInflateTire == wrappedInflate)
+    do
+        local otherCalls = 0
+        ISInflateTire.complete = function() otherCalls = otherCalls + 1 return true end
+        S.fireBoot()
+        local ok1, r1 = callMethod("ISInflateTire", "complete", makeInflateEnv({ noPump = true }))
+        check("10 後載替換後重新包裝：拒絕不呼叫新函式", ok1 and r1 == false and otherCalls == 0)
+        local ok2, r2 = callMethod("ISInflateTire", "complete", makeInflateEnv({}))
+        check("10 後載替換後重新包裝：放行傳到新函式", ok2 and r2 == true and otherCalls == 1)
+    end
+
+    -- 某 class 不存在
+    resetEnv(true)
+    ISInflateTire = nil
+    do
+        local ok = pcall(loadFix)
+        check("10 某 class 不存在：印 NOT installed、其餘照包",
+            ok and S.printed("vehicleActionGuardISInflateTire NOT installed")
+                and ISUninstallVehiclePart.MDFX_vehicleActionGuardISUninstallVehiclePart ~= nil
+                and ISSmashWindow.MDFX_vehicleActionGuardISSmashWindow ~= nil, dump())
+    end
+
+    -- 成員快照
+    resetEnv(true)
+    local snaps = {}
+    for _, spec in ipairs(ACTION_SPECS) do
+        snaps[spec.name] = S.snapshotKeys(_G[spec.name])
+    end
+    loadFix()
+    local snapOk = true
+    for _, spec in ipairs(ACTION_SPECS) do
+        local cls = _G[spec.name]
+        local marker = "MDFX_vehicleActionGuard" .. spec.name
+        local extra = S.extraKeys(cls, snaps[spec.name], marker)
+        if #extra ~= 0 or cls.someOtherMember ~= "keep" or cls[marker] ~= cls[spec.anchor] then
+            snapOk = false
+        end
+    end
+    check("10 成員快照：只新增 marker 且 someOtherMember 保留", snapOk)
+
+    return checks, failures
+end
+
+-- ── Mutants ────────────────────────────────────────────────────────
+local OUTSIDE_CHECK = 'local function outside(chr, vehicle, areaId)\n'
+    .. '    if chr:getVehicle() ~= nil then return "seated in a vehicle" end\n'
+local ITEMS_CALL = '    local items = chr:getInventory():getAllEvalRecurse(function(item) return item:getCondition() > 0 end)\n'
+local UNINSTALL_CHECK = '        class = "ISUninstallVehiclePart", what = "uninstalling a part", hooks = "complete",\n'
+    .. '        skip = function(a) return a.part == nil or a.vehicle == nil end,\n'
+    .. '        check = function(a)\n'
+    .. '            local part, chr, v = a.part, a.character, a.vehicle\n'
+    .. '            if chr:isMechanicsCheat() then return nil end\n'
+    .. '            local tbl = part:getTable("uninstall")\n'
+    .. '            local why = partTest(tbl, "the part cannot be uninstalled", v, part, chr)\n'
+    .. '            if why then return why end\n'
+    .. '            return outside(chr, v, tbl.area or part:getArea())\n'
+    .. '        end,'
+local TAKE_GAS_RULE = '        class = "ISTakeGasolineFromVehicle", what = "siphoning fuel", hooks = "start",\n'
+    .. '        skip = function(a) return a.item == nil or a.part == nil or a.vehicle == nil end,\n'
+    .. '        check = function(a)\n'
+    .. '            local part, chr = a.part, a.character\n'
+    .. '            if not fuelTank(part) then return "not a fuel tank" end\n'
+    .. '            local fc = carriedFluid(a.item, chr)\n'
+    .. '            if not fc or not (fc:isEmpty() or fc:contains(Fluid.Petrol)) then return "no usable fuel container" end\n'
+    .. '            if chr:getInventory():getFirstTagRecurse(ItemTag.SIPHON_GAS) == nil then return "no siphon hose" end\n'
+    .. '            return outside(chr, a.vehicle, part:getArea())\n'
+    .. '        end,'
+
+local MUTANTS = {
+    { name = "不載入修正", whole = "fix" },
+    { name = "MDFX_Guard 拆掉 isServer() 閘門", file = "guard",
+        from = 'if type(isServer) == "function" and isServer() then', to = "if true then" },
+    { name = "MDFX_Guard 拆掉冪等 marker", file = "guard", from = "if cls[marker] == cls[anchor] then", to = "if false then" },
+    { name = "MDFX_Guard 拆掉診斷節流", file = "guard", from = "if warned[key] then", to = "if false then" },
+
+    -- outside
+    { name = "outside 不看坐車", file = "fix",
+        from = OUTSIDE_CHECK, to = 'local function outside(chr, vehicle, areaId)\n' },
+    { name = "outside 不看距離", file = "fix",
+        from = '    if dist > reach then return "too far from the part", dist, reach end',
+        to = '    if false then return "too far from the part", dist, reach end' },
+    { name = "outside 讀不到區域時改成拒絕", file = "fix",
+        from = ' .. MDFX_Guard.clip(name) .. ".")\n        return nil',
+        to = ' .. MDFX_Guard.clip(name) .. ".")\n        return "too far from the part"' },
+    { name = "outside 讀不到區域不印", file = "fix",
+        from = '        warnOnce("area:" .. name .. ":" .. tostring(areaId),',
+        to = '        ;(function() end)("area:" .. name .. ":" .. tostring(areaId),' },
+    { name = "outside 印一次的 key 不含區域名", file = "fix",
+        from = 'warnOnce("area:" .. name .. ":" .. tostring(areaId),',
+        to = 'warnOnce("area:" .. name,' },
+
+    -- itemsOn
+    { name = "itemsOn 不遞迴（只看主背包）", file = "fix",
+        from = ITEMS_CALL,
+        to = '    local items = chr:getInventory():getItems()\n' },
+    { name = "itemsOn 耐久 0 也收", file = "fix",
+        from = 'return item:getCondition() > 0', to = 'return item:getCondition() >= 0' },
+    { name = "itemsOn 不收 Moveable 腳本型別", file = "fix",
+        from = '        if instanceof(item, "Moveable") and item:getWorldSprite() then',
+        to = '        if false and instanceof(item, "Moveable") and item:getWorldSprite() then' },
+
+    -- partTest
+    { name = "partTest 不暫補 ISVehicleMechanics", file = "fix",
+        from = '    if mechanics == nil then ISVehicleMechanics = { cheat = false } end\n', to = "" },
+    { name = "partTest 不放回 ISVehicleMechanics", file = "fix",
+        from = '    ISVehicleMechanics, VehicleUtils.getItems = mechanics, getItems\n',
+        to = '    VehicleUtils.getItems = getItems\n' },
+    { name = "partTest 不換 VehicleUtils.getItems", file = "fix",
+        from = '    VehicleUtils.getItems = function() return itemsOn(chr) end\n', to = "" },
+    { name = "partTest 不放回 VehicleUtils.getItems", file = "fix",
+        from = '    ISVehicleMechanics, VehicleUtils.getItems = mechanics, getItems\n',
+        to = '    ISVehicleMechanics = mechanics\n' },
+    { name = "partTest 出錯不記進 brokenTests", file = "fix",
+        from = '        brokenTests[name] = true\n', to = "" },
+    { name = "partTest 出錯不印", file = "fix",
+        from = '        warnOnce("test:" .. name, "could not run the part test "',
+        to = '        ;(function() end)("test:" .. name, "could not run the part test "' },
+    { name = "partTest result ~= true 改成 result == false", file = "fix",
+        from = '    if result ~= true then return "part requirements not met" end',
+        to = '    if result == false then return "part requirements not met" end' },
+    { name = "partTest 表裡沒 test 時放行", file = "fix",
+        from = '    if type(name) ~= "string" then return missing end',
+        to = '    if type(name) ~= "string" then return nil end' },
+
+    -- 拆零件
+    { name = "拆零件不看作弊", file = "fix",
+        from = UNINSTALL_CHECK,
+        to = UNINSTALL_CHECK:gsub('            if chr:isMechanicsCheat%(%) then return nil end\n', "") },
+    { name = "拆零件用零件區域不看表的 area", file = "fix",
+        from = '            local why = partTest(tbl, "the part cannot be uninstalled", v, part, chr)\n'
+            .. '            if why then return why end\n'
+            .. '            return outside(chr, v, tbl.area or part:getArea())',
+        to = '            local why = partTest(tbl, "the part cannot be uninstalled", v, part, chr)\n'
+            .. '            if why then return why end\n'
+            .. '            return outside(chr, v, part:getArea())' },
+
+    -- 裝零件
+    { name = "裝零件不看槽位已有零件", file = "fix",
+        from = '            if part:getInventoryItem() ~= nil then return "slot already has a part" end\n', to = "" },
+    { name = "裝零件用 getOutermostContainer 代替 getContainer", file = "fix",
+        from = 'item:getContainer() ~= chr:getInventory()',
+        to = 'item:getOutermostContainer() ~= chr:getInventory()' },
+    { name = "裝零件不驗物品型別", file = "fix",
+        from = 'if not instanceof(item, "InventoryItem") or item:getContainer() ~= chr:getInventory() then',
+        to = 'if item:getContainer() ~= chr:getInventory() then' },
+    { name = "裝零件 fits 不收 Moveable 腳本型別", file = "fix",
+        from = '    return instanceof(item, "Moveable") and item:getWorldSprite() ~= nil and types:contains(item:getScriptItem():getFullName())',
+        to = '    return false' },
+    { name = "裝零件 fits 不看 worldSprite", file = "fix",
+        from = '    return instanceof(item, "Moveable") and item:getWorldSprite() ~= nil and types:contains(item:getScriptItem():getFullName())',
+        to = '    return instanceof(item, "Moveable") and types:contains(item:getScriptItem():getFullName())' },
+    { name = "裝零件不看作弊", file = "fix",
+        from = '            if chr:isMechanicsCheat() then return nil end\n            if part:getInventoryItem()',
+        to = '            if part:getInventoryItem()' },
+    { name = "裝零件用零件區域不看表的 area", file = "fix",
+        from = '            local why = partTest(tbl, "the part cannot be installed", v, part, chr)\n'
+            .. '            if why then return why end\n'
+            .. '            return outside(chr, v, tbl.area or part:getArea())',
+        to = '            local why = partTest(tbl, "the part cannot be installed", v, part, chr)\n'
+            .. '            if why then return why end\n'
+            .. '            return outside(chr, v, part:getArea())' },
+
+    -- 油料
+    { name = "fuelTank 不看內容型別", file = "fix",
+        from = 'return part:isContainer() and part:getContainerContentType() == "Gasoline"',
+        to = 'return part:isContainer()' },
+    { name = "carriedFluid 不看最外層容器", file = "fix",
+        from = 'if not instanceof(item, "InventoryItem") or item:getOutermostContainer() ~= chr:getInventory() then return nil end',
+        to = 'if not instanceof(item, "InventoryItem") then return nil end' },
+    { name = "抽油拿掉 fc:isEmpty() or", file = "fix",
+        from = 'if not fc or not (fc:isEmpty() or fc:contains(Fluid.Petrol)) then return "no usable fuel container" end',
+        to = 'if not fc or not (fc:contains(Fluid.Petrol)) then return "no usable fuel container" end' },
+    { name = "抽油拿掉 or fc:contains(Fluid.Petrol)", file = "fix",
+        from = 'if not fc or not (fc:isEmpty() or fc:contains(Fluid.Petrol)) then return "no usable fuel container" end',
+        to = 'if not fc or not (fc:isEmpty()) then return "no usable fuel container" end' },
+    { name = "抽油接受裝水的油桶", file = "fix",
+        from = 'if not fc or not (fc:isEmpty() or fc:contains(Fluid.Petrol)) then return "no usable fuel container" end',
+        to = 'if not fc then return "no usable fuel container" end' },
+    { name = "抽油不看虹吸管", file = "fix",
+        from = '            if chr:getInventory():getFirstTagRecurse(ItemTag.SIPHON_GAS) == nil then return "no siphon hose" end\n', to = "" },
+    { name = "加油接受空油桶", file = "fix",
+        from = 'if not fc or not fc:contains(Fluid.Petrol) then return "no fuel container with gasoline" end',
+        to = 'if not fc or not (fc:isEmpty() or fc:contains(Fluid.Petrol)) then return "no fuel container with gasoline" end' },
+    { name = "油料拒絕時仍呼叫原 serverStart", file = "fix",
+        from = '                    if rule.skip(self) or not refused(self, rule) then return originals.serverStart(self) end\n'
+            .. '                    if self.netAction then self.netAction:forceComplete() end',
+        to = '                    if not rule.skip(self) then refused(self, rule) end\n'
+            .. '                    return originals.serverStart(self)' },
+    { name = "油料拒絕時不 forceComplete", file = "fix",
+        from = '                    if self.netAction then self.netAction:forceComplete() end\n', to = "" },
+    { name = "油料 complete 不看 mdfxRefused", file = "fix",
+        from = '                    if self.mdfxRefused then return false end\n', to = "" },
+    { name = "油料拿掉 if self.netAction then", file = "fix",
+        from = '                    if self.netAction then self.netAction:forceComplete() end',
+        to = '                    self.netAction:forceComplete()' },
+
+    -- 打氣
+    { name = "打氣不看 Air", file = "fix",
+        from = ' or part:getContainerContentType() ~= "Air"', to = "" },
+    { name = "打氣不看有沒有裝輪胎", file = "fix",
+        from = ' or part:getInventoryItem() == nil', to = "" },
+    { name = "打氣不看打氣筒", file = "fix",
+        from = '            if not chr:getInventory():contains("TirePump", true) then return "no tire pump" end\n', to = "" },
+    { name = "打氣上限少 5", file = "fix",
+        from = 'part:getContainerCapacity() + 5', to = 'part:getContainerCapacity()' },
+    { name = "打氣拿掉下限", file = "fix",
+        from = 'psi >= 0 and psi <= part:getContainerCapacity() + 5',
+        to = 'psi <= part:getContainerCapacity() + 5' },
+    { name = "打氣改成 psi < 0 or psi > cap + 5", file = "fix",
+        from = 'not (psi >= 0 and psi <= part:getContainerCapacity() + 5)',
+        to = '(psi < 0 or psi > part:getContainerCapacity() + 5)' },
+    { name = "打氣 serverStop 拒絕時仍呼叫原函式", file = "fix",
+        from = '            if rule.hooks == "stop" then\n'
+            .. '                w.serverStop = function(self)\n'
+            .. '                    if rule.skip(self) or not refused(self, rule) then return originals.serverStop(self) end\n'
+            .. '                end\n'
+            .. '            end',
+        to = '            if rule.hooks == "stop" then\n'
+            .. '                w.serverStop = function(self)\n'
+            .. '                    if not rule.skip(self) then refused(self, rule) end\n'
+            .. '                    return originals.serverStop(self)\n'
+            .. '                end\n'
+            .. '            end' },
+
+    -- 開關車窗
+    { name = "開關車窗不看坐車", file = "fix",
+        from = '            if a.character:getVehicle() ~= a.vehicle then return "not seated in this vehicle" end\n', to = "" },
+    { name = "開關車窗只看有沒有坐車", file = "fix",
+        from = 'if a.character:getVehicle() ~= a.vehicle then',
+        to = 'if a.character:getVehicle() == nil then' },
+    { name = "開關車窗不看 openable", file = "fix",
+        from = 'not w:isOpenable() or ', to = "" },
+    { name = "開關車窗不看 destroyed", file = "fix",
+        from = 'w:isDestroyed() or ', to = "" },
+    { name = "開關車窗不看已安裝", file = "fix",
+        from = ' or (part:getItemType() ~= nil and part:getInventoryItem() == nil)', to = "" },
+
+    -- 破窗與 ISSmashWindow
+    { name = "打破車窗不看 hittable", file = "fix",
+        from = '            if not w:isHittable() then return "the window cannot be smashed" end\n', to = "" },
+    { name = "破窗坐在這台車上也要查距離", file = "fix",
+        from = '    if chr:getVehicle() == v then return nil end\n', to = "" },
+    { name = "ISSmashWindow 建築窗戶也查", file = "fix",
+        from = 'not instanceof(a.window, "VehicleWindow") or ', to = "" },
+    { name = "ISSmashWindow 已破車窗也查", file = "fix",
+        from = ' or a.window:isDestroyed()', to = "" },
+    { name = "ISSmashWindow 零件改用 a.vehiclePart", file = "fix",
+        from = '        part = function(a) return a.window:getPart() end,\n'
+            .. '        check = function(a) return smashPlace(a.character, a.window:getPart()) end,',
+        to = '        part = function(a) return a.vehiclePart end,\n'
+            .. '        check = function(a) return smashPlace(a.character, a.vehiclePart) end,' },
+
+    -- refused
+    { name = "refused 不快取", file = "fix",
+        from = '    if a.mdfxRefused ~= nil then return a.mdfxRefused end\n', to = "" },
+    { name = "refused 檢查出錯時拒絕", file = "fix",
+        from = '        warnOnce("check:" .. rule.class, "could not check " .. rule.what .. ": " .. tostring(why) .. ".")\n        why = nil',
+        to = '        warnOnce("check:" .. rule.class, "could not check " .. rule.what .. ": " .. tostring(why) .. ".")' },
+    { name = "refused 檢查出錯不印", file = "fix",
+        from = '        warnOnce("check:" .. rule.class, ', to = '        ;(function() end)("check:" .. rule.class, ' },
+    { name = "refused 出錯的 key 不分 class", file = "fix",
+        from = 'warnOnce("check:" .. rule.class, ', to = 'warnOnce("check", ' },
+    { name = "refused 記 log 不包 pcall", file = "fix",
+        from = '    if why ~= nil and not pcall(logRefusal, a, rule, why, dist, reach) then\n'
+            .. '        warnOnce("log", "could not log a refused vehicle action.")\n'
+            .. '    end',
+        to = '    if why ~= nil then logRefusal(a, rule, why, dist, reach) end' },
+    { name = "refused 記 log 出錯不印", file = "fix",
+        from = '        warnOnce("log", ', to = '        ;(function() end)("log", ' },
+
+    -- logRefusal
+    { name = "logRefusal 封頂後仍印", file = "fix",
+        from = '    if n == nil then return end\n', to = "" },
+    { name = "logRefusal 不印額度提示", file = "fix",
+        from = '    if n > LOG_LIMIT then\n'
+            .. '        print("[MinidoracatFixes] " .. NAME .. " reached LOG_LIMIT for " .. who\n'
+            .. '            .. "; further refused vehicle actions from this connection are not logged until the counters reset. See docs/fixes.md " .. NAME)\n'
+            .. '        return\n'
+            .. '    end',
+        to = '    if n > LOG_LIMIT then return end' },
+    { name = "logRefusal 拒絕行不附距離", file = "fix",
+        from = '    local detail = dist and string.format(": %.2f > %.2f", dist, reach) or ""',
+        to = '    local detail = ""' },
+    { name = "logRefusal 不傳 MAX_TRACKED", file = "fix",
+        from = 'MDFX_Guard.refusalLog(LOG_LIMIT, MAX_TRACKED)',
+        to = 'MDFX_Guard.refusalLog(LOG_LIMIT)' },
+}
+
+local function replaceOnce(src, from, to)
+    local s, e = src:find(from, 1, true)
+    if not s then return nil, "pattern not found: " .. from end
+    if src:find(from, e + 1, true) then return nil, "pattern not unique: " .. from end
+    return src:sub(1, s - 1) .. to .. src:sub(e + 1)
+end
+
+local function mutate(m)
+    local srcs = {}
+    for k, v in pairs(SOURCES) do srcs[k] = v end
+    if m.whole then
+        srcs[m.whole] = ""
+        return srcs
+    end
+    for _, edit in ipairs(m.edits or { { from = m.from, to = m.to } }) do
+        local src, why = replaceOnce(srcs[m.file], edit.from, edit.to)
+        if not src then return nil, why end
+        srcs[m.file] = src
+    end
+    return srcs
+end
+
+if arg and arg[1] == "--mutants" then
+    local okBase, baseChecks, baseFailures = pcall(runSuite, SOURCES, true)
+    print = realPrint
+    if not okBase or baseFailures ~= 0 then
+        realPrint("BASELINE FAILED — " .. (okBase and (baseFailures .. "/" .. baseChecks .. " 項失敗") or ("套件拋錯：" .. tostring(baseChecks))))
+        os.exit(1)
+    end
+    local survived, broken = 0, 0
+    for _, m in ipairs(MUTANTS) do
+        local srcs, why = mutate(m)
+        if not srcs then
+            broken = broken + 1
+            realPrint("  BROKEN    " .. m.name .. " — " .. why)
+        else
+            local ok, checks, failures = pcall(runSuite, srcs, true)
+            print = realPrint
+            if not ok then
+                broken = broken + 1
+                realPrint("  BROKEN    " .. m.name .. " — 套件拋錯：" .. tostring(checks))
+            elseif failures == 0 then
+                survived = survived + 1
+                realPrint(string.format("  SURVIVED  %s（%d 項全綠）", m.name, checks))
+            else
+                realPrint(string.format("  KILLED    %s（%d/%d 項轉紅）", m.name, failures, checks))
+            end
+        end
+    end
+    realPrint("")
+    realPrint(string.format("%d mutants, %d survived, %d broken", #MUTANTS, survived, broken))
+    os.exit((survived == 0 and broken == 0) and 0 or 1)
+end
+
+local checks, failures = runSuite(SOURCES, false)
+print = realPrint
+realPrint("")
+realPrint(string.format("%d checks, %d failed", checks, failures))
+os.exit(failures == 0 and 0 or 1)

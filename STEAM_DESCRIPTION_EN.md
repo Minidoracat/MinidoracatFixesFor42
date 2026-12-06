@@ -44,7 +44,8 @@ A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix ret
 [*] In multiplayer, if your game freezes for a few seconds while you hop over the railing at the top of a sheet rope, you take fall damage once you are on the platform; a freeze of 7 seconds or more kills you outright
 [*] Stronger server-side validation: in multiplayer only admins can use the health cheat (an admin feature)
 [*] Stronger server-side validation: in multiplayer, sledgehammer destruction follows the vanilla rules (accounts with build cheat permission are exempt)
-[*] Stronger server-side validation: in multiplayer, Take Engine Parts is checked against the conditions of the vanilla mechanics menu
+[*] Stronger server-side validation: in multiplayer, Take Engine Parts and Repair Engine are checked against the conditions of the vanilla mechanics menu
+[*] Stronger server-side validation: in multiplayer, installing and uninstalling vehicle parts, adding and siphoning fuel, inflating tires, car windows and locking the doors are checked against the conditions of the vanilla menus
 [/list]
 📖 [b]Cause, handling, scope and removal notes for every fix:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817840467]Fixes Mod Guide: Fix List & Details[/url]
 

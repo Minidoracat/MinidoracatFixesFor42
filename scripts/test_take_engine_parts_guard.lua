@@ -1,16 +1,19 @@
 -- MDFX_TakeEnginePartsGuard 離線自我檢查
 -- 用法（repo 根目錄）： lua scripts/test_take_engine_parts_guard.lua [--mutants]
 --
--- 照載本機遊戲的原版 shared/Vehicles/TimedActions/ISTakeEngineParts.lua（PZ_HOME 可改安裝目錄），complete 本體全部由原版做；
+-- 照載本機遊戲的原版 shared/Vehicles/TimedActions/ISTakeEngineParts.lua 與 ISRepairEngine.lua（PZ_HOME 可改安裝目錄），
+-- complete 本體全部由原版做；
 -- Java 端照形狀模擬：零件（VehiclePart）、車與車輛腳本、引擎區（getAreaById 的長寬、getAreaCenter 的中心）、
--- 物品（最外層容器、標籤、耐久）、玩家（機械等級、主背包、位置、SteamID）。
+-- 物品（最外層容器、標籤、耐久）、玩家（機械等級、主背包、身上的引擎零件、坐的車、位置、SteamID）。
 -- 驗證：
---   * 原版 complete 開頭的形狀（對版前提）
+--   * 原版兩支 complete 開頭的形狀（對版前提）
 --   * isServer() 為假時完全不安裝
---   * 五項都符合時透傳（原函式一次、零件與車況照原版、不印任何訊息）；邊界：車況 11、等級剛好等於要求、距離剛好在界內（沿 X 與沿 Y）
+--   * 拿零件六項都符合時透傳（原函式一次、零件與車況照原版、不印任何訊息）；邊界：車況 11、等級剛好等於要求、距離剛好在界內（沿 X 與沿 Y）
 --   * 距離門檻跟著引擎區大小走：同一個距離，大的引擎區放行、小的拒絕；距離量到引擎區中心，不是車身原點
---   * 五項各自不符時：回 false、原函式不被呼叫、零件數、經驗、車況、同步都不變，記一行（原因、零件、車、玩家、SteamID）
---   * 先查零件再查物品；物品、零件或車是 nil 時交給原函式；物品要在主背包（巢狀袋子算），已不在身上的袋子不算
+--   * 六項各自不符時：回 false、原函式不被呼叫、零件數、經驗、車況、同步都不變，記一行（原因、零件、車、玩家、SteamID）
+--   * 先查坐車再查零件、再查物品；物品、零件或車是 nil 時交給原函式；物品要在主背包（巢狀袋子算），已不在身上的袋子不算
+--   * 修引擎：照同一套查（車況 < 100、身上有引擎零件，袋子裡的也算）；物品是 nil 也查（原版在用到物品前就改了車況）；
+--     零件或車是 nil、帶 AnyCar 的工作時交給原函式；拒絕行與額度和拿零件分開
 --   * 檢查本身出錯與讀不到引擎區時各印一次（引擎區以車種計；讀不到引擎區時其他項照查）；ItemTag 或 ItemTag.WRENCH 不在時另印一次、其他項照查
 --   * log 額度以連線計（SteamID|onlineID，非 Steam 用 onlineID|名稱；改名不換額度），名稱去掉控制字元與引號、截長；記 log 出錯
 --     （含格式化距離出錯）照樣拒絕；記住的連線到上限前額度照舊，超過就整表重來；距離那一道附上距離與門檻
@@ -32,6 +35,7 @@ end
 
 local SOURCES = {
     vanilla = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISTakeEngineParts.lua"),
+    repair = readFile(PZ_HOME .. "/media/lua/shared/Vehicles/TimedActions/ISRepairEngine.lua"),
     fix = readFile(S.SERVER_FIXES .. "MDFX_TakeEnginePartsGuard.lua"),
     guard = readFile(S.GUARD),
 }
@@ -76,9 +80,22 @@ end
 
 local function newPlayer(o)
     local p = { _class = "IsoPlayer", x = o.px or 100, y = o.py or 96, z = 0, level = o.level or 5, mech = {},
-        name = o.name or "tester", onlineID = o.onlineID or 3, steam = o.steam or 76561198000000000 }
+        name = o.name or "tester", onlineID = o.onlineID or 3, steam = o.steam or 76561198000000000,
+        engineParts = o.engineParts or 3 }
     p.inv = { AddItems = function(_, _, n) W.parts = W.parts + n return {} end }
+    -- 身上的引擎零件；partsInBag＝全在袋子裡（不遞迴就數不到）
+    function p.inv:getNumberOfItem(_, _, recurse)
+        if o.partsInBag and not recurse then return 0 end
+        return p.engineParts
+    end
+    function p.inv:getSomeTypeRecurse(_, n)
+        local box = { DoRemoveItem = function() p.engineParts = p.engineParts - 1 W.used = W.used + 1 end }
+        local list = {}
+        for i = 1, math.min(n, p.engineParts) do list[i] = { getContainer = function() return box end } end
+        return { size = function() return #list end, get = function(_, i) return list[i + 1] end }
+    end
     function p:getInventory() return self.inv end
+    function p:getVehicle() return o.seated end
     function p:getPerkLevel() return self.level end
     function p:getX() return self.x end
     function p:getY() return self.y end
@@ -113,15 +130,23 @@ local function newItem(p, o)
 end
 
 -- 伺服器上的拿取引擎零件動作（原版 new() 由零件取車）
-local function newAction(o)
+local function newAction(o, cls, cond)
     o = o or {}
     local v = newVehicle(o)
     local p = newPlayer(o)
-    local part = o.part or newPart(o.partId or "Engine", o.cond or 100, v)
+    local part = o.part or newPart(o.partId or "Engine", o.cond or cond or 100, v)
     local item = o.item
     if item == nil and not o.noItem then item = newItem(p, o) end
-    local a = ISTakeEngineParts:new(p, part, item, 300)
+    local a = (cls or ISTakeEngineParts):new(p, part, item, 300)
     if o.noVehicle then a.vehicle = nil end
+    return a
+end
+
+-- 伺服器上的修引擎動作；車況預設 50；anycar＝AnyCar 借這個動作做的工作（它的 new 才會帶這個欄位）
+local function newRepair(o)
+    o = o or {}
+    local a = newAction(o, ISRepairEngine, 50)
+    if o.anycar then a.anycar = { job = "rebuild" } end
     return a
 end
 
@@ -141,13 +166,13 @@ local function runSuite(srcs, quiet)
         if not quiet then realPrint(title) end
     end
 
-    local vanillaComplete
+    local vanillaComplete, vanillaRepair
     -- 重設全域、照載原版；原函式外面包一層計數（等同原版本體，只多記呼叫次數）
     local function resetEnv(asServer)
         S.reset({ server = asServer })
         MDFX_Guard = nil
         assert(load(srcs.guard, "=MDFX_Guard.lua"))()
-        W = { original = 0, parts = 0, xp = 0, transmits = 0 }
+        W = { original = 0, parts = 0, xp = 0, transmits = 0, repairs = 0, used = 0 }
         require = function() end
         Perks = { Mechanics = "Mechanics" }
         ItemTag = { WRENCH = "Wrench" }
@@ -155,6 +180,7 @@ local function runSuite(srcs, quiet)
         ZombRand = function(a) return math.max(1, math.floor(a)) end
         addXp = function(_, _, n) W.xp = W.xp + n end
         sendAddItemsToContainer = function() end
+        sendRemoveItemFromContainer = function() end
         getText = function(s) return s end
         getGameTime = function()
             return { getCalender = function() return { getTimeInMillis = function() return 0 end } end }
@@ -175,6 +201,15 @@ local function runSuite(srcs, quiet)
         end
         ISTakeEngineParts.complete = vanillaComplete
         ISTakeEngineParts.someOtherMember = "keep"
+        ISRepairEngine = nil
+        assert(load(srcs.repair, "=ISRepairEngine.lua"))()
+        local repairBody = ISRepairEngine.complete
+        vanillaRepair = function(self)
+            W.repairs = W.repairs + 1
+            return repairBody(self)
+        end
+        ISRepairEngine.complete = vanillaRepair
+        ISRepairEngine.someOtherMember = "keep"
     end
     local function loadFix()
         assert(load(srcs.fix, "=MDFX_TakeEnginePartsGuard.lua"))()
@@ -204,12 +239,38 @@ local function runSuite(srcs, quiet)
             ok and ret == true and W.original == w0.original + 1 and W.parts > w0.parts and a.part:getCondition() == 0,
             tostring(ret) .. " original=" .. W.original .. " parts=" .. W.parts)
     end
+    local function runRepair(a) return pcall(ISRepairEngine.complete, a) end
+    local function repairRefusals() return S.printCount("MDFX_TakeEnginePartsGuard refused repairing the engine") end
+    -- 修引擎被拒：回 false、原函式沒跑、車況、零件、經驗、同步都不變，記一行帶原因
+    local function rRefused(label, o, why)
+        local before = repairRefusals()
+        local a = newRepair(o)
+        local cond = a.part:getCondition()
+        local w0 = { repairs = W.repairs, used = W.used, xp = W.xp, transmits = W.transmits }
+        local ok, ret = runRepair(a)
+        check(label .. "：回 false、原函式沒跑", ok and ret == false and W.repairs == w0.repairs, tostring(ret) .. " repairs=" .. W.repairs)
+        check(label .. "：車況、引擎零件、經驗、同步都不變",
+            W.used == w0.used and W.xp == w0.xp and a.part:getCondition() == cond and W.transmits == w0.transmits)
+        check(label .. "：記一行、原因是 " .. why,
+            repairRefusals() == before + 1 and S.prints[#S.prints]:find("(" .. why, 1, true) ~= nil, dump())
+    end
+    local function repaired(label, o)
+        local w0 = { repairs = W.repairs, used = W.used }
+        local a = newRepair(o)
+        local cond = a.part:getCondition()
+        local ok, ret = runRepair(a)
+        check(label .. "：原函式一次、用掉引擎零件、車況上升",
+            ok and ret == true and W.repairs == w0.repairs + 1 and W.used > w0.used and a.part:getCondition() > cond,
+            tostring(ret) .. " repairs=" .. W.repairs .. " used=" .. W.used)
+    end
 
     -- 0 ───────────────────────────────────────────────────────────
     section("[0] 原版形狀")
     resetEnv(true)
     check("0 原版 complete 開頭的形狀",
         SOURCES.vanilla:find("if not self.part then%s+print%('no such part Engine'%)%s+return false%s+end%s+local cond = self.part:getCondition%(%);") ~= nil)
+    check("0 原版修引擎 complete 開頭的形狀",
+        SOURCES.repair:find("function ISRepairEngine:complete%(%)%s+if self.vehicle then%s+if not self.part or self.part:getId%(%) ~= \"Engine\" then%s+print%('no such part Engine'%)%s+return false") ~= nil)
     local a, ok, ret
 
     -- 1 ───────────────────────────────────────────────────────────
@@ -236,9 +297,11 @@ local function runSuite(srcs, quiet)
     check("2 不印任何訊息", #S.prints == 0, dump())
 
     -- 3 ───────────────────────────────────────────────────────────
-    section("[3] 五項各自不符：拒絕")
+    section("[3] 六項各自不符：拒絕")
     resetEnv(true)
     loadFix()
+    refused("3 坐在車上（在引擎區附近也一樣）", { seated = {} }, "seated in a vehicle")
+    refused("3 坐在車上又不是引擎：先報坐車", { seated = {}, partId = "DoorFrontLeft" }, "seated in a vehicle")
     refused("3 車門", { partId = "DoorFrontLeft" }, "not the engine")
     refused("3 輪胎", { partId = "TireFrontLeft" }, "not the engine")
     refused("3 不是 VehiclePart", { part = { getId = function() return "Engine" end, getVehicle = function() return newVehicle({}) end,
@@ -260,7 +323,8 @@ local function runSuite(srcs, quiet)
     refused("3 引擎區中心不在車身原點：站在車身原點旁", { cdx = 10, px = 100, py = 97 }, "too far from the engine")
     refused("3 遠處的車", { py = 140 }, "too far from the engine")
     check("3 拒絕行帶零件、車、玩家、SteamID、條目名",
-        S.printed('from DoorFrontLeft of Base.CarNormal id=7 at 100,100,0 by player="tester" onlineID=3 steamid~76561198000000000 (#1). See docs/fixes.md MDFX_TakeEnginePartsGuard'),
+        S.printed('refused taking engine parts (seated in a vehicle) from Engine of Base.CarNormal id=7 at 100,100,0 by player="tester" onlineID=3 steamid~76561198000000000 (#1). See docs/fixes.md MDFX_TakeEnginePartsGuard')
+            and S.printed('(not the engine) from DoorFrontLeft of Base.CarNormal id=7 at 100,100,0 by player="tester" onlineID=3 steamid~76561198000000000 (#3).'),
         dump())
     local hasLine = false
     for i = 1, #S.prints do
@@ -405,24 +469,99 @@ local function runSuite(srcs, quiet)
     local extra = S.extraKeys(ISTakeEngineParts, before, "MDFX_takeEnginePartsGuard")
     check("9 只新增 marker", #extra == 0, table.concat(extra, ","))
     check("9 既有成員保留", ISTakeEngineParts.someOtherMember == "keep" and type(ISTakeEngineParts.new) == "function")
+    resetEnv(true)
+    ISRepairEngine = nil
+    ok = pcall(loadFix)
+    check("9 修引擎不在時：拿零件照裝、修引擎印 NOT installed",
+        ok and ISTakeEngineParts.MDFX_takeEnginePartsGuard ~= nil and S.printed("repairEngineGuard NOT installed"), dump())
+    resetEnv(true)
+    before = S.snapshotKeys(ISRepairEngine)
+    loadFix()
+    extra = S.extraKeys(ISRepairEngine, before, "MDFX_repairEngineGuard")
+    check("9 修引擎只新增 marker、既有成員保留", #extra == 0 and ISRepairEngine.someOtherMember == "keep"
+        and ISRepairEngine.MDFX_repairEngineGuard == ISRepairEngine.complete, table.concat(extra, ","))
+
+    -- 10 ──────────────────────────────────────────────────────────
+    section("[10] 修引擎")
+    resetEnv(false)
+    loadFix()
+    check("10 isServer() 為假時不包裝", ISRepairEngine.complete == vanillaRepair)
+    resetEnv(true)
+    loadFix()
+    repaired("10 引擎、扳手、車況 50、零件 3、等級 5、離中心 1 格", {})
+    repaired("10 邊界：車況 99", { cond = 99 })
+    repaired("10 引擎零件都在袋子裡也算", { partsInBag = true })
+    repaired("10 邊界：等級剛好等於要求", { level = 4 })
+    repaired("10 邊界：距離剛好在界內", { py = 104 })
+    repaired("10 邊界：身上只有 1 個引擎零件", { engineParts = 1 })
+    check("10 放行時不印任何訊息", #S.prints == 0, dump())
+    rRefused("10 坐在車上", { seated = {} }, "seated in a vehicle")
+    rRefused("10 不是引擎", { partId = "DoorFrontLeft" }, "not the engine")
+    rRefused("10 物品是 nil", { noItem = true }, "no usable wrench")
+    rRefused("10 物品在地上", { where = "floor" }, "no usable wrench")
+    rRefused("10 車況 100", { cond = 100 }, "engine already at full condition")
+    rRefused("10 身上沒有引擎零件", { engineParts = 0 }, "no engine parts")
+    rRefused("10 等級 3（要 4）", { level = 3 }, "mechanics skill too low")
+    rRefused("10 距離剛好超出界外", { py = 104.01 }, "too far from the engine")
+    check("10 拒絕行寫修引擎、零件、車、玩家",
+        S.printed('refused repairing the engine (seated in a vehicle) on Engine of Base.CarNormal id=7 at 100,100,0 by player="tester" onlineID=3 steamid~76561198000000000 (#1). See docs/fixes.md MDFX_TakeEnginePartsGuard'),
+        dump())
+    check("10 修引擎的拒絕不算進拿零件", refusals() == 0, dump())
+    local r0 = W.repairs
+    ok, ret = runRepair(newRepair({ anycar = true, seated = {}, py = 140, engineParts = 0 }))
+    check("10 帶 AnyCar 的工作：整支交給原函式、不記拒絕", ok and W.repairs == r0 + 1 and repairRefusals() == 8, dump())
+    a = ISRepairEngine:new(newPlayer({}), nil, newItem(newPlayer({}), {}), 300)
+    a.vehicle = newVehicle({})
+    ok, ret = runRepair(a)
+    check("10 零件是 nil：原函式一次、回 false", ok and ret == false and W.repairs == r0 + 2)
+    ok, ret = runRepair(newRepair({ noVehicle = true }))
+    check("10 車是 nil：原函式一次、回 false", ok and ret == false and W.repairs == r0 + 3 and repairRefusals() == 8)
+    check("10 這三種都不印診斷", S.printCount("could not check") == 0, dump())
+    resetEnv(true)
+    loadFix()
+    for _ = 1, 22 do run(newAction({ partId = "DoorFrontLeft" })) end
+    runRepair(newRepair({ partId = "DoorFrontLeft" }))
+    check("10 拿零件的額度用完，修引擎照記（各算各的）", repairRefusals() == 1 and S.printed("refused repairing the engine (not the engine) on DoorFrontLeft"), dump())
+    for _ = 1, 21 do runRepair(newRepair({ partId = "DoorFrontLeft" })) end
+    check("10 修引擎的額度提示寫修引擎", S.printed("further refused engine repairs from this connection"), dump())
+    resetEnv(true)
+    loadFix()
+    local t1 = runRepair(newRepair({ areaError = true }))
+    runRepair(newRepair({ areaError = true }))
+    through({ areaError = true })
+    check("10 修引擎檢查出錯：放行、印一次，和拿零件分開印",
+        t1 and W.repairs == 2 and S.printCount("could not check repairing the engine") == 1
+            and S.printCount("could not check taking engine parts") == 1, dump())
+    run(newAction({ partId = "DoorFrontLeft", steamError = true }))
+    a = newRepair({ partId = "DoorFrontLeft", steamError = true })
+    ok, ret = runRepair(a)
+    check("10 修引擎記 log 出錯：照樣拒絕、印一次，和拿零件分開印",
+        ok and ret == false and S.printCount("could not log a refused engine repair") == 1
+            and S.printCount("could not log a refused engine part take") == 1, dump())
 
     return checks, failures
 end
 
 -- ── 主程式 ───────────────────────────────────────────────────────
 local ENGINE_LINE = 'if not instanceof(part, "VehiclePart") or part:getId() ~= "Engine" then return "not the engine" end\n'
-local AREA_BLOCK = "    local area = v:getScript():getAreaById(part:getArea())\n"
-    .. "    local center = area and v:getAreaCenter(part:getArea())\n"
-    .. "    if center == nil then\n"
+local SEATED_LINE = '    if chr:getVehicle() ~= nil then return "seated in a vehicle" end\n'
+local AREA_BLOCK = "    local dist, reach = MDFX_Guard.areaReach(v, part:getArea(), chr)\n"
+    .. "    if dist == nil then\n"
     .. "        local name = tostring(v:getScript():getName())\n"
     .. '        warnOnce("area:" .. name, "could not find the engine area of a " .. name .. ".")\n'
     .. "        return nil\n"
     .. "    end\n"
+local TAKE_COUNT = 'key = "",\n        count = MDFX_Guard.refusalLog(LOG_LIMIT, MAX_TRACKED) },'
+local REPAIR_COUNT = 'key = ":repair",\n        count = MDFX_Guard.refusalLog(LOG_LIMIT, MAX_TRACKED) },'
 local MUTANTS = {
     { name = "不載入修正", whole = "fix" },
-    { name = "物品是 nil 不交給原函式", file = "fix", from = "if self.item == nil or self.part", to = "if self.part" },
+    { name = "物品是 nil 不交給原函式", file = "fix", from = "elseif self.item == nil or self.part", to = "elseif self.part" },
     { name = "零件是 nil 不交給原函式", file = "fix", from = " or self.part == nil or ", to = " or " },
     { name = "車是 nil 不交給原函式", file = "fix", from = " or self.vehicle == nil then", to = " then" },
+    { name = "不看坐車", file = "fix", from = SEATED_LINE, to = "" },
+    { name = "先查零件再查坐車", file = "fix", edits = {
+        { from = SEATED_LINE, to = "" },
+        { from = ENGINE_LINE, to = ENGINE_LINE .. SEATED_LINE } } },
     { name = "零件不驗型別", file = "fix", from = 'not instanceof(part, "VehiclePart") or part:getId()', to = "part:getId()" },
     { name = "不看零件是不是引擎", file = "fix", from = ' or part:getId() ~= "Engine" then return "not the engine"', to = ' then return "not the engine"' },
     { name = "先查物品再查零件", file = "fix", edits = {
@@ -445,42 +584,63 @@ local MUTANTS = {
     { name = "耐久 0 的扳手也算", file = "fix", from = "item:getCondition() <= 0", to = "item:getCondition() < 0" },
     { name = "車況剛好 10 也放行", file = "fix", from = "part:getCondition() <= 10", to = "part:getCondition() < 10" },
     { name = "車況 11 也拒絕", file = "fix", from = "part:getCondition() <= 10", to = "part:getCondition() <= 11" },
-    { name = "不看車況", file = "fix", from = '    if part:getCondition() <= 10 then return "engine condition too low" end\n', to = "" },
+    { name = "不看車況", file = "fix", from = '    elseif part:getCondition() <= 10 then\n        return "engine condition too low"\n', to = "" },
+    { name = "修引擎照拿零件的車況規則", file = "fix", from = "    if repair then\n        if part:getCondition()", to = "    if false then\n        if part:getCondition()" },
+    { name = "修引擎車況 100 也放行", file = "fix", from = "part:getCondition() >= 100", to = "part:getCondition() > 100" },
+    { name = "修引擎車況 99 也拒絕", file = "fix", from = "part:getCondition() >= 100", to = "part:getCondition() >= 99" },
+    { name = "修引擎不看車況", file = "fix", from = '        if part:getCondition() >= 100 then return "engine already at full condition" end\n', to = "" },
+    { name = "修引擎不看引擎零件", file = "fix", from = '        if chr:getInventory():getNumberOfItem("EngineParts", false, true) <= 0 then return "no engine parts" end\n', to = "" },
+    { name = "引擎零件不數袋子裡的", file = "fix", from = 'getNumberOfItem("EngineParts", false, true)', to = 'getNumberOfItem("EngineParts", false, false)' },
+    { name = "引擎零件 1 個也拒絕", file = "fix", from = '"EngineParts", false, true) <= 0', to = '"EngineParts", false, true) <= 1' },
+    { name = "修引擎物品是 nil 交給原函式", file = "fix", from = "if self.part == nil or self.vehicle == nil or self.anycar", to = "if self.item == nil or self.part == nil or self.vehicle == nil or self.anycar" },
+    { name = "修引擎零件是 nil 不交給原函式", file = "fix", from = "if self.part == nil or self.vehicle == nil or self.anycar", to = "if self.vehicle == nil or self.anycar" },
+    { name = "修引擎車是 nil 不交給原函式", file = "fix", from = "self.vehicle == nil or self.anycar ~= nil then", to = "self.anycar ~= nil then" },
+    { name = "AnyCar 的工作也查", file = "fix", from = " or self.anycar ~= nil then", to = " then" },
+    { name = "修引擎與拿零件共用額度", file = "fix", edits = {
+        { from = "local KINDS = {", to = "local SHARED = MDFX_Guard.refusalLog(LOG_LIMIT, MAX_TRACKED)\nlocal KINDS = {" },
+        { from = TAKE_COUNT, to = 'key = "",\n        count = SHARED },' },
+        { from = REPAIR_COUNT, to = 'key = ":repair",\n        count = SHARED },' } } },
+    { name = "修引擎的拒絕行寫成拿零件", file = "fix", from = 'what = "repairing the engine"', to = 'what = "taking engine parts"' },
+    { name = "修引擎的額度提示寫成拿零件", file = "fix", from = 'one = "engine repair"', to = 'one = "engine part take"' },
+    { name = "修引擎檢查出錯與拿零件共用 key", file = "fix", from = 'warnOnce("check" .. k.key, ', to = 'warnOnce("check", ' },
+    { name = "修引擎記 log 出錯與拿零件共用 key", file = "fix", from = 'warnOnce("log" .. k.key, ', to = 'warnOnce("log", ' },
+    { name = "修引擎不包裝", file = "fix", from = 'complete = guarded("repair", originals.complete)', to = "complete = originals.complete" },
     { name = "等級剛好等於要求也拒絕", file = "fix", from = "getPerkLevel(Perks.Mechanics) < v:getScript()", to = "getPerkLevel(Perks.Mechanics) <= v:getScript()" },
     { name = "不看等級", file = "fix", from = 'then return "mechanics skill too low" end', to = "then end" },
     { name = "不看距離", file = "fix", from = 'if dist > reach then return "too far from the engine"', to = 'if false then return "too far from the engine"' },
-    { name = "拒絕行不附距離", file = "fix", from = '.. why .. detail .. ") from "', to = '.. why .. ") from "' },
+    { name = "拒絕行不附距離", file = "fix", from = ".. why .. detail .. \") \" .. k.prep", to = ".. why .. \") \" .. k.prep" },
     { name = "距離在 refusal 裡格式化", file = "fix", from = 'if dist > reach then return "too far from the engine", dist, reach end',
         to = 'if dist > reach then string.format("%.2f", dist) return "too far from the engine", dist, reach end' },
-    { name = "X 量到車身原點", file = "fix", from = "chr:getX() - center:getX()", to = "chr:getX() - v:getX()" },
-    { name = "Y 量到車身原點", file = "fix", from = "chr:getY() - center:getY()", to = "chr:getY() - v:getY()" },
-    { name = "沒有餘裕", file = "fix", from = "local REACH_MARGIN = 2 ", to = "local REACH_MARGIN = 0 " },
-    { name = "不加半對角線", file = "fix", from = "math.sqrt(w * w + h * h) / 2 + REACH_MARGIN", to = "REACH_MARGIN" },
-    { name = "門檻寫死 7 格", file = "fix", from = "math.sqrt(w * w + h * h) / 2 + REACH_MARGIN", to = "7" },
-    { name = "漏算 X 距離", file = "fix", from = "math.sqrt(dx * dx + dy * dy)", to = "math.sqrt(dy * dy)" },
-    { name = "漏算 Y 距離", file = "fix", from = "math.sqrt(dx * dx + dy * dy)", to = "math.sqrt(dx * dx)" },
+    { name = "X 量到車身原點", file = "guard", from = "chr:getX() - center:getX()", to = "chr:getX() - vehicle:getX()" },
+    { name = "Y 量到車身原點", file = "guard", from = "chr:getY() - center:getY()", to = "chr:getY() - vehicle:getY()" },
+    { name = "沒有餘裕", file = "guard", from = "local REACH_MARGIN = 2 ", to = "local REACH_MARGIN = 0 " },
+    { name = "不加半對角線", file = "guard", from = "math.sqrt(w * w + h * h) / 2 + REACH_MARGIN", to = "REACH_MARGIN" },
+    { name = "門檻寫死 7 格", file = "guard", from = "math.sqrt(w * w + h * h) / 2 + REACH_MARGIN", to = "7" },
+    { name = "漏算 X 距離", file = "guard", from = "math.sqrt(dx * dx + dy * dy)", to = "math.sqrt(dy * dy)" },
+    { name = "漏算 Y 距離", file = "guard", from = "math.sqrt(dx * dx + dy * dy)", to = "math.sqrt(dx * dx)" },
     { name = "讀不到引擎區那一案的結果改變", file = "fix", from = 'the engine area of a " .. name .. ".")\n        return nil', to = 'the engine area of a " .. name .. ".")\n        return "too far from the engine"' },
     { name = "讀不到引擎區不印", file = "fix", from = 'warnOnce("area:" .. name, ', to = '(function() end)("area:" .. name, ' },
     { name = "讀不到引擎區全機只印一次", file = "fix", from = 'warnOnce("area:" .. name, ', to = 'warnOnce("area", ' },
-    { name = "檢查出錯那一案的結果改變", file = "fix", from = 'could not check taking engine parts: " .. tostring(why) .. ".")\n                    return originals.complete(self)',
-        to = 'could not check taking engine parts: " .. tostring(why) .. ".")\n                    return false' },
-    { name = "檢查出錯不印", file = "fix", from = 'warnOnce("check", "could not check taking engine parts: " .. tostring(why)', to = '(function() end)("check", "could not check taking engine parts: " .. tostring(why)' },
-    { name = "拒絕後仍呼叫原函式", file = "fix", from = "                return false\n            end,", to = "                return originals.complete(self)\n            end," },
-    { name = "拒絕回 true", file = "fix", from = "                return false\n            end,", to = "                return true\n            end," },
-    { name = "拒絕不記 log", file = "fix", from = "if not pcall(logRefusal, self, why, dist, reach) then", to = "if false then" },
-    { name = "記 log 不包 pcall", file = "fix", from = 'if not pcall(logRefusal, self, why, dist, reach) then warnOnce("log", "could not log a refused engine part take.") end',
-        to = "logRefusal(self, why, dist, reach)" },
-    { name = "記 log 出錯不印", file = "fix", from = 'warnOnce("log", ', to = '(function() end)("log", ' },
-    { name = "額度全機共用", file = "fix", from = 'local key = sid ~= "none" and (sid .. "|" .. id) or (id .. "|" .. tostring(p:getUsername()))', to = 'local key = "all"' },
-    { name = "Steam 鍵只看 SteamID", file = "fix", from = 'sid ~= "none" and (sid .. "|" .. id) or', to = 'sid ~= "none" and sid or' },
-    { name = "Steam 鍵只看 onlineID", file = "fix", from = 'sid ~= "none" and (sid .. "|" .. id) or', to = 'sid ~= "none" and id or' },
-    { name = "Steam 鍵用名稱", file = "fix", from = 'sid ~= "none" and (sid .. "|" .. id) or', to = 'sid ~= "none" and (sid .. "|" .. tostring(p:getUsername())) or' },
-    { name = "非 Steam 鍵只看 onlineID", file = "fix", from = 'or (id .. "|" .. tostring(p:getUsername()))', to = "or id" },
-    { name = "超過額度仍記", file = "fix", from = "    if n > LOG_LIMIT + 1 then return end\n", to = "" },
-    { name = "記住的連線不設上限", file = "fix", from = "        if tracked >= MAX_TRACKED then logged, tracked = {}, 0 end\n", to = "" },
-    { name = "記住的連線提早重來", file = "fix", from = "if tracked >= MAX_TRACKED then", to = "if tracked >= MAX_TRACKED - 1 then" },
+    { name = "檢查出錯那一案的結果改變", file = "fix", from = '" .. tostring(why) .. ".")\n            return original(self)',
+        to = '" .. tostring(why) .. ".")\n            return false' },
+    { name = "檢查出錯不印", file = "fix", from = 'warnOnce("check" .. k.key, ', to = '(function() end)("check" .. k.key, ' },
+    { name = "拒絕後仍呼叫原函式", file = "fix", from = "        return false\n    end\nend", to = "        return original(self)\n    end\nend" },
+    { name = "拒絕回 true", file = "fix", from = "        return false\n    end\nend", to = "        return true\n    end\nend" },
+    { name = "拒絕不記 log", file = "fix", from = "if not pcall(logRefusal, self, k, why, dist, reach) then", to = "if false then" },
+    { name = "記 log 不包 pcall", file = "fix", from = 'if not pcall(logRefusal, self, k, why, dist, reach) then warnOnce("log" .. k.key, "could not log a refused " .. k.one .. ".") end',
+        to = "logRefusal(self, k, why, dist, reach)" },
+    { name = "記 log 出錯不印", file = "fix", from = 'warnOnce("log" .. k.key, ', to = '(function() end)("log" .. k.key, ' },
+    { name = "額度全機共用", file = "guard", from = 'local key = sid ~= "none" and (sid .. "|" .. id) or (id .. "|" .. tostring(p:getUsername()))', to = 'local key = "all"' },
+    { name = "Steam 鍵只看 SteamID", file = "guard", from = 'sid ~= "none" and (sid .. "|" .. id) or', to = 'sid ~= "none" and sid or' },
+    { name = "Steam 鍵只看 onlineID", file = "guard", from = 'sid ~= "none" and (sid .. "|" .. id) or', to = 'sid ~= "none" and id or' },
+    { name = "Steam 鍵用名稱", file = "guard", from = 'sid ~= "none" and (sid .. "|" .. id) or', to = 'sid ~= "none" and (sid .. "|" .. tostring(p:getUsername())) or' },
+    { name = "非 Steam 鍵只看 onlineID", file = "guard", from = 'or (id .. "|" .. tostring(p:getUsername()))', to = "or id" },
+    { name = "超過額度仍記", file = "guard", from = "        if n > limit + 1 then return nil end\n", to = "" },
+    { name = "記住的連線不設上限", file = "guard", from = "            if maxTracked and tracked >= maxTracked then logged, tracked = {}, 0 end\n", to = "" },
+    { name = "記住的連線提早重來", file = "guard", from = "if maxTracked and tracked >= maxTracked then", to = "if maxTracked and tracked >= maxTracked - 1 then" },
+    { name = "不傳記住連線的上限", file = "fix", from = TAKE_COUNT, to = 'key = "",\n        count = MDFX_Guard.refusalLog(LOG_LIMIT) },' },
     { name = "不印額度提示", file = "fix", from = 'print("[MinidoracatFixes] " .. NAME .. " reached LOG_LIMIT for "', to = '(function() end)("[MinidoracatFixes] " .. NAME .. " reached LOG_LIMIT for "' },
-    { name = "名稱不清理", file = "fix", from = 'clip(p:getUsername()) .. "\\" onlineID="', to = 'tostring(p:getUsername()) .. "\\" onlineID="' },
+    { name = "名稱不清理", file = "guard", from = 'MDFX_Guard.clip(p:getUsername()) .. "\\" onlineID="', to = 'tostring(p:getUsername()) .. "\\" onlineID="' },
     { name = "MDFX_Guard 拆掉 isServer() 閘門", file = "guard",
         from = 'if type(isServer) == "function" and isServer() then', to = "if true then" },
     { name = "MDFX_Guard 拆掉冪等 marker", file = "guard", from = "if cls[marker] == cls[anchor] then", to = "if false then" },
@@ -495,7 +655,7 @@ local function replaceOnce(src, from, to)
 end
 
 local function mutate(m)
-    local srcs = { vanilla = SOURCES.vanilla, fix = SOURCES.fix, guard = SOURCES.guard }
+    local srcs = { vanilla = SOURCES.vanilla, repair = SOURCES.repair, fix = SOURCES.fix, guard = SOURCES.guard }
     if m.whole then
         srcs[m.whole] = ""
         return srcs

@@ -61,7 +61,8 @@ MDFX_HealthCheatPermission = G
 
 local active = false
 local tickets = {} -- 目標 IsoPlayer → { { part, action, at }, ... }
-local logged = {}  -- 連線（SteamID|onlineID，非 Steam 伺服器 onlineID|名稱）→ 已印的拒絕行數
+-- 每連線的拒絕行額度（MDFX_Guard.lua 依路徑排序先於本檔載入，LuaManager.java:1188）
+local count = MDFX_Guard.refusalLog(LOG_LIMIT, nil)
 local warned = {}
 
 local function permitted(player)
@@ -113,34 +114,16 @@ local function screenCheat(player, args)
     return nil
 end
 
-local function steamText(player)
-    local v = player:getSteamID()
-    if type(v) ~= "number" or v <= 0 then return "none" end
-    local hi = math.floor(v / 1e9)
-    local lo = tostring(math.floor(v - hi * 1e9))
-    return (hi > 0 and tostring(hi) .. string.rep("0", 9 - #lo) or "") .. lo
-end
-
-local function clip(v)
-    return (string.sub((string.gsub(tostring(v), "[%c\"]", "?")), 1, 32))
-end
-
 local function note(kind, why, player, args)
-    local sid = steamText(player)
-    local id = tostring(player:getOnlineID())
-    local key = sid ~= "none" and (sid .. "|" .. id) or (id .. "|" .. tostring(player:getUsername()))
-    local n = (logged[key] or 0) + 1
-    logged[key] = n
-    if n > LOG_LIMIT + 1 then return end
-    local who = clip(player:getUsername())
-    if n == LOG_LIMIT + 1 then
-        say(string.format('reached LOG_LIMIT for player="%s" onlineID=%s steamid~%s; further rejections are not logged this session.',
-            who, id, sid))
+    local n, who = count(player)
+    if n == nil then return end
+    if n > LOG_LIMIT then
+        say("reached LOG_LIMIT for " .. who .. "; further rejections are not logged this session.")
         return
     end
-    local t = type(args) == "table" and args or {}
-    say(string.format('%s %s (%s): player="%s" onlineID=%s steamid~%s target=%s action=%s part=%s.', kind, CHEAT, why, who,
-        id, sid, clip(t.id), clip(t.action), clip(t.bodyPartIndex)))
+    local t, clip = type(args) == "table" and args or {}, MDFX_Guard.clip
+    say(string.format("%s %s (%s): %s target=%s action=%s part=%s.", kind, CHEAT, why, who,
+        clip(t.id), clip(t.action), clip(t.bodyPartIndex)))
 end
 
 -- 回 true＝交給原版

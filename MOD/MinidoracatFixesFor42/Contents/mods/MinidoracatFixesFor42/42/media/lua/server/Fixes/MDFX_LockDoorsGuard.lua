@@ -46,6 +46,13 @@ MDFX_LockDoorsGuard — 車門上鎖遇到「沒有門的乘客門部件」時�
 
 `self.vehicle` 為 nil 時原樣透傳——vanilla `:34-36` 自己就回 false。
 
+【強化伺服器端驗證】（42.22.2-0.28.0 起，使用者 2026-12-06 同意）
+同一個 wrapper 在預掃之前先查角色坐在這台車上（`self.character:getVehicle() == self.vehicle`），不符就回 false、
+一扇門都不動，記一行拒絕（每個連線最多 LOG_LIMIT 行，`MDFX_Guard.refusalLog`）。原版選單只在坐在這台車上時給這個選項
+（client/Vehicles/ISUI/ISVehiclePartMenu.lua:360-364）。細節屬攻擊面分析，只寫在本機知識庫（fixes-dev 的 references/timed-actions.md）。
+一個 method 只能由一個 `MDFX_Guard.wrap` 包（第二個會讓第一個的 marker 對不上，`OnGameBoot` 復查時兩邊各再包一層），
+所以這道併在本檔，不另開守衛。
+
 client／單人不安裝（`MDFX_Guard.onServer` 的 `isServer()` 閘門）：無門部件在
 單人同樣會炸，但正式服 log 的實據都在 server 端（MP 的 `NetTimedAction` 路徑），
 而且 `:56` 之後的 JoypadState 段落只有非 server 端會走——不猜、不擴大承接範圍。
@@ -67,6 +74,26 @@ client／單人不安裝（`MDFX_Guard.onServer` 的 `isServer()` 閘門）：�
 遊戲更新後跑 `python scripts/check_vanilla_alignment.py` 確認 vanilla 形狀是否已變。
 ]]
 
+local NAME = "MDFX_LockDoorsGuard"
+local LOG_LIMIT = 20   -- 每個連線記幾行拒絕
+local MAX_TRACKED = 500 -- 記住幾個連線的額度；超過就整表重來
+
+local count = MDFX_Guard.refusalLog(LOG_LIMIT, MAX_TRACKED)
+local function logRefusal(self)
+    local n, who = count(self.character)
+    if n == nil then return end
+    if n > LOG_LIMIT then
+        print("[MinidoracatFixes] " .. NAME .. " reached LOG_LIMIT for " .. who
+            .. "; further refused door locks from this connection are not logged until the counters reset. See docs/fixes.md " .. NAME)
+        return
+    end
+    local v, clip = self.vehicle, MDFX_Guard.clip
+    print("[MinidoracatFixes] " .. NAME .. " refused locking or unlocking the doors (not seated in this vehicle) of "
+        .. clip(v:getScript():getName()) .. " id=" .. tostring(v:getId())
+        .. " at " .. math.floor(v:getX()) .. "," .. math.floor(v:getY()) .. "," .. math.floor(v:getZ())
+        .. " by " .. who .. " (#" .. n .. "). See docs/fixes.md " .. NAME)
+end
+
 MDFX_Guard.wrap({
     name = "lockDoorsGuard",
     class = "ISLockDoors",
@@ -81,7 +108,14 @@ MDFX_Guard.wrap({
         end
         return {
             complete = function(self)
-                local doorless = self.vehicle and doorlessPart(self.vehicle)
+                if self.vehicle == nil then return originals.complete(self) end
+                if self.character:getVehicle() ~= self.vehicle then
+                    if not pcall(logRefusal, self) then
+                        MDFX_Guard.warnOnce("lockDoorsGuard:log", NAME .. " could not log a refused door lock. See docs/fixes.md " .. NAME)
+                    end
+                    return false
+                end
+                local doorless = doorlessPart(self.vehicle)
                 if not doorless then return originals.complete(self) end
                 MDFX_Guard.warnOnce("lockDoorsGuard", "ISLockDoors.complete: a passenger-door part has no door ("
                     .. tostring(doorless:getId()) .. "@" .. tostring(self.vehicle:getScriptName())

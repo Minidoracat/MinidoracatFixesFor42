@@ -28,6 +28,7 @@ local PZ_HOME = os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/Projec
 local VANILLA = PZ_HOME .. "/media/lua/shared/TimedActions/ISDestroyStuffAction.lua"
 local CURSOR = PZ_HOME .. "/media/lua/server/BuildingObjects/ISDestroyCursor.lua"
 local FIX = "MOD/MinidoracatFixesFor42/Contents/mods/MinidoracatFixesFor42/42/media/lua/server/Fixes/MDFX_SledgehammerGuard.lua"
+local GUARD = "MOD/MinidoracatFixesFor42/Contents/mods/MinidoracatFixesFor42/42/media/lua/shared/Fixes/MDFX_Guard.lua"
 
 local realPrint = print
 
@@ -38,7 +39,7 @@ local function readFile(path)
     return s
 end
 
-local SOURCES = { vanilla = readFile(VANILLA), fix = readFile(FIX), cursor = readFile(CURSOR) }
+local SOURCES = { vanilla = readFile(VANILLA), fix = readFile(FIX), cursor = readFile(CURSOR), guard = readFile(GUARD) }
 
 -- ── 假 Java 端 ─────────────────────────────────────────────────────
 local prints, bootHandlers, W, opts, last
@@ -311,6 +312,8 @@ local function setup(srcs, withFix, o)
     assert(load(srcs.cursor, "=ISDestroyCursor.lua"))()
     if opts.noCursor then ISDestroyCursor = nil end
     if opts.cursorWithout then ISDestroyCursor[opts.cursorWithout] = nil end
+    MDFX_Guard = nil -- log 額度與清理字串的小函式在骨架裡（shared/ 先於 server/ 載入）
+    assert(load(srcs.guard, "=MDFX_Guard.lua"))()
     if withFix then assert(load(srcs.fix, "=MDFX_SledgehammerGuard.lua"))() end
 end
 
@@ -937,7 +940,7 @@ local MUTANTS = {
     { "log refusals of targets already gone", "    if item:getObjectIndex() == -1 then return end -- 目標已經不在格子上", "    -- " },
     { "a failed rule check passes to the original", "            error(why)\n", "" },
     { "check a nil target", "    if item == nil then return nil end -- 原版", "    --" },
-    { "one quota for everyone", "local key = sid ~= \"none\" and (sid .. \"|\" .. id) or (id .. \"|\" .. tostring(p:getUsername()))", "local key = \"all\"" },
+    { "one quota for everyone", "local key = sid ~= \"none\" and (sid .. \"|\" .. id) or (id .. \"|\" .. tostring(p:getUsername()))", "local key = \"all\"", "guard" },
     { "do not check that the target is still on its square", "if item == nil or item:getObjectIndex() == -1 then return end",
         "if item == nil then return end" },
     { "do not check for a multi-tile sprite", "item:getSpriteGrid() == nil or ", "" },
@@ -952,7 +955,7 @@ local MUTANTS = {
         "if not (role and role:hasCapability(Capability.SeePlayersConnected)) then" },
     { "any safehouse is enough", "if not (safe and safe:playerAllowed(character)) then", "if not safe then" },
     { "refusals not limited", "    if n > LOG_LIMIT then\n", "    if false then\n" },
-    { "names not cleaned", '"[%c\\"]", "?"', '"[%z]", "?"' },
+    { "names not cleaned", '"[%c\\"]", "?"', '"[%z]", "?"', "guard" },
     { "count a square that is not loaded as a missing piece", "if other ~= nil then", "if true then" },
     { "an empty position in the sprite grid counts as a missing piece", "want ~= nil and cell:getGridSquare", "cell:getGridSquare" },
     { "any object on the square counts as the piece", "if objects:get(i):getSprite() == want then", "if true then" },
@@ -1037,7 +1040,10 @@ if failures > 0 then os.exit(1) end
 if arg[1] == "--mutants" then
     local survived = 0
     for _, m in ipairs(MUTANTS) do
-        local _, failed = runAll({ vanilla = SOURCES.vanilla, fix = mutate(SOURCES.fix, m[2], m[3]), cursor = SOURCES.cursor }, true)
+        local srcs = { vanilla = SOURCES.vanilla, fix = SOURCES.fix, cursor = SOURCES.cursor, guard = SOURCES.guard }
+        local which = m[4] or "fix" -- 第 4 欄：突變打在哪份原始碼（搬進 MDFX_Guard 的 log 小函式打在 guard）
+        srcs[which] = mutate(SOURCES[which], m[2], m[3])
+        local _, failed = runAll(srcs, true)
         print = realPrint
         if failed == 0 then
             survived = survived + 1

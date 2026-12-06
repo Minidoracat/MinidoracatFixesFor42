@@ -32,6 +32,9 @@ local function readFile(path)
 end
 
 local SOURCE = readFile(FIX)
+-- log 額度與清理字串的小函式在骨架裡（MDFX_Guard.lua 依路徑排序先於本檔載入）；突變打到骨架時換掉 guardSrc
+local GUARD_SOURCE = readFile("MOD/MinidoracatFixesFor42/Contents/mods/MinidoracatFixesFor42/42/media/lua/shared/Fixes/MDFX_Guard.lua")
+local guardSrc = GUARD_SOURCE
 
 -- ── 假 Java 端 ─────────────────────────────────────────────────────
 local env -- 每個案例重建
@@ -101,6 +104,8 @@ local function resetEnv(opts)
         env.prints[#env.prints + 1] = table.concat(parts, " ")
     end
     MDFX_HealthCheatPermission = nil
+    MDFX_Guard = nil
+    assert(_G.load(guardSrc, "=MDFX_Guard.lua"))()
 end
 
 local function addPlayer(p)
@@ -457,15 +462,15 @@ local MUTANTS = {
     { name = "部位上限改成 <=", from = "v < size", to = "v <= size" },
     { name = "轉送放行不計數", from = "if relayed and not allowed then G.relayed = G.relayed + 1 end", to = "" },
     { name = "有權限的回送也算轉送放行", from = "if relayed and not allowed then", to = "if relayed then" },
-    { name = "名稱不清理", from = "local who = clip(player:getUsername())", to = "local who = tostring(player:getUsername())" },
-    { name = "log 不設上限", from = "if n > LOG_LIMIT + 1 then return end", to = "" },
-    { name = "log 上限全服共用", from = "local key = sid ~= \"none\" and (sid .. \"|\" .. id) or (id .. \"|\" .. tostring(player:getUsername()))", to = "local key = \"*\"" },
-    { name = "log 額度以名稱計", from = "local key = sid ~= \"none\" and (sid .. \"|\" .. id) or (id .. \"|\" .. tostring(player:getUsername()))", to = "local key = tostring(player:getUsername())" },
-    { name = "Steam 額度不看 onlineID", from = "local key = sid ~= \"none\" and (sid .. \"|\" .. id)", to = "local key = sid ~= \"none\" and sid" },
-    { name = "非 Steam 額度不看名稱", from = "or (id .. \"|\" .. tostring(player:getUsername()))", to = "or id" },
-    { name = "log 不去控制字元", from = "\"[%c\\\"]\"", to = "\"[%z]\"" },
-    { name = "log 不截長", from = ", 1, 32))", to = ", 1, 9999))" },
-    { name = "SteamID 用 tostring（保留 none）", from = "    local hi = math.floor(v / 1e9)\n", to = "    do return tostring(v) end\n    local hi = math.floor(v / 1e9)\n" },
+    { name = "名稱不清理", guard = true, from = "\"player=\\\"\" .. MDFX_Guard.clip(p:getUsername())", to = "\"player=\\\"\" .. tostring(p:getUsername())" },
+    { name = "log 不設上限", guard = true, from = "if n > limit + 1 then return nil end", to = "" },
+    { name = "log 上限全服共用", guard = true, from = "local key = sid ~= \"none\" and (sid .. \"|\" .. id) or (id .. \"|\" .. tostring(p:getUsername()))", to = "local key = \"*\"" },
+    { name = "log 額度以名稱計", guard = true, from = "local key = sid ~= \"none\" and (sid .. \"|\" .. id) or (id .. \"|\" .. tostring(p:getUsername()))", to = "local key = tostring(p:getUsername())" },
+    { name = "Steam 額度不看 onlineID", guard = true, from = "local key = sid ~= \"none\" and (sid .. \"|\" .. id)", to = "local key = sid ~= \"none\" and sid" },
+    { name = "非 Steam 額度不看名稱", guard = true, from = "or (id .. \"|\" .. tostring(p:getUsername()))", to = "or id" },
+    { name = "log 不去控制字元", guard = true, from = "\"[%c\\\"]\"", to = "\"[%z]\"" },
+    { name = "log 不截長", guard = true, from = "MDFX_Guard.clipTo(v, 32)", to = "MDFX_Guard.clipTo(v, 9999)" },
+    { name = "SteamID 用 tostring（保留 none）", guard = true, from = "    local hi = math.floor(v / 1e9)\n", to = "    do return tostring(v) end\n    local hi = math.floor(v / 1e9)\n" },
     { name = "檢查不包 pcall", from = "local ok, pass = pcall(screen, command, player, args)", to = "local ok, pass = true, screen(command, player, args)" },
     { name = "檢查出錯時作弊指令也放行", from = "pass = command ~= CHEAT", to = "pass = true" },
     { name = "啟用前就攔", from = "if active and module == MODULE", to = "if module == MODULE" },
@@ -488,12 +493,15 @@ if arg and arg[1] == "--mutants" then
     local survived, broken = 0, 0
     for _, m in ipairs(MUTANTS) do
         local src, why
-        if m.whole then src = "" else src, why = replaceOnce(SOURCE, m.from, m.to) end
-        if not src then
+        if m.whole then src = "" elseif m.guard then src = SOURCE else src, why = replaceOnce(SOURCE, m.from, m.to) end
+        if m.guard then guardSrc, why = replaceOnce(GUARD_SOURCE, m.from, m.to) end
+        if not (src and guardSrc) then
+            guardSrc = GUARD_SOURCE
             broken = broken + 1
             realPrint("  BROKEN    " .. m.name .. " — " .. why)
         else
             local ok, checks, failures = pcall(runSuite, src, true)
+            guardSrc = GUARD_SOURCE
             print = realPrint
             if ok and failures == 0 then
                 survived = survived + 1

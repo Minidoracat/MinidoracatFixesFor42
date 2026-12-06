@@ -63,7 +63,7 @@ local function warnOnce(key, message)
 end
 
 local function clip(v)
-    return (string.sub((string.gsub(tostring(v), "[%c\"]", "?")), 1, 48))
+    return MDFX_Guard.clipTo(v, 48)
 end
 
 local function failed(detail)

@@ -412,7 +412,7 @@ exithint）。
 | MDFX_ConsolidateDrainableGuard | `MDFX_ConsolidateDrainableGuard.lua` | `ISConsolidateDrainable.lua:33` 扣來源、`:35` 目的物缺 `setUsedDelta` | 12 次/3 天 | **部分更新**：液體憑空消失、client 與 server 量不一致（本批唯一資產風險） | `:33` 之前驗兩邊型別，或 `setUsedDelta` 提到 `InventoryItem` 基類 | `test_consolidate_drainable_guard.lua`（58 項；`--mutants` 14 個） |
 | MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | `complete()` 入口補上 `isValid:6` 同款 nil guard | `test_clothing_extra_guard.lua`（26 項） |
 | MDFX_MoveablesActionGuard | `MDFX_MoveablesActionGuard.lua` | `ISMoveablesAction.lua:308`（`place` 模式 `item` 為 nil） | 16 次/3 天 | 無——引擎本來就當「動作被拒」（`NetTimedAction.java:159-163`），只有 log 噪音 | `:308` 之前檢查 `item` | `test_moveables_action_guard.lua`（28 項） |
-| MDFX_LockDoorsGuard | `MDFX_LockDoorsGuard.lua` | `ISLockDoors.lua:46` 對 `VehiclePart` 做 `..` | 2 次/8 天 | 車門只鎖到一半（邊走邊寫留下部分更新） | `:46` 的 `part` 包上 `tostring`（像 `:42`） | `test_lock_doors_guard.lua`（33 項） |
+| MDFX_LockDoorsGuard | `MDFX_LockDoorsGuard.lua` | `ISLockDoors.lua:46` 對 `VehiclePart` 做 `..` | 2 次/8 天 | 車門只鎖到一半（邊走邊寫留下部分更新） | `:46` 的 `part` 包上 `tostring`（像 `:42`） | `test_lock_doors_guard.lua`（47 項；`--mutants` 22 個） |
 
 **`MDFX_WorldObjectCheckWeapon` 42.21 退場**：42.21 的 `ItemUtils.checkWeapon`（`ItemUtils.lua:16-34`）與舊版
 `ISWorldObjectContextMenu.checkWeapon` 等價（含同一個 `isServer()` 分支），`ISWorldObjectContextMenu.checkWeapon` 整支刪除，
@@ -422,6 +422,13 @@ exithint）。
 `checkWeapon called on the server`：原版已不呼叫舊名，呼叫者是 NicksSledgehammerFix（整支覆寫
 `ISDestroyStuffAction:complete`，自帶 `if ISWorldObjectContextMenu then` 檢查）。退場後 server 上表是 nil，它照自己的
 設計跳過換裝、不拋錯，回到本 MOD 0.6.0 之前的狀態；該 MOD 在 42.21 單人（客戶端有表、沒有 `checkWeapon`）會拋錯，屬它自己要跟進的改名。
+
+**`MDFX_LockDoorsGuard` `42.22.2-0.28.0` 起強化伺服器端驗證**：多人伺服器完成「鎖車門／解鎖車門」（`ISLockDoors`）時，照原版選單給這個選項的條件
+（`ISVehicleMenu.lua:176-182`、`ISVehiclePartMenu.lua:360-364`）再檢查一次角色坐在這台車上；不符就拒絕：一扇門都不動、回 false。
+和原版的差異（使用者 2026-12-06 同意）：沒坐在這台車上時，不能用這個動作鎖或解鎖整台車的門。拒絕時伺服器記一行
+`[MinidoracatFixes] MDFX_LockDoorsGuard refused locking or unlocking the doors (not seated in this vehicle) of <車輛腳本> id=<車輛編號> at <x>,<y>,<z> by <連線> (#<第幾行>). See docs/fixes.md MDFX_LockDoorsGuard`，
+連線的寫法與額度同 `MDFX_TakeEnginePartsGuard`（每個連線 20 行，超過印一次 `… further refused door locks from this connection are not logged until the counters reset.`）；
+記錄時出錯印一次 `… could not log a refused door lock.`、照樣拒絕。
 
 ### 共用骨架的驗證
 
@@ -3293,67 +3300,72 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
-## MDFX_TakeEnginePartsGuard — 強化伺服器端驗證（拿取引擎零件）
+## MDFX_TakeEnginePartsGuard — 強化伺服器端驗證（拿取引擎零件、修理引擎）
 
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `server/Fixes/MDFX_TakeEnginePartsGuard.lua` |
-| 影響版本 | Build 42.22.2 實測（原版 `shared/Vehicles/TimedActions/ISTakeEngineParts.lua`；反編譯快照 `42.22.2-20261109`）；更早的版本沒查 |
-| 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝：多人時這個動作由伺服器完成、決定給什麼，單人沒有不受信任的客戶端） |
-| 類型 | 強化伺服器端驗證：「拿取引擎零件」完成時照原版機械選單給這個選項的條件檢查 |
-| 狀態 | **現役**（`42.22.2-0.27.0` 起） |
+| 影響版本 | Build 42.22.2 實測（原版 `shared/Vehicles/TimedActions/ISTakeEngineParts.lua`、`ISRepairEngine.lua`；反編譯快照 `42.22.2-20261109`）；更早的版本沒查 |
+| 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝：多人時這兩個動作由伺服器完成、決定給什麼，單人沒有不受信任的客戶端） |
+| 類型 | 強化伺服器端驗證：「拿取引擎零件」與「修理引擎」完成時照原版機械選單給這兩個選項的條件檢查 |
+| 狀態 | **現役**（拿取引擎零件 `42.22.2-0.27.0` 起；修理引擎與「坐在車上」那一項 `42.22.2-0.28.0` 起） |
 
 > 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節、繞過方式與實測紀錄只寫在本機知識庫，
 > 這裡只記修法、驗證與退場條件。
 
 ### 根因（行號為 42.22.2 原版 Lua 與反編譯快照）
 
-- 多人遊戲的「拿取引擎零件」由伺服器執行 `ISTakeEngineParts:complete`（`:31-71`）；原版機械選單只在符合條件時給這個選項（`ISVehicleMechanics.lua:324-326`）。本條讓伺服器完成這個動作時照這些條件再檢查一次。
+- 多人遊戲的「拿取引擎零件」與「修理引擎」由伺服器執行 `ISTakeEngineParts:complete`（`:31-71`）與 `ISRepairEngine:complete`（`:37-89`）；原版機械選單只在符合條件時給這兩個選項（`ISVehicleMechanics.lua:324-336`），點下去時先下車、走到引擎區（`:418-449`、`:463-493`）。本條讓伺服器完成這兩個動作時照這些條件再檢查一次。
 
 ### 修法
 
-包 `ISTakeEngineParts.complete`（`MDFX_Guard.wrap`，只在多人伺服器安裝）。物品、零件或車是 nil 時交給原函式，照原版處理。其餘依序檢查，第一項不符就拒絕：
+包 `ISTakeEngineParts.complete` 與 `ISRepairEngine.complete`（`MDFX_Guard.wrap`，只在多人伺服器安裝）。拿零件時物品、零件或車是 nil，修引擎時零件或車是 nil，交給原函式，照原版處理。
+修引擎帶著 AnyCar 的工作（`self.anycar`）時整支交給原函式：那是 AnyCar 借這個動作做的別的工作，由它自己檢查。其餘依序檢查，第一項不符就拒絕：
 
 | 順序 | 檢查 | 依據 | 拒絕原因（log） |
 |---|---|---|---|
-| 1 | 零件是 `VehiclePart`、`getId()` 是 `Engine` | 選單 `:324` | `not the engine` |
-| 2 | 物品是 `InventoryItem`、在角色自己身上（最外層容器就是角色的主背包 `getInventory()`，背包裡的袋子也算）、有 `ItemTag.WRENCH` 標籤、`getCondition() > 0` | 選單 `:325`、取扳手 `:469-472`；選單只收耐久大於 0 的工具（`Vehicles.lua:1032-1033`） | `no usable wrench` |
-| 3 | 引擎車況大於 10 | 選單 `:325` | `engine condition too low` |
-| 4 | 機械等級 ≥ 車輛腳本的 `getEngineRepairLevel()` | 選單 `:325` | `mechanics skill too low` |
-| 5 | 角色到引擎區中心（`BaseVehicle:getAreaCenter`）的水平距離 ≤ 引擎區半對角線（`VehicleScript:getAreaById` 的長寬，已含模型倍率，`VehicleScript.java:482-487`）＋ 2 格 | 選單排動作前先走到引擎區（`:469-472`） | `too far from the engine` |
+| 1 | 角色沒坐在車上（`0.28.0` 起） | 選單先下車再走到引擎區（`:419-421`、`:464-466`） | `seated in a vehicle` |
+| 2 | 零件是 `VehiclePart`、`getId()` 是 `Engine` | 選單 `:324`；修引擎的原函式也查這一條（`ISRepairEngine.lua:39`） | `not the engine` |
+| 3 | 物品是 `InventoryItem`、在角色自己身上（最外層容器就是角色的主背包 `getInventory()`，背包裡的袋子也算）、有 `ItemTag.WRENCH` 標籤、`getCondition() > 0` | 選單 `:325`、`:333`，取扳手 `:423-425`、`:469-472`；選單只收耐久大於 0 的工具（`Vehicles.lua:1032-1033`） | `no usable wrench` |
+| 4 | 拿零件：引擎車況大於 10。修引擎：引擎車況小於 100，而且身上（含袋子）有引擎零件 | 選單 `:325`、`:333` | `engine condition too low`；修引擎是 `engine already at full condition`、`no engine parts` |
+| 5 | 機械等級 ≥ 車輛腳本的 `getEngineRepairLevel()` | 選單 `:325`、`:333` | `mechanics skill too low` |
+| 6 | 角色到引擎區中心（`BaseVehicle:getAreaCenter`）的水平距離 ≤ 引擎區半對角線（`VehicleScript:getAreaById` 的長寬，已含模型倍率，`VehicleScript.java:482-487`）＋ 2 格 | 選單排動作前先走到引擎區（`:428`、`:469-472`） | `too far from the engine` |
 
-- 拒絕：不呼叫原函式、回 false。不給零件、不改車況、不給經驗。
+- 拒絕：不呼叫原函式、回 false。拿零件時不給零件、不改車況、不給經驗；修引擎時不改車況、不消耗引擎零件、不給經驗。
 - 讀不到引擎區（車輛腳本沒有 `Engine` 區）或檢查本身出錯時，每次開機印一行（見 Log）；看到就代表檢查有一部分沒在運作，回頭對版。原函式自己的錯原樣外洩。
 
 ### 和原版的差異（使用者 2026-12-06 同意）
 
 - 照原版選單操作、動作完成時條件仍成立的情況和原版相同。
-- 兩人先後拿同一具引擎的零件時，後完成的那位被拒（第一位拿完後引擎車況是 0，不符第 3 項）。
-- 動作結束時角色已經不在引擎附近（例如拿到一半車被開走），不給零件。
+- 兩人先後拿同一具引擎的零件時，後完成的那位被拒（第一位拿完後引擎車況是 0，不符第 4 項）。
+- 兩人先後修同一具引擎時，引擎已修到 100 之後才完成的那位被拒，不消耗引擎零件。
+- 動作結束時角色已經不在引擎附近（例如拿到一半車被開走），或坐在車上，就不給零件、不修。
 - 管理員不豁免，和原版選單相同。
 
 ### 和其他 MOD
 
-- 別的 MOD 也包 `ISTakeEngineParts.complete` 時照載入順序串接。`MinidoracatVehicleManagerFor42` 在 `OnServerStarted` 才包，位在本守衛外層，它的權限檢查先跑；Minidoracat Tesla 在 `shared/` 先包，位在本守衛內層。
+- 別的 MOD 也包這兩個 `complete` 時照載入順序串接。`MinidoracatVehicleManagerFor42` 在 `OnServerStarted` 才包，位在本守衛外層，它的權限檢查先跑；Minidoracat Tesla 在 `shared/` 先包，位在本守衛內層。
+- AnyCar 借「修理引擎」做的工作（動作表帶 `anycar`）交給原函式，不經過本守衛的檢查。
 - 自己寫 `complete` 的衍生動作不經過本守衛，由那個 MOD 自己檢查。
 
 ### Log
 
 - 每次拒絕一行：
   `[MinidoracatFixes] MDFX_TakeEnginePartsGuard refused taking engine parts (<原因>) from <零件> of <車輛腳本> id=<車輛編號> at <x>,<y>,<z> by player="<名稱>" onlineID=<n> steamid~<數字> (#<第幾行>). See docs/fixes.md MDFX_TakeEnginePartsGuard`
-  位置是車的位置；距離那一道的原因後面附上 `: <距離> > <門檻>`（格）。每個連線（Steam 伺服器是 SteamID 加 onlineID，否則是 onlineID 加名稱）最多 `LOG_LIMIT`（20）行，超過印一次
-  `… reached LOG_LIMIT for <連線>; further refused engine part takes from this connection are not logged until the counters reset.`、照樣拒絕。伺服器記住 500 個連線；第 501 個連線出現時整表重新計算，之前封頂的連線也會再從 `#1` 記起，所以 `#1` 不一定代表重新連線或伺服器重啟。
+  修引擎（`0.28.0` 起）是 `… refused repairing the engine (<原因>) on <零件> of …`，其餘相同。
+  位置是車的位置；距離那一道的原因後面附上 `: <距離> > <門檻>`（格）。每個連線（Steam 伺服器是 SteamID 加 onlineID，否則是 onlineID 加名稱）最多 `LOG_LIMIT`（20）行，拿零件與修引擎各算各的；超過印一次
+  `… reached LOG_LIMIT for <連線>; further refused engine part takes from this connection are not logged until the counters reset.`（修引擎是 `engine repairs`）、照樣拒絕。伺服器記住 500 個連線；第 501 個連線出現時整表重新計算，之前封頂的連線也會再從 `#1` 記起，所以 `#1` 不一定代表重新連線或伺服器重啟。
   名稱與 `steamid~` 的讀法同 `MDFX_SledgehammerGuard`：名稱由客戶端提供、去掉控制字元與引號、最多 32 字；`steamid~` 是捨入值，精確值看 `Logs/*_user.txt` 這位玩家 fully connected 那一行。
-- 檢查出錯：`… could not check taking engine parts: <錯誤>.`（每次開機一次）
+- 檢查出錯：`… could not check taking engine parts: <錯誤>.`（修引擎是 `could not check repairing the engine`；每次開機一次）
 - 讀不到引擎區：`… could not find the engine area of a <車輛腳本>.`（每種車每次開機一次）
-- 記錄拒絕時出錯：`… could not log a refused engine part take.`（每次開機一次，照樣拒絕）
+- 記錄拒絕時出錯：`… could not log a refused engine part take.`（修引擎是 `engine repair`；每次開機一次，照樣拒絕）
 - 形狀不符：`NOT installed`（`MDFX_Guard` 的格式）。
 
 ### 驗證
 
-離線：`lua scripts/test_take_engine_parts_guard.lua` 照載本機遊戲的原版 `ISTakeEngineParts.lua`，全部通過；`--mutants` 57 個突變全部抓到。
+離線：`lua scripts/test_take_engine_parts_guard.lua` 照載本機遊戲的原版 `ISTakeEngineParts.lua` 與 `ISRepairEngine.lua`，168 項全部通過；`--mutants` 77 個突變全部抓到。
 
-實機（42.22.2，家族 E2E `take-engine-parts`，一台 `Base.CarNormal`＋一台 `Base.StepVan`，21 案）：
+實機（`0.27.0` 的拿取引擎零件；42.22.2，家族 E2E `take-engine-parts`，一台 `Base.CarNormal`＋一台 `Base.StepVan`，21 案）：
 
 | 輪次 | 設定 | 結果 |
 |---|---|---|
@@ -3367,6 +3379,84 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 官方調整這個動作的伺服器端檢查時重新評估：`check_vanilla_alignment.py` 的指紋（`ISTakeEngineParts:complete` 的開頭、選單的條件）轉 CHANGED 時，
 用沒有本檔的 MOD 樹重跑 E2E `take-engine-parts` 的對照組（`--define mode=control`）比對。
+
+---
+
+## MDFX_VehicleActionGuard — 強化伺服器端驗證（車輛零件、油料、輪胎、車窗）
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `server/Fixes/MDFX_VehicleActionGuard.lua` |
+| 影響版本 | Build 42.22.2 實測（原版 `shared/Vehicles/TimedActions/` 的 7 個動作與 `shared/TimedActions/ISSmashWindow.lua`；反編譯快照 `42.22.2-20261109`）；更早的版本沒查 |
+| 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝） |
+| 類型 | 強化伺服器端驗證：車輛動作完成時照原版選單給那個選項的條件檢查 |
+| 狀態 | **現役**（`42.22.2-0.28.0` 起） |
+
+> 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節、繞過方式與實測紀錄只寫在本機知識庫，
+> 這裡只記修法、驗證與退場條件。
+
+### 根因（行號為 42.22.2 原版 Lua）
+
+- 多人遊戲的拆零件、裝零件、抽油、加油、打氣、開關車窗、打破車窗由伺服器執行動作完成的那一步；原版選單只在符合條件時給這些選項，點下去時先下車、走到那一區（`ISVehiclePartMenu.lua`、`ISVehicleMechanics.lua`、`ISVehicleMenu.lua`，各動作的行號見修法表）。本條讓伺服器完成這些動作時照這些條件再檢查一次。
+
+### 修法
+
+每個動作包一次（`MDFX_Guard.wrap`，只在多人伺服器安裝），依序檢查，第一項不符就拒絕。括號裡是拒絕原因（log）：
+
+| 動作 | 包的函式 | 依序檢查 | 原版選單依據 |
+|---|---|---|---|
+| `ISUninstallVehiclePart`（拆零件） | `complete` | 機械作弊帳號照原版選單放行 → 零件表有 uninstall 的 test、那支 test 回 true（`the part cannot be uninstalled`、`part requirements not met`）→ 沒坐在車上（`seated in a vehicle`）→ 在零件區附近（`too far from the part`） | `ISVehiclePartMenu.lua:201-232`、`ISVehicleMechanics.lua:233-239` |
+| `ISInstallVehiclePart`（裝零件） | `complete` | 機械作弊帳號照原版選單放行 → 槽位是空的（`slot already has a part`）→ 物品在主背包（`item not in the main inventory`）→ 物品型別裝得進這個槽位（`item does not fit this slot`）→ install 的 test 回 true（`the part cannot be installed`、`part requirements not met`）→ 沒坐在車上 → 在零件區附近 | `ISVehiclePartMenu.lua:163-199`、`ISVehicleMechanics.lua:241-270` |
+| `ISTakeGasolineFromVehicle`（抽油） | `serverStart`、`complete` | 零件是油箱（`not a fuel tank`）→ 身上的油桶是空的或裝汽油（`no usable fuel container`）→ 身上有虹吸管（`no siphon hose`）→ 沒坐在車上 → 在油箱口附近 | `ISVehicleMenu.lua:1064-1081`、`ISVehiclePartMenu.lua:270-284` |
+| `ISAddGasolineToVehicle`（加油） | `serverStart`、`complete` | 零件是油箱 → 身上的油桶裝著汽油（`no fuel container with gasoline`）→ 沒坐在車上 → 在油箱口附近 | `ISVehicleMenu.lua:1064-1065`、`ISVehiclePartMenu.lua:256-268` |
+| `ISInflateTire`（打氣） | `complete`、`serverStop` | 零件是裝著輪胎的胎壓容器（`not an inflatable tire`）→ 身上有打氣筒（`no tire pump`）→ 目標胎壓在 0～容量＋5（`pressure target out of range`）→ 沒坐在車上 → 在輪胎附近 | `ISVehicleMechanics.lua:290-296`、`ISVehiclePartMenu.lua:290-303` |
+| `ISOpenCloseVehicleWindow`（開關車窗） | `complete` | 零件有車窗（`the part has no window`）→ 坐在這台車上（`not seated in this vehicle`）→ 車窗可開關、沒破、已安裝（`the window cannot be operated`） | `ISVehicleMenu.lua:160-170`、`ISVehiclePartMenu.lua:346-357` |
+| `ISSmashVehicleWindow`（打破車窗） | `complete` | 零件有車窗 → 車窗打得破（`the window cannot be smashed`）→ 坐在這台車上，或沒坐在車上、在車窗附近 | 原版選單不建立這個動作；位置照下一列的選單條件 |
+| `ISSmashWindow`（只管車窗） | `complete` | 目標不是車窗、或車窗已經破了，交給原函式；其餘照上一列的位置規則 | `ISVehicleMenu.lua:346-353`、`ISVehiclePartMenu.lua:367-377`、`ISVehicleMechanics.lua:285-286` |
+
+- 「在附近」＝到那一區中心（`BaseVehicle:getAreaCenter`）的水平距離 ≤ 區域半對角線＋2 格，同 `MDFX_TakeEnginePartsGuard`；距離那一道的原因後面附上 `: <距離> > <門檻>`（格）。
+  拆裝用零件表自帶的區域（沒有就用零件的區域），其餘用零件的區域。原版選單會先下車、走到這一區中心（`ISVehiclePartMenu.lua:165-174`、`:203-209` 等處）。
+- 拆裝的 test 由伺服器照零件表的名稱呼叫（同 `BaseVehicle.canInstallPart`／`canUninstallPart`），工具、配方、職業、特質、鑰匙都由它判；MOD 車輛的自訂 test 照樣生效。
+  原版 test 會讀兩樣只有客戶端才有的東西，呼叫期間暫補：`ISVehicleMechanics.cheat` 補 false，`VehicleUtils.getItems` 換成只收角色身上物品的版本（原版選單會先把工具搬進背包或拿在手上，`ISVehiclePartMenu.lua:120-161`）；呼叫完照原樣放回。
+- 每個動作只判一次：在第一個到達的函式判，結論存在動作表上，之後的函式沿用。抽油、加油在開始時判（油桶倒空、油箱加滿之後條件就不成立），拒絕時不開始抽油或加油、讓動作立刻結束，完成那一步回 false。打氣中途停下時，拒絕的就不寫入胎壓。
+- 動作的參數是 nil、原版自己就回 false 或不做事的情況，交給原函式。拒絕時不呼叫原函式、回 false。
+
+### 和原版的差異（使用者 2026-12-06 同意）
+
+- 照原版選單操作、動作完成時條件仍成立的情況和原版相同。機械作弊帳號拆裝零件時照原版選單放行，其他動作照查。
+- 拆、裝、打氣、打破車窗完成時角色已不在那一區附近（例：車被別人開走）就拒絕；拆、裝、抽油、加油、打氣時坐在車上就拒絕。
+- 兩人同時把零件裝進同一個槽位時，後完成的那位被拒，物品留在他身上。
+- 開關車窗要坐在這台車上（原版機械視窗只讓管理員坐在別台車上時開這個選項）。
+- 打氣中途停下時，不符合條件的不寫入胎壓。
+- 拆裝的工具、配方、職業、鑰匙在完成時由伺服器再判一次。
+
+### 和其他 MOD
+
+- 別的 MOD 也包這些函式時照載入順序串接：在 `shared/` 先包的 MOD 位在本守衛內層；`MinidoracatVehicleManagerFor42` 在開服之後才包，位在外層，它的權限檢查先跑、拒絕時本守衛不會跑。
+- MOD 車輛零件表的自訂 install／uninstall test 照樣由伺服器呼叫；帶鑰匙規則的 MOD（例：Minidoracat Tesla 的車卡）照樣生效。某支 test 在伺服器上出錯時印一行（見 Log）。
+- 自己寫 `complete` 的衍生動作不經過本守衛，由那個 MOD 自己檢查；沒覆寫 `complete` 的衍生動作照樣經過。
+
+### Log
+
+- 每次拒絕一行：
+  `[MinidoracatFixes] MDFX_VehicleActionGuard refused <動作> (<原因>) on <零件> of <車輛腳本> id=<車輛編號> at <x>,<y>,<z> by player="<名稱>" onlineID=<n> steamid~<數字> (#<第幾行>). See docs/fixes.md MDFX_VehicleActionGuard`
+  `<動作>` 是 `uninstalling a part`、`installing a part`、`siphoning fuel`、`adding fuel`、`inflating a tire`、`operating a window`、`smashing a window`。
+  位置是車的位置。連線的寫法、每個連線 `LOG_LIMIT`（20）行與 500 個連線的整表重算同 `MDFX_TakeEnginePartsGuard`；超過印一次
+  `… reached LOG_LIMIT for <連線>; further refused vehicle actions from this connection are not logged until the counters reset.`、照樣拒絕。
+- 檢查出錯：`… could not check <動作>: <錯誤>.`（每個動作每次開機一次）
+- 讀不到零件區：`… could not find the <區域> area of a <車輛腳本>.`（每種車的每一區每次開機一次）
+- 拆裝的 test 在伺服器上出錯：`… could not run the part test <名稱> on the server (<錯誤>).`（每支 test 每次開機一次）
+- 記錄拒絕時出錯：`… could not log a refused vehicle action.`（每次開機一次，照樣拒絕）
+- 看到上面這幾種 `could not` 就代表檢查有一部分沒在運作，回頭對版。形狀不符：`NOT installed`（`MDFX_Guard` 的格式）。
+
+### 驗證
+
+離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲的 8 個原版動作檔與 `Vehicles.lua` 的 test，219 項全部通過；`--mutants` 67 個突變全部抓到。
+
+### 可退場條件
+
+官方讓伺服器完成這些動作時自己檢查這些條件時重新評估：`check_vanilla_alignment.py` 的指紋（各動作 `complete`／`serverStart`／`serverStop` 的開頭、原版選單的條件、`Vehicles.lua` 的 test 與 `VehicleUtils.getItems`）轉 CHANGED 時，
+用沒有本檔的 MOD 樹重跑 E2E `vehicle-actions-control`（`--define mode=control`）比對。
 
 ---
 

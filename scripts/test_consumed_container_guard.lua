@@ -30,6 +30,8 @@ local function readFile(path)
     return s
 end
 local SOURCE = readFile(SRC_PATH)
+-- 清理字串的小函式在骨架裡（shared/ 先於 server/ 載入）
+local GUARD_SOURCE = readFile("MOD/MinidoracatFixesFor42/Contents/mods/MinidoracatFixesFor42/42/media/lua/shared/Fixes/MDFX_Guard.lua")
 local realPrint = print
 local loadSource = loadstring or load
 
@@ -234,6 +236,8 @@ local function runSuite(src, quiet)
     end
     local function load(opts)
         newWorld(opts)
+        MDFX_Guard = nil
+        assert(loadSource(GUARD_SOURCE, "MDFX_Guard"))()
         assert(loadSource(src, NAME))()
     end
     local function log() return table.concat(W.prints, " | ") end
@@ -839,7 +843,7 @@ local MUTANTS = {
     { name = "上限少一種", subs = { { "local LOG_LIMIT = 20", "local LOG_LIMIT = 19" } } },
     { name = "沒有配方物件時不防", subs = { { 'recipe and recipe:getName() or "?"', "recipe:getName()" } } },
     { name = "配方名不清引號", subs = { { 'local name = clip(recipe and recipe:getName() or "?")', 'local name = tostring(recipe and recipe:getName() or "?")' } } },
-    { name = "配方名不截短", subs = { { '"[%c\\"]", "?")), 1, 48))', '"[%c\\"]", "?")), 1, 480))' } } },
+    { name = "配方名不截短", subs = { { "MDFX_Guard.clipTo(v, 48)", "MDFX_Guard.clipTo(v, 480)" } } },
 }
 
 local function applySubs(src, subs)

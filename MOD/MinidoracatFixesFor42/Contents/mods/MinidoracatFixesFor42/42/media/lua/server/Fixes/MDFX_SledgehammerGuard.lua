@@ -177,34 +177,18 @@ local function extraRefusal(action)
     return nil
 end
 
--- SteamID 是 long，轉成 Lua 會捨入（16 的倍數），從 1e14 起 tostring 是科學記號：拆兩半拼出十進位（同 MDFX_HealthCheatPermission）
-local function steamText(player)
-    local v = player:getSteamID()
-    if type(v) ~= "number" or v <= 0 then return "none" end
-    local hi = math.floor(v / 1e9)
-    local lo = tostring(math.floor(v - hi * 1e9))
-    return (hi > 0 and tostring(hi) .. string.rep("0", 9 - #lo) or "") .. lo
-end
-
-local function clip(v)
-    return (string.sub((string.gsub(tostring(v), "[%c\"]", "?")), 1, 32))
-end
-
-local logged = {} -- 連線（SteamID|onlineID，非 Steam 伺服器 onlineID|名稱）→ 已記的拒絕行數
+local count = MDFX_Guard.refusalLog(LOG_LIMIT, nil) -- 不給 maxTracked：整個 session 累計
 local function logRefusal(action, why)
     local item, p = action.item, action.character
     if item:getObjectIndex() == -1 then return end -- 目標已經不在格子上：原版也回 false，不是違規
-    local sid, id = steamText(p), tostring(p:getOnlineID())
-    local who = "player=\"" .. clip(p:getUsername()) .. "\" onlineID=" .. id .. " steamid~" .. sid
-    local key = sid ~= "none" and (sid .. "|" .. id) or (id .. "|" .. tostring(p:getUsername()))
-    local n = (logged[key] or 0) + 1
-    logged[key] = n
-    if n > LOG_LIMIT + 1 then return end
+    local n, who = count(p)
+    if n == nil then return end
     if n > LOG_LIMIT then
         print("[MinidoracatFixes] " .. NAME .. " reached LOG_LIMIT for " .. who
             .. "; further refused sledgehammer hits from this connection are not logged this session. See docs/fixes.md " .. NAME)
         return
     end
+    local clip = MDFX_Guard.clip
     local sq, sprite = item:getSquare(), item:getSprite()
     print("[MinidoracatFixes] " .. NAME .. " refused a sledgehammer hit (" .. why .. ") on " .. clip(sprite and sprite:getName())
         .. " at " .. sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ() .. " by " .. who .. " (#" .. n .. "). See docs/fixes.md " .. NAME)
