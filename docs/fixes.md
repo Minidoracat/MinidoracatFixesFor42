@@ -477,6 +477,7 @@ exithint）。
 | 端 | server，只在 `isServer()` 安裝（單人的 `transmitModData` 本來就不送，`IsoObject.java:4805-4815`；客戶端不載入 `SPlantGlobalObject`） |
 | 類型 | **不是例外**，是原版的重複同步：內容沒變也照送 |
 | 狀態 | **現役**（42.20.4-0.7.0 起） |
+| 官方回報 | [#103851](https://theindiestone.com/forums/topic/103851-x/)（2026-12-06 在 Suggestions 開串，和 JavaPatch 的幾項伺服器小額效能問題合成一篇） |
 
 ### 症狀
 
@@ -668,6 +669,7 @@ modData 在下一次輪詢（約 0.5 秒）就與伺服器逐鍵相同。修正�
 | 端 | dedicated server＋單人（`isClient()` 早退；`checkPlant` 只在伺服器端跑） |
 | 類型 | 原版**每 10 遊戲分鐘的多餘取物件**（效能，不拋錯）：只換原版檔的 `checkPlant`，每輪取一次 |
 | 狀態 | **現役**（`42.22.2-0.23.0` 起） |
+| 官方回報 | [#103851](https://theindiestone.com/forums/topic/103851-x/)（2026-12-06 在 Suggestions 開串，和 JavaPatch 的幾項伺服器小額效能問題合成一篇） |
 
 ### 症狀（正式服唯讀量測）
 
