@@ -8,7 +8,7 @@ A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix ret
 [h2]📦 Requirements[/h2]
 [list]
 [*] Supported version: Build 42.20.4+
-[*] Singleplayer and multiplayer; in MP the server enables it. The reload, battery-charger and window fixes run on the server and in each player's game, the death-sync fix only in multiplayer (on the server and in each player's game), the mod-settings fix only in each player's game (settings wiped by Apply in a main menu without this mod come back from a backup the next time you load in), the hen-house and vehicle-below-ground fixes only in each player's game in multiplayer, the join-errors and outside-the-basement fixes in each player's game; all others run server-side only
+[*] Singleplayer and multiplayer; in MP the server enables it. The reload, battery-charger and window fixes run on the server and in each player's game, the death-sync fix only in multiplayer (on the server and in each player's game), the mod-settings fix only in each player's game (settings wiped by Apply in a main menu without this mod come back from a backup the next time you load in), the hen-house and vehicle-below-ground fixes only in each player's game in multiplayer, the join-errors, outside-the-basement and black-floor fixes in each player's game; all others run server-side only
 [*] [b]Add/remove mid-save:[/b] safe to add; before removing it, read the guide: some trampled/harvested crops moved out of the save can no longer be handled with the farming menu
 [/list]
 
@@ -42,6 +42,7 @@ A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix ret
 [*] A recipe that uses up a bag still holding items (for example garbage bags when building a rain collector barrel, or ripping a sack with Rip Sack) makes the items inside disappear
 [*] On multiplayer servers with very long days (12 hours or longer, real-time days included), everyone sleeping at once gets woken by cold within minutes: hypothermia shows up even indoors at a normal temperature, and nobody sleeps the night through
 [*] In multiplayer, if your game freezes for a few seconds while you hop over the railing at the top of a sheet rope, you take fall damage once you are on the platform; a freeze of 7 seconds or more kills you outright
+[*] Pitch-black floors in some vanilla basements and parts of some maps (42.22; drawn with a similar existing texture instead)
 [*] Stronger server-side validation: in multiplayer only admins can use the health cheat (an admin feature)
 [*] Stronger server-side validation: in multiplayer, sledgehammer destruction follows the vanilla rules (accounts with build cheat permission are exempt)
 [*] Stronger server-side validation: in multiplayer, Take Engine Parts and Repair Engine are checked against the conditions of the vanilla mechanics menu

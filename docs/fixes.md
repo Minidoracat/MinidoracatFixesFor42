@@ -3474,6 +3474,99 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
+## MDFX_MissingFloorTexture — 原版地下室與部分地圖的地板整片是黑的（42.22 貼圖包少了一批地板貼圖，修其中 14 張）
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `client/Fixes/MDFX_MissingFloorTexture.lua` |
+| 影響版本 | Build 42.22.2 實測（`media/texturepacks/*.pack`、`media/binmap/*.pzby`，反編譯快照 `42.22.2-20261109`）；42.21 的貼圖包當時有這些貼圖（推論：42.21 地圖 MOD 的小地圖照常畫得出來） |
+| 端 | client＋單人（專用伺服器不執行；伺服器不畫圖） |
+| 類型 | 原版**貼圖包缺貼圖**；載入圖塊後替沒有貼圖的 14 張地板 sprite 換上相近的現存貼圖 |
+| 狀態 | **現役**（下一版起） |
+| 官方回報 | 交給 JavaPatch session 開新串、在 [#103105](https://theindiestone.com/forums/topic/103105-42222-missing-tiles-after-save-conversion-from-4221/) 回帖連過去（使用者 2026-12-09 同意；發了再補網址） |
+
+### 症狀
+
+- 42.22 起，有些房子底下隨機生成的原版地下室，地板一大片是黑的；角色照常能走、不會掉下去。玩家回報（Builder 卡 #190 第 5 則，QQ 2026-12-06）。
+- 部分地圖 MOD 的草地、泥土、碎石地面，以及原版 Muldraugh 地圖的少數格子一樣全黑。
+- 開除錯模式時畫成問號磚（`missing-tile-debug.png`），所以 TIS QA 在 [#103061](https://theindiestone.com/forums/topic/103061-42222-pre-release-missing-tiles-shown-as-at-7118-9113-0/) 回「只在 debug 出現」；非 debug 其實是透明的 `missing-tile.png`。
+
+### 根因（42.22.2）
+
+- `media/texturepacks/*.pack`（15 個、46,077 張）的 `floors_exterior_natural_01_*` 只剩 `_8`–`_11`、`_16`、`_17`；圖塊定義（`newtiledefinitions.tiles`）仍有其餘編號，原版地圖與地下室仍在用。
+- 掃全部 512 個 `.pzby`（地下室與預製房間；9 個 10×10 chunk 的舊格式讀不了，在 `basements.lua` 都已註解停用）：實際放到格子上卻沒貼圖的圖塊 10 張、影響 16 個 `.pzby`，其中 9 個是 `basements.lua` 啟用、會隨機生成的地下室：
+  `lot_basement_house_E2_01`–`_05`（`_14`，各 31／42／46／35／6 格）、`lot_basement_house_32`（`_18` 31 格、`_19` 17 格）、`lot_basement_house_32_east`（`_18` 48 格）、
+  `lot_basement_house_small_03_westpoint`、`lot_basement_house_small_103_v38_westpoint`（`floors_overlay_wood_01_50` 各 1 格，疊層片，不在本修復範圍）。
+  另有 3 張（`location_business_office_generic_01_2/4/12`）連圖塊定義都沒有，原版直接不放物件（`NewMapBinaryFile.java:477-485`），貼圖修不了。
+- 地圖載入時，非 debug 的 `CellLoader` 對沒有貼圖、沒有 `invisible` 的共用 sprite 呼叫 `LoadSingleTexture("media/ui/missing-tile.png")`（`CellLoader.java:301-311`），之後照常建物件。
+- 原版的改名表 `IsoChunk.Fix2x`（`IsoChunk.java:4940-4942`）只把 `_0`／`_1`／`_2` 改成 `blends_natural_01_*`，而且只套 `fixed2x=false` 的地圖；`.pzby` 的 `fixed2x` 永遠是 true（`NewMapBinaryFile.java:701`），地下室與標 `fixed2x=true` 的地圖 MOD 都套不到。
+- 地圖 MOD：小地圖 MOD 渲染記錄 95 顆地圖、約 1,199 萬格用到缺貼圖的這系列地板，大宗是 `_0`（約 1,174 萬格），其次 `_13`、`_18`、`_2`、`_14`、`_1`、`_12`、`_48`、`_19`、`_24`、`_20`。
+
+### 修法
+
+`OnLoadedTileDefinitions`（全部 tiledef 與 MOD tiledef 載完、地圖載入之前，`IsoWorld.java:1985-1992`）時，對下表 14 張：從事件傳入的 sprite manager 的 `getNamedMap():get(名稱)` 取 sprite（只查不建），
+沒有貼圖、而且沒有 `invisible` 旗標（和 `CellLoader` 改畫 missing-tile 的條件相同）才 `LoadSingleTexture(<替代貼圖>)`，換完再看 `hasNoTextures()`。
+
+| 圖塊（`floors_exterior_natural_01_`） | 替代貼圖 | 原色（42.21 小地圖取樣中位數） |
+|---|---|---|
+| `_0` | `blends_natural_01_16` | 草地 78,91,29 |
+| `_1` | `blends_natural_01_32` | 草地 94,95,34 |
+| `_2` | `blends_natural_01_48` | 草地 110,99,40 |
+| `_12` | `blends_natural_01_96` | 泥土 91,65,47 |
+| `_13`、`_44`、`_48`、`_49`、`_50`、`_51` | `blends_street_01_48` | 碎石 159,152,131 |
+| `_14` | `floors_exterior_tilesandstone_01_3` | 灰 148,151,156（使用者 2026-12-09 選定） |
+| `_18`、`_19` | `blends_natural_01_64` | 泥土 90,62,19／87,61,20 |
+| `_24` | `blends_natural_01_0` | 沙 210,194,153 |
+
+- 原色取自 42.21 渲染的地圖 MOD 小地圖（每張以用到它的格子取樣），再在 42.22.2 現存的實心地板貼圖找顏色最接近的；`_0`–`_2` 正好是原版改名表用的那三張。
+- 和引擎建 tiledef sprite、`CellLoader` 補 missing-tile 是同一個呼叫：只換 sprite 的貼圖指標，名稱、id、屬性（可站、腳步聲、地面材質、挖土與侵蝕）都不變。
+  存檔與封包只帶 sprite id 與名稱（`IsoObject.java:1445-1468`、`:4716-4717`），不會寫進替代貼圖名，移除本 MOD 就回到原版。
+- 每次進世界 sprite 全部重建（`IsoWorld.java:1920`），每次都重做；回主選單與 ResetLua 會重載本檔、重新登記。
+- 已經有貼圖的（地圖 MOD 自帶同名貼圖、別的 MOD 先換過、官方補回）一律不動。
+
+否決的做法：MOD 自帶 `.pack` 補同名貼圖（要重散佈 TIS 的圖、本機也沒有 42.21 原圖，還會和地圖 MOD 自帶的同名貼圖搶順序）；把 `namedMap` 的項目換成替代 sprite（格子會掛上替代 sprite，存檔寫進替代的 sprite id，移除 MOD 也回不來）。
+
+### 和原版的差異
+
+- 原版畫成透明（看起來全黑）的這 14 種地板，改畫相近的現存貼圖，不是原圖：`_12`、`_14`、`_24` 有看得出的色差（使用者 2026-12-09 同意收錄與這份對照）。
+- 除錯模式下這 14 張不再出現問號磚，`CellLoader> missing tile <名稱>` 的錯誤行也不再出現。
+
+### 已知限制
+
+- 只換這 14 張整片的地板。疊在別的地板邊緣的過渡片（`_25`–`_28`、`_32`–`_35`、`_40`–`_43`）、找不到原色的 `_20`／`_21`、`floors_overlay_wood_01_*` 等其他缺貼圖的圖塊不處理。
+- 不經 `namedMap` 的私有 sprite 修不到：Lua 的 `IsoObject.new(sq, 名稱)`、`obj:setSprite(名稱)` 各自建 sprite 再按名稱載貼圖（`IsoObject.java:381-386,2029-2035`）。`sq:addFloor(名稱)` 用共用 sprite，修得到。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_MissingFloorTexture gave <N> of 14 floor tiles without a texture a stand-in texture. …`——有替換時每個 Lua 環境一行（玩家的 `console.txt`）。全部已有貼圖時不印。
+- `… gave <N> of 14 … stand-in texture <名稱> is missing, those floors stay as vanilla draws them. …`——替代貼圖也不在了，那幾張照原版。
+- `… could not run (<錯誤>); vanilla drawing kept. …`——呼叫引擎出錯，照原版。
+- `… NOT installed: engine API shape changed; …`——沒有 `OnLoadedTileDefinitions` 或 `IsoFlagType.invisible`，回頭對版。
+
+### 驗證
+
+離線：`lua scripts/test_missing_floor_texture.lua`（25 項）；`--mutants` 16 個突變都要被抓到。
+對版：`check_vanilla_alignment.py` 的貼圖包條目（14 張仍缺、8 張替代貼圖都在），加 tiledef、`CellLoader`、`IsoWorld`、`IsoSpriteManager`、`IsoSprite`、`PropertyContainer`、`IsoFlagType` 的指紋。
+
+實機（`fixes-e2e` 的 `basement-floor`，9950X3D，SP `--no-debug`，2026-12-09，提交前的工作樹；log 與截圖在 `temp/e2e-pull-fxmf1209a/`、`temp/e2e-pull-fxmf2/`）：
+
+| 輪 | 內容 | 結果 |
+|---|---|---|
+| 對照 `fxmf-c0-1209a`、`fxmf2-c5-1209` | 新世界、不含本修復 | E2_01 的 `_14` 31/31 格、house_32 的 `_18/_19` 48/48 格畫 `missing-tile`；地面 14 格沒有貼圖、`_8` 有；在 E2_01 上走 4 格不掉。c0 存成固定世界 W0 |
+| 修正 `fxmf-f4-1209a`、`fxmf2-f5-1209` | 新世界 | `replaced=14`、log 恰一行；三處每格畫對照表的貼圖、0 格 `missing-tile`；表外的 `_20` 照舊沒有貼圖 |
+| 修正 `fxmf2-f6-1209` | 讀 W0（原版存的檔，玩家的情況） | 同上，舊存檔一讀就修好 |
+| 對照 `fxmf2-c6-1209` | 移除本修復讀修正後存的 W1 | 回到原版的沒有貼圖（讀檔時是 nil）、沒有殘留；錯誤行和 `fxmf2-f6-1209` 逐行相同（15 行原版雜訊） |
+| 多人 `install-mp` `fxmf-mp-1209a` | 專用伺服器＋客戶端 | 客戶端 `replaced=14`、`_14` 有貼圖；`server-console.txt` 沒有本修復的行 |
+
+SP 各輪的錯誤行都是原版雜訊（字型、空白容器名、mannequin 區），對照組同樣有。截圖（`fxmf2` 各輪）：地面那排修前是一條黑帶、修後 16 格都有顏色；house_32 修前地板暗黑、修後棕色泥土；E2_01 修前整片黑、修後灰色石板。沒驗到的：回主選單、Lua 重載後再進世界仍會重新登記並替換（探針回主選單後不再自動進場；離線測試第 10 案涵蓋）、同一個 Lua 環境兩次觸發事件（離線第 8 案）、真的地圖 MOD 的 `_0`（地面那排用的是同一個共用 sprite）。
+
+### 可退場條件
+
+官方把這些貼圖放回貼圖包，或 tiledef 與原版地圖不再用到它們。逐張獨立：補回的那張本修復自動不動作；`check_vanilla_alignment.py` 的貼圖包條目轉 CHANGED 時刪掉對照表那一列，
+14 張都補回就整支退場、留檔當保險。實機用 `fixes-e2e` 的 `basement-floor` 情境 `--define mode=control` 確認：E2_01、house_32 的地板有真貼圖時，對照組的 `draw no texture` 會轉 FAIL。
+
+---
+
 
 ## MDFX_CleanUIConfigLoad — CleanUI 缺失的 `CleanUIConfig.loadConfig`
 

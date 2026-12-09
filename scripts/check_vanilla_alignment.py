@@ -17,6 +17,11 @@
 反組譯本機 projectzomboid.jar 裡的該類別，再對反組譯文字比對同樣四類指紋。
 需要 PATH 上有 JDK 25 以上的 javap（PZ 自帶的 jre64 沒有 javap）；找不到算 MISSING。
 
+貼圖包條目（`pack`，MDFX_MissingFloorTexture）讀 media/texturepacks/*.pack 的貼圖名稱：
+  absent   修復要補的貼圖仍不在包裡 → 修復仍有必要；官方補回 → CHANGED，刪掉那一列或退場
+  present  修復換上的替代貼圖還在 → OK；不在了 → CHANGED（也擋住解析出空集合時 absent 全部誤判 OK）
+任一個 .pack 讀不了（格式不是 PZPK v1）算 MISSING。
+
 用法（repo 根目錄）：
     python scripts/check_vanilla_alignment.py [PZ安裝目錄]
 預設安裝目錄 D:/SteamLibrary/steamapps/common/ProjectZomboid，
@@ -30,6 +35,7 @@ import os
 import re
 import shutil
 import subprocess
+import struct
 import sys
 import types
 
@@ -3042,7 +3048,111 @@ end
             r"public static final zombie\.scripting\.objects\.ItemTag SIPHON_GAS;",
         ],
     },
+    {
+        "name": "MDFX_MissingFloorTexture（貼圖包）",
+        "pack": True,
+        "absent": [f"floors_exterior_natural_01_{i}" for i in (0, 1, 2, 12, 13, 14, 18, 19, 24, 44, 48, 49, 50, 51)],
+        "present": [
+            "blends_natural_01_0", "blends_natural_01_16", "blends_natural_01_32", "blends_natural_01_48",
+            "blends_natural_01_64", "blends_natural_01_96", "blends_street_01_48", "floors_exterior_tilesandstone_01_3",
+        ],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（圖塊定義仍有這 14 張）",
+        "file": "media/tile_definitions/newtiledefinitions.tiles.txt",
+        "depends": [rf"(?m)^\s*// floors_exterior_natural_01_{i}\s*$" for i in (0, 1, 2, 12, 13, 14, 18, 19, 24, 44, 48, 49, 50, 51)],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（CellLoader 對沒貼圖的共用 sprite 改畫 missing-tile）",
+        "class": "zombie.iso.CellLoader",
+        "crash": [
+            r"// Method zombie/iso/sprite/IsoSprite\.hasNoTextures:\(\)Z" + N + r"// Field zombie/iso/sprite/IsoSprite\.invisible:Z" + N
+            + r"// Field zombie/network/GameServer\.server:Z" + N + r"// String media/ui/missing-tile\.png\s+\d+: invokevirtual #\d+\s+"
+            r"// Method zombie/iso/sprite/IsoSprite\.LoadSingleTexture:\(Ljava/lang/String;\)Lzombie/core/textures/Texture;",
+        ],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（依賴：MOD tiledef 之後、地圖之前觸發事件並帶 manager）",
+        "class": "zombie.iso.IsoWorld",
+        "depends": [
+            r"// Method zombie/ZomboidFileSystem\.loadModTileDefs:\(\)V" + N + r"// String OnLoadedTileDefinitions\s+\d+: aload_3\s+\d+: invokestatic\s+#\d+\s+"
+            r"// Method zombie/Lua/LuaEventManager\.triggerEvent:\(Ljava/lang/String;Ljava/lang/Object;\)V\s+\d+: aload_0\s+\d+: invokevirtual #\d+\s+"
+            r"// Method loadedTileDefinitions:\(\)V",
+        ],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（依賴：sprite manager）",
+        "class": "zombie.iso.sprite.IsoSpriteManager",
+        "depends": [
+            r"public java\.util\.Map<java\.lang\.String, zombie\.iso\.sprite\.IsoSprite> getNamedMap\(\);",
+            # tiledef sprite 由 AddSprite 建、裡面就是 LoadSingleTexture：沒有 anim，換貼圖沒有別的副作用
+            r"public zombie\.iso\.sprite\.IsoSprite AddSprite\(java\.lang\.String, int\);" + N
+            + r"// Method zombie/iso/sprite/IsoSprite\.LoadSingleTexture:\(Ljava/lang/String;\)",
+        ],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（依賴：sprite）",
+        "class": "zombie.iso.sprite.IsoSprite",
+        "depends": [
+            r"public zombie\.core\.textures\.Texture LoadSingleTexture\(java\.lang\.String\);" + N + r"// Method disposeAnimation:\(\)V" + N
+            + r"// Method zombie/core/textures/Texture\.getSharedTexture:\(Ljava/lang/String;\)Lzombie/core/textures/Texture;",
+            r"public boolean hasNoTextures\(\);",
+            r"public zombie\.core\.properties\.PropertyContainer getProperties\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（依賴：invisible 旗標）",
+        "class": "zombie.core.properties.PropertyContainer",
+        "depends": [r"public boolean has\(zombie\.iso\.SpriteDetails\.IsoFlagType\);"],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（依賴：IsoFlagType.invisible）",
+        "class": "zombie.iso.SpriteDetails.IsoFlagType",
+        "depends": [r"public static final zombie\.iso\.SpriteDetails\.IsoFlagType invisible;"],
+    },
+    {
+        "name": "MDFX_MissingFloorTexture（退場跡象：原版改名表多收了缺圖的地板）",
+        "class": "zombie.iso.IsoChunk",
+        # 現在只收 _0/_1/_2；多出別的編號表示官方開始自己處理，人工看要不要退場
+        "exithint": [r"// String floors_exterior_natural_01_(?![012]\s)\d+"],
+    },
 ]
+
+
+_PACK_NAMES = None
+
+
+def pack_texture_names(pz_home):
+    """全部 media/texturepacks/*.pack 的貼圖名稱（只讀一次）；讀不了回 (None, 原因)。"""
+    global _PACK_NAMES
+    if _PACK_NAMES is not None:
+        return _PACK_NAMES, None
+    folder = os.path.join(pz_home, "media", "texturepacks")
+    packs = sorted(p for p in os.listdir(folder) if p.endswith(".pack")) if os.path.isdir(folder) else []
+    if not packs:
+        return None, f"{folder} 沒有 .pack"
+    names = set()
+    for pack in packs:
+        with open(os.path.join(folder, pack), "rb") as f:
+            def rd(fmt):
+                b = f.read(struct.calcsize(fmt))
+                if len(b) < struct.calcsize(fmt):
+                    raise ValueError("檔案提早結束")
+                return struct.unpack(fmt, b)
+            try:
+                if f.read(4) != b"PZPK" or rd("<i")[0] != 1:
+                    return None, f"{pack} 不是 PZPK v1"
+                for _ in range(rd("<i")[0]):                # 頁數
+                    f.read(rd("<i")[0])                       # 頁名
+                    count, _mask = rd("<ii")
+                    for _ in range(count):
+                        names.add(f.read(rd("<i")[0]).decode("latin1"))
+                        rd("<8i")                             # x, y, w, h, ox, oy, fw, fh
+                    f.seek(rd("<i")[0], 1)                    # 頁圖 png
+            except ValueError as e:
+                return None, f"{pack}：{e}"
+    _PACK_NAMES = names
+    return names, None
 
 
 def line_of(content, match):
@@ -3080,6 +3190,26 @@ def main():
 
     for fix in FIXES:
         print(f"\n== {fix['name']} ==")
+        if "pack" in fix:
+            names, why = pack_texture_names(pz_home)
+            if names is None:
+                print(f"  MISSING  讀不了貼圖包：{why}")
+                print("           格式變了，需人工重新核對")
+                problems += 1
+                continue
+            back = [n for n in fix["absent"] if n in names]
+            for n in back:
+                print(f"  CHANGED  官方補回貼圖：{n}")
+                print("           刪掉修復對照表的那一列（全部補回就退場），並重看實機")
+            if not back:
+                print(f"  OK       {len(fix['absent'])} 張仍缺貼圖 — 修復仍有必要")
+            gone = [n for n in fix["present"] if n not in names]
+            for n in gone:
+                print(f"  CHANGED  替代貼圖不在了：{n} — 換一張相近的現存貼圖")
+            if not gone:
+                print(f"  OK       {len(fix['present'])} 張替代貼圖都在（共讀到 {len(names)} 張）")
+            problems += len(back) + len(gone)
+            continue
         if "class" in fix:
             content, why = javap_text(pz_home, fix["class"])
             if content is None:
