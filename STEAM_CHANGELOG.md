@@ -1,22 +1,18 @@
-[h1]Minidoracat Fixes for B42 42.22.2-0.28.0[/h1]
-[i]2026-12-06[/i]
+[h1]Minidoracat Fixes for B42 42.22.2-0.29.0[/h1]
+[i]2026-12-09[/i]
 
 [b]English summary[/b]
 [list]
-[*] Multiplayer: improved server-side validation. Installing or uninstalling vehicle parts, adding or siphoning fuel, inflating tires, and opening, closing or smashing car windows are refused when they do not meet the vanilla menu conditions.
-[*] Using the vanilla menu works as before. Get out of the vehicle to install or uninstall parts, add or siphon fuel, or inflate tires. To open or close a window, sit in that car.
-[*] Repair Engine is now checked against the vanilla mechanics menu conditions too. Take Engine Parts and Repair Engine are refused while you sit in a vehicle. Admins are checked too.
-[*] Locking or unlocking all doors needs you to sit in that car, as in the vanilla menu.
-[*] Server-side only: it works once the server updates the mod; players do not need to do anything. Single player is unchanged.
+[*] Since 42.22, some vanilla basements and the grass, dirt and gravel ground on some map mods were pitch black. They now show a floor of a similar color.
+[*] It is a similar texture that still exists in vanilla, not the original picture, so colors and patterns differ somewhat. You can stand and walk on these floors as before.
+[*] Runs in the player's game, SP and MP. Saves keep the original tiles; removing the mod brings back the vanilla look.
 [/list]
 
-[h3]🔄 變更[/h3]
+[h3]🔧 修正[/h3]
 [list]
-[*] [b]強化伺服器端驗證：拆裝車輛零件、加油、抽油、輪胎打氣、開關與打破車窗照原版選單的條件檢查[/b]：多人伺服器上，不符合原版選單條件的這幾個車輛動作會被拒絕。伺服器更新 MOD 後就生效，玩家不用另外做什麼；單人遊戲不變。
+[*] [b]42.22 原版地下室與部分地圖的地板整片是黑的[/b]：有些房子底下隨機生成的地下室、部分地圖 MOD 的草地與碎石地面，現在畫出顏色相近的地板。玩家的遊戲裡執行，單人與多人都作用；多人遊戲由伺服器更新本 MOD 後，玩家連線時就會下載到。
 [list]
-[*] 照原版選單操作的情況和原版相同。拆裝、打氣、打破車窗做到一半車被開走、人已經不在那裡時不做；拆裝、加油、抽油、打氣要先下車；兩人同時把零件裝進同一個位置時，後完成的那位被拒絕、零件留在他身上；開關車窗要坐在這台車上。有機械作弊權限的帳號拆裝零件時照原版選單放行。
-[*] MOD 車輛自己的拆裝條件（例：要鑰匙的零件）照樣生效；MOD 的油罐從自己的選單呼叫原版加油、抽油時照油箱檢查。
+[*] 畫的是現在還在的原版貼圖，不是原本的圖，顏色與花紋會有些不同。圖塊本身沒變：能不能站、腳步聲都照原版，存檔裡記的還是原本的圖塊，移除本 MOD 就回到原版的樣子。
+[*] 只處理整片的 14 種地板；疊在邊緣的過渡片等其他少了貼圖的圖塊不處理。
 [/list]
-[*] [b]強化伺服器端驗證：修理引擎也照原版機械選單的條件檢查；拿取引擎零件與修理引擎坐在車上時拒絕[/b]：兩人先後修同一具引擎時，引擎已修好之後才完成的那位被拒絕、不消耗引擎零件；動作結束時人不在引擎旁邊或坐在車上，不給零件、不修。管理員也照樣檢查。
-[*] [b]強化伺服器端驗證：鎖／解鎖全部車門要坐在這台車上[/b]：和原版選單相同，坐在別台車上或沒坐在車上時，多人伺服器拒絕這個動作。
 [/list]
