@@ -4,6 +4,19 @@
 「可退場」= 官方哪天修好了，就從 MOD 移除該檔並在此標記為已退場。
 各節項目表的「官方回報」列是我們在 TIS 官方論壇的回報：`#` 後是論壇串編號；「留言」是在既有的串（多半是別人開的）裡回帖，連結直接開到那則。沒有這一列＝我們還沒回報。
 
+## 42.23.0 RC4 預對版（2026-12-13）
+
+比對 42.22.2 和 42.23.0 RC4 專用伺服器的原版程式，**不代表 42.23 客戶端或多人遊戲已驗收**。`scripts/check_vanilla_alignment.py` 依遊戲本身的版本選擇檢查條件；不能用舊版貼圖包替新版驗收。
+
+| 修復 | 原版改動與處置 | RC4 依據 |
+|---|---|---|
+| `MDFX_ReloadSpeedGuard` | 原先三處缺值檢查已補。保留 42.22 的保護，等正式版原版對照再評估退場。 | `ISReloadWeaponAction.lua:95,100,102` |
+| `MDFX_ClothingExtraGuard` | 原先的取值行仍在，但現在先檢查換裝動作及物品。列退場候選，不再只憑取值行判定仍有缺陷。 | `ISClothingExtraAction.lua:83-85,139-145` |
+| `MDFX_DeathSync`、`MDFX_SleepThermoGuard`、`MDFX_StaleFallGuard` | 伺服器玩家清單改以 `List` 宣告，仍建立 `ArrayList`；存活時數更新與 Lua 取得線上玩家的路徑都在，保留修正。 | `GameTime.java:533-537`、`GameServer.java:3477-3496`、`LuaManager.java:4584-4588` |
+| `MDFX_StaleWornGuard` | 仍在地上或容器裡的物品不再一律移出更新清單，重複登記會去重。伺服器現在只傳給該位置的相關連線，不再廣播給所有人。保留原版同步路徑，正式版要測離開後再靠近。 | `IsoGameCharacter.java:3482-3522`、`InventoryItem.java:5067-5086`、`IsoCell.java:717-724`、`IsoPlayer.java:8752-8756`、`INetworkPacket.java:174-190` |
+| `MDFX_VehicleActionGuard` | 抽油選單可指定容器與清單，動作多兩個卸下旗標。原有欄位、油管與走到車旁的條件仍在，保留檢查。 | `ISVehiclePartMenu.lua:270-290`、`ISTakeGasolineFromVehicle.lua:95-102,165-180` |
+| `MDFX_MissingFloorTexture` | 圖塊定義和引擎路徑仍在；專服沒有客戶端貼圖包，尚不能判定 14 張缺圖是否補回及 8 張替代圖是否仍可用。 | 須以同版客戶端的 `media/texturepacks/` 驗收 |
+
 ## 42.22.2 對版（2026-11-10）
 
 以 42.22.2 原版 Lua 與反編譯快照 `42.22.2-20261109` 逐項比對 42.21.0（各節行號仍以標示的版本為準）；`check_vanilla_alignment.py` 77 條全部對齊。
@@ -1453,7 +1466,7 @@ marker），某一個形狀變了只影響它自己。
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `client/Fixes/MDFX_ModOptionsPersist.lua` |
-| 影響版本 | Build 42.21.0（原版 `PZAPI.ModOptions` 推出以來同一寫法） |
+| 影響版本 | Build 42.21.0 至 42.23 RC4；RC4 變更檔案入口，兩個原版缺陷仍在 |
 | 端 | 純客戶端（選項檔在每位玩家自己的 `Zomboid/Lua/ModOptions.ini`；dedicated server 對 `client/` 只算 checksum） |
 | 狀態 | **現役**（42.21.0-0.12.0 起；備份補回整個不見的 MOD 42.21.0-0.15.1 起） |
 | 官方回報 | [#103593](https://theindiestone.com/forums/topic/103593-x/)（2026-12-01 開串） |
@@ -1491,32 +1504,45 @@ AutoDrive 全部 19 個選項、CleanUI、Economy、NoticeBoard、MirageWardrobe
 
 1. **load**：先呼叫原 load——原版解析、舊 combobox 行把索引寫進同 id 新選項 `.selected`（`:320`，MiniMap 的
    combobox→slider 遷移靠這個訊號）、其他 MOD 的包裝鏈都照舊。再直接讀檔找黏行：**不能只看 OtherOptions**，第一筆屬
-   已註冊選項的黏行根本不進 OtherOptions。有黏行就把檔案改寫成一筆一行，`getFileReader` 讀回逐行比對
-   （`getFileWriter` 寫失敗不報錯，家族 `pitfalls.md`），相同才再呼叫一次原 load 把值套上。原版 load 不寫檔，第一次
-   load 漏掉的值由第二次補回；讀回不符就把原內容逐行寫回（只差行尾）、不做第二次 load。
+   已註冊選項的黏行根本不進 OtherOptions。有黏行就把檔案改寫成一筆一行，經同一個原版入口讀回逐行比對
+   （寫入失敗可能不報錯），相同才再呼叫一次原 load 把值套上。原版 load 不寫檔，第一次
+   load 漏掉的值由第二次補回；寫入後若未通過比對，有原內容才嘗試逐行寫回（只差行尾）並再驗，不做第二次 load。
 2. **save**：把 OtherOptions 暫時換成「每行補上 `\r\n`」的複本、呼叫原 save、再換回原表（`pcall` 保護，原 save 拋錯
    也先換回再原樣重拋）。不永久改 OtherOptions：EquipmentUI（3780682550）load 後會用 `string.find` 在裡面找自己的舊行移除。
 3. **save 先於 load**：OtherOptions 還是原版檔案建立時那張表（原版 load 第一行就換新表，`:294`）＝這個 Lua 環境還沒
    load 過。這時先讀檔，把沒註冊的行（黏行先拆開）接在 OtherOptions 後面一起寫回：已註冊的跳過、完全相同的行去重。
    **不動已註冊選項在記憶體裡的值**——有 MOD 會程式設值後直接 save（例：MiniMap 的一次性遷移），整個 load 會把它蓋回舊值。
-4. **備份補回**：同一個資料夾的 `ModOptions_MDFX_backup.ini` 跟著 `ModOptions.ini` 走——每次 load 對完檔案、每次 load
-   過之後的 save，內容不同就照抄一份（空行不抄；同樣寫入讀回比對，不符就寫回上一份）。load 時某個 MOD 在 `ModOptions.ini`
+4. **備份補回**：`ModOptions_MDFX_backup.ini` 跟著 `ModOptions.ini` 走——每次 load 對完檔案、每次 load
+   過之後的 save，設定有變才寫備份（空行和沒有分隔符的註解不抄；改寫前確認備份沒有變，寫完讀回比對）。load 時某個 MOD 在 `ModOptions.ini`
    裡一筆都沒有、備份裡有，就把備份裡它的每一筆接到檔尾（同上的寫入讀回比對），成功再 load 一次。**只補整個不見的 MOD**：
    檔案裡還有它任何一筆就以檔案為準，MOD 自己從 OtherOptions 移除的舊行（EquipmentUI）、改了型別的舊行（MiniMap 的
    combobox→slider，`.selected` 遷移訊號）不會復活。**這個 Lua 環境還沒 load 過的 save 不更新備份**（已註冊選項在記憶體裡
    可能還是預設值）；save 之後讀不到檔案、讀到空的也不更新。主選單沒有啟用本 MOD 時觸發 3 照樣發生，由下次有本 MOD 的 load
    補回——之前只能要求玩家在主選單也啟用本 MOD。
 
+**兩版的檔案位置**：遊戲共用的主檔一直是 `Zomboid/Lua/ModOptions.ini`。42.22 用 `getFileReader`／`getFileWriter`；
+42.23 RC4 原版 `ModOptions.lua:260,296` 換成 `GameFile.MOD_OPTIONS`。本補丁拆行、還原、驗寫、尚未 load 就 save、存後更新備份都以這份為準。
+`mod_storage/` 內同名的 `ModOptions.ini` 不是遊戲主檔，不讀寫、不拿來合併。Fixes 備份在 42.22 是 `Zomboid/Lua/ModOptions_MDFX_backup.ini`；
+42.23 用 `getModStorage()` 寫 `Zomboid/mod_storage/minidoracatfixesfor42/ModOptions_MDFX_backup.ini`。新檔不存在才由引擎回讀舊位置，
+讀到不會搬檔；內容改變才整份寫入新位置並驗證，舊檔留作核對，不雙寫。新備份已有檔案但空白、無法讀取或有不完整的記錄，整份停用、不覆蓋；
+先退出遊戲，保存主檔和兩處備份，核對後再以完整可信的副本回復。不要直接刪新檔逼它讀舊檔。
+唯一可重試的是本次執行剛從無到有建立的空備份：下次儲存時確認仍是空的才重試。已存在的空檔不適用。
+
+更新後的 Minidoracat UI 在補單一選項前，可選用已啟用的 Fixes 預先拆黏行與補回整個消失的 MOD，成功才重讀主檔。
+這一步不呼叫原版 load、不變更記憶體選項，也不啟用存後備份；避免較舊的 UI 備份先蓋掉仍能從主檔救出的值。
+若確定沒有 Fixes 備份，UI 仍可補單項；若備份存在卻讀不全，UI 就先不補，避免下一次讀取時誤以為該 MOD 的設定沒有消失。
+
 **黏行切分規則**：每筆以 save 會寫的七種型別（`:264-281`：`textentry`／`tickbox`／`multipletickbox`／`slider`／
 `combobox`／`colorpicker`／`keybind`）加 `|modid|optid|` 起頭，從左往右每次取最左邊的起頭——`multipletickbox` 的起頭
-比它裡面的 `tickbox` 早，所以不會被切開。一行切出兩筆以上時，每筆的值都要是原版 save 寫得出來的形狀，否則整檔不改
+比它裡面的 `tickbox` 早，所以不會被切開。一行切出兩筆以上時，每筆的值都要是原版 save 寫得出來的形狀。若無法切分，首筆為
+`textentry` 就當成一行自由文字，不讓它擋住其他選項的儲存；其他情形整檔不改
 （印一行 `glued line N has an unrecognised record`）：tickbox `true`／`false`、slider／combobox／keybind 是數字
 （含 Kahlua 的科學記號字串 `1.0E-4`）、multipletickbox 是一串「`true `／`false `」（結尾有空格）、colorpicker 四個數字
-以空格分隔、textentry 不限；任何型別都接受原版對 nil 寫出的 `nil`。行首不是起頭的行原樣保留。
+以空格分隔、textentry 不限。複選備份若是空值或已改成別的選項型別，不套用到原版，以免載入時讀取不存在的子選項。行首不是起頭的行原樣保留。
 
-**零行為差異**：沒有黏行、沒有要補的 MOD 時 load 不改寫 `ModOptions.ini`（多讀一次檔案與備份，備份內容不同才寫備份）；
+**正常存讀**：沒有黏行、沒有要補的 MOD 時 load 不改寫 `ModOptions.ini`（另讀主檔與備份，備份內容不同才寫備份）；
 OtherOptions 是空的時 save 與原版位元組相同；有未註冊行時只差每行補上 `\r\n`（這就是修正）。OtherOptions 裡的空字串不傳給
-原 save（原版寫空字串本來就沒有輸出）。唯一看得到的差異是補回：玩家手動刪掉 `ModOptions.ini` 想重設時，設定會從備份回來
+原 save（原版寫空字串本來就沒有輸出）。玩家手動刪掉 `ModOptions.ini` 想重設時，設定會從備份回來
 （使用者 2026-10-23 同意，見知識庫 `client.md`）。
 
 **安裝時機**：本檔載入時就包好，早於第一次 load。原版 client 檔排在所有 MOD 之前執行（`LuaManager.java:1192-1193`），
@@ -1525,7 +1551,7 @@ OtherOptions 是空的時 save 與原版位元組相同；有未註冊行時只�
 （`Core.java:3949` → `:3962-3963`；回主選單 `IngameState.java:1070` → `:1077`；開機 `GameWindow.java:993` 之後才進
 `MainScreenState`，`:396` 觸發 `OnMainMenuEnter`）。每次 `LoadDirBase` 原版檔重建整張表，marker 隨之消失、本檔重新包裝；
 同一張表上重複執行由 marker 擋下。形狀不符（`PZAPI.ModOptions`、`load`／`save`、`OtherOptions`／`Dict`、
-`getFileReader`／`getFileWriter`）印一次 `NOT installed` 並放棄。不做 `OnGameBoot` 復查：會包裝 load／save 的已知 MOD
+對應版本的檔案入口）印一次 `NOT installed` 並放棄。不做 `OnGameBoot` 復查：會包裝 load／save 的已知 MOD
 （EquipmentUI、ContextMenuCleanup 3780688809、AreaTasks 3793163745）都先呼叫原函式，前後順序都串得起來；整支取代而不呼叫原函式的 MOD 會讓本修正失效，
 那種 MOD 本身就已經改掉原版存讀。MOD 依 `Mods=` 順序載入（`LuaManager.java:1151-1193`）：比本 MOD 先載入、在檔案載入時就
 自己 load 的 MOD，那一次是原版 load、讀到還沒補回的檔案，補回發生在之後第一次經過本補丁的 load。正式服 2026-10-20 的
@@ -1535,9 +1561,10 @@ load，那時本 MOD 已裝好。
 
 診斷（一 session 一次，前綴 `[MinidoracatFixes] MDFX_ModOptionsPersist`）：`split N glued records into one per line`、
 `restored N records of M mod(s) missing from ModOptions.ini (backup ModOptions_MDFX_backup.ini)`、
-`glued line N has an unrecognised record; file left unchanged`、`rewrite not verified; original lines written back`、
-`backup rewrite not verified; previous backup written back`、`repair failed (…)`／`could not prepare other lines (…)`／
-`backup not updated (…)`（自身出錯，退回原版行為；備份不動）。
+`glued line N has an unrecognised record; file left unchanged`、`rewrite not verified`（區分 `previous lines verified` 與 `no verified rollback`）。
+讀修主檔失敗或無法準備未註冊的行時停止儲存，不讓原版截斷檔案；重讀成功後才恢復。更新備份失敗不影響已修好主檔的再次載入。
+原版 load 本身若少讀了檔尾的未註冊行，會再經原包裝鏈載入一次。仍無法確認時不更新備份，也不允許儲存；
+不把其他 MOD 已經遷移移除的行直接塞回記憶體。此時請保留檔案、確認能完整讀取後重開，不能只反覆按套用。
 
 ### 已知限制
 
@@ -1547,8 +1574,12 @@ load，那時本 MOD 已裝好。
   （通常是預設值），備份補不回。被截斷在某個 MOD 中間的檔案，那個 MOD 缺的行也不補。
 - **主選單沒有啟用本 MOD 時，主選單的套用照樣清空檔案**，由下次有本 MOD 的 load 補回；多人遊戲進服後只載伺服器 `Mods=` 的 MOD，
   伺服器沒裝本 MOD 時遊戲內不生效、也不補回。家族 MOD 接上 UI 框架 rev 23 的 `UI.ModOptionsBackup` 後，各自從
-  `Zomboid/Lua/MinidoracatUI/` 的備份補回自己的設定，不靠本 MOD；兩邊都只補檔案裡缺的行，同時在也不會寫出重複的行。
-- **刪檔重設要連備份一起刪**：只刪 `ModOptions.ini`，下次 load 會把每個 MOD 從備份補回。
+  UI 的私有備份逐筆補回，不靠本 MOD。
+- **全部重設**：退出遊戲，另存並移走主檔與上述兩處 Fixes 備份。有使用 UI 時也移走 `Zomboid/Lua/MinidoracatUI/`
+  和 `Zomboid/mod_storage/minidoracatuifor42/MinidoracatUI/` 下的 `ModOptions_*.ini`，不移動其他資料。
+- **讀取限制**：RC4 `GameFile.java:42-57` 遇到 I/O 例外會記錄後回傳已讀部分。合法的前幾行或空結果可能無法與完整檔案區分；
+  兩次讀取不一致就停止，但若兩次都只讀到一樣的部分，仍無法分辨。原版 save 後若行數不符不更新備份；只在確定本次少寫、
+  主檔逐行等於備份開頭且再次讀取沒變時才補回。看到讀寫錯誤應先退出並另存主檔和兩處備份，不要反覆套用。
 - **比本 MOD 先載入、在檔案載入時就 load 並把值記進變數的 MOD**：補回的那一場仍照預設，下次進遊戲才跟上（選項值本身已補回）。
   家族的 VehicleManager（`showButton`）、PackThrow（`showDock`）是這種寫法；正式服它們排在本 MOD 之後、不受影響。這兩個 MOD 的下一版
   在自己的 load 前用 UI 框架 rev 23 補回，之後排在本 MOD 前面也照常。
@@ -1557,24 +1588,20 @@ load，那時本 MOD 已裝好。
 
 ### 驗證
 
-`lua scripts/test_modoptions_persist.lua` — 66 項，全綠。照載本機原版 `client/PZAPI/ModOptions.lua` 與 `shared/luautils.lua`，
+`lua scripts/test_modoptions_persist.lua`（`PZ_HOME` 指向對應遊戲目錄）照載原版 `client/PZAPI/ModOptions.lua` 與 `shared/luautils.lua`，
 記憶體檔案系統照 `LuaManager.java:5936-5964`、`:6727-6763`（副檔名白名單、`FileOutputStream` 一開就截斷、`BufferedReader.readLine`
 三種行尾）。涵蓋：黏行第一筆屬已註冊／未註冊兩種（含七種型別、科學記號、multipletickbox 結尾空格；值套上、檔案一筆一行、
 下次 save 一筆一行、換場次值仍在；各有原版對照組）、save 先於 load（沒有 MOD 選項時不清空且可重入；有選項時寫記憶體裡的值、
 檔案舊值不重複寫回、相同行去重）、無黏行（load 不改寫檔案；只有已註冊行時與原版位元組相同；有未註冊行時只差 `\r\n`）、EquipmentUI 的
 load 包裝照抄、在本補丁內層／外層 × 舊行獨立／黏住四種組合都找到並移除舊行、combobox→slider `.selected` 訊號（獨立行與黏行）、
-切不出合法筆數不改檔、寫入被靜默丟掉時寫回原內容且不做第二次 load、修補讀檔拋錯與準備 OtherOptions 拋錯都退回原版、原 save
+切不出合法筆數不改檔、寫入被靜默丟掉時寫回原內容且不做第二次 load、修補讀檔拋錯與準備 OtherOptions 拋錯都保留原檔、原 save
 拋錯照樣外洩且 OtherOptions 換回、形狀不符 `NOT installed`、重複載入不疊包裝；另把原版 `:287` 改成補換行模擬官方先修一半，
 驗證未註冊行之後只多一個空行、連存三次不會越存越多。備份：第一次 load 就建立且不改寫檔案、load 過的 save 讓備份跟上、原版
 清空（對照組）後下次 load 補回三個值與每一筆並印一行診斷、檔案裡還有 AutoDrive 時只補整個不見的兩個 MOD 且備份跟上、改了型別的
 舊行不復活、load 前的 save 不更新備份、save 後讀不到檔案或讀檔拋錯都不洗掉備份（後者 save 不外洩）、備份寫入被丟時寫回上一份。
 
-**mutation 驗證**（`lua scripts/test_modoptions_persist.lua --mutants`）：31 個突變全部被抓到——拿掉整支修正、修好檔案後不再
-load、load 修補不包 `pcall`、沒有黏行也沒有要補的 MOD 也改寫、起頭不取最左、多筆不驗值、寫完不讀回比對、讀回不符不寫回原內容、
-save 不補行尾、save 不換回原表、原 save 的錯誤不重拋、準備 OtherOptions 不包 `pcall`、load 過也補檔案裡的行、save 先於 load
-不保留檔案內容、save 先於 load 不拆黏行、已註冊的行也寫回、不去重、空行也傳給 save、拆掉形狀檢查、拆掉冪等 marker、診斷不節流、
-不從備份補回、MOD 還在檔案裡也從備份補、補回不印診斷、沒有變化時不建立備份、沒有變化的 load 之後 save 不更新備份、補回後不更新
-備份、load 前的 save 也更新備份、檔案是空的也抄成備份、備份讀回不符不寫回上一份、存檔後更新備份不包 `pcall`。
+**mutation 驗證**（`lua scripts/test_modoptions_persist.lua --mutants`）：檢查拆行、只補整個 MOD、讀寫失敗保全、預修復、
+首次還原與 save 後更新。RC4 另測同名私檔反值、只有舊根、兩根相反、現根空白或損毀、改值後兩次重新載入。
 
 實機 E2E（`fixes-e2e` 的 `modoptions-sp`，2026-10-02，42.21.0）：
 

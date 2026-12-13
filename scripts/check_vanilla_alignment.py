@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """check_vanilla_alignment.py — 遊戲更新後確認各修復仍對齊 vanilla。
 
-每條修復登記三類指紋，逐一比對本機遊戲安裝的 vanilla Lua：
+從同一份 jar 的 Core.gameVersion 辨識 42.22／42.23，逐一比對該版原版 Lua 和 Java：
 
   crash    爆點行還在且形狀未變 → 修復仍有必要；行變了 → 人工重新核對
-  depends  wrapper 依賴的 vanilla 符號還在 → 修復仍會安裝；缺了 → 線上會印
-           "NOT installed"，需要改寫修復
+  depends  修復依賴的欄位、呼叫或流程；改變時需重新判讀，不一定會拒裝
+  guarded  本版已核對的官方防護，缺任一條就報 CHANGED；不自動撤掉舊版補丁
   formula  fallback 複製的公式係數行（只有 MDFX_ReloadSpeedGuard 有）；
            變了 → fallback 公式要跟著更新
   exithint vanilla 出現自帶防護的跡象 → 提示評估退場（人工確認，不自動判定）
@@ -96,7 +96,48 @@ for _want, _src in [(True, "math.floor(a:getZ() ) ~= math.floor( b:getZ() )"), (
                     (True, "math.abs(a:getZ() - b.c:getZ()) >= 1"), (False, "if a:getZ() > 0 then record(b:getZ()) end")]:
     assert bool(re.search(Z_COMPARE, _src)) == _want, "Z_COMPARE: " + _src
 
-# 每條修復的指紋。pattern 都是對「整檔內容」的 regex search。
+# 同一版的宣告和呼叫必須成對；不能讓 RC4 的舊簽章或半套修改過關。
+# compat-4222: 停止支援後刪 ArrayList 宣告，保留 List 與伺服器分支檢查。
+PLAYER_LIST_TYPES = {"42.22": "ArrayList", "42.23": "List"}
+PLAYERS_CALL = r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/"
+ONLINE_PLAYERS = {
+    version: r"public static java\.util\." + kind + r"<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);"
+    + N + r"// Field zombie/network/GameServer\.server:Z" + N + PLAYERS_CALL + kind + ";"
+    for version, kind in PLAYER_LIST_TYPES.items()
+}
+WORN_SET = r"public void setWornItem\(zombie\.scripting\.objects\.ItemBodyLocation, zombie\.inventory\.InventoryItem, boolean\);"
+REMOVE_PROCESS = r"// Method zombie/iso/IsoCell\.addToProcessItemsRemove:\(Lzombie/inventory/InventoryItem;\)V"
+CLOTHING_PACKET = (r"public void syncClothing\(\);" + N + r"// Field zombie/network/GameServer\.server:Z"
+                   + N + r"// Field zombie/network/PacketTypes\$PacketType\.SyncClothing:")
+RELATIVE_SEND = r"// InterfaceMethod zombie/network/packets/INetworkPacket\.sendToRelative:\(Lzombie/network/PacketTypes\$PacketType;FF\[Ljava/lang/Object;\)V"
+
+TAKE_GAS_FIELDS = """
+    local o = ISBaseTimedAction.new(self, character)
+    o.part = part
+    if part ~= nil then o.vehicle = part:getVehicle() end
+    o.item = item
+    o.otherItems = otherItems
+    if item ~= nil then o.fluidCont = o.item:getFluidContainer(); end
+    o.maxTime = o:getDuration();
+"""
+TAKE_GAS_MENU = """
+    if playerObj:getVehicle() then ISVehicleMenu.onExit(playerObj) end
+    local typeToItem,tagToItem = VehicleUtils.getItems(playerObj:getPlayerNum())
+"""
+TAKE_GAS_ITEM = """
+    ISVehiclePartMenu.getGasCanNotFull(playerObj, typeToItem)
+    local hose = tagToItem[ItemTag.SIPHON_GAS] and tagToItem[ItemTag.SIPHON_GAS][1]
+"""
+TAKE_GAS_QUEUE = """
+    if item and hose then
+    ISVehiclePartMenu.toPlayerInventory(playerObj, item)
+    ISTimedActionQueue.add(ISPathFindAction:pathToVehicleArea(playerObj, part:getVehicle(), part:getArea()))
+    ISInventoryPaneContextMenu.equipWeapon(item, false, false, playerObj:getPlayerNum())
+    ISInventoryPaneContextMenu.equipWeapon(hose, true, false, playerObj:getPlayerNum())
+    ISTimedActionQueue.add(ISTakeGasolineFromVehicle:new
+"""
+
+# depends 裡用版號選擇互斥的條件，其餘條件兩版共用。
 FIXES = [
     {
         "name": "MDFX_ButcherMeatRatio",
@@ -120,17 +161,22 @@ FIXES = [
     {
         "name": "MDFX_ReloadSpeedGuard",
         "file": "media/lua/shared/TimedActions/ISReloadWeaponAction.lua",
+        "guarded": [
+            LuaShape("elseif gun.getMagazineType and gun:getMagazineType() then"),
+            LuaShape('or strap and strap:getClothingItemName() == "AmmoStrap_Shells") then'),
+            LuaShape('or strap and strap:getClothingItemName() == "AmmoStrap_Bullets") then'),
+        ],
+        # compat-4222: 停止支援後刪舊爆點，保留 guarded 及兩版共用的入口和係數。
         "crash": [
             # :95 對非 HandWeapon 手持物 call nil
             r"elseif\s+gun:getMagazineType\(\)\s+then",
-            # 42.22 :90 gate 看穿戴的 RELOAD_FAST_MAGAZINES（肩掛槍套、胸掛、ALICE 腰帶吊帶）：沒穿背帶也會進來
-            r"if\s+gun\s+and\s+\(reloadFast\s+or\s+character:hasWornTag\(ItemTag\.RELOAD_FAST_MAGAZINES\)\s+or\s+\(strap\s+and\s+strap:getClothingItem\(\)\)\)\s+then",
             # :100／:102 前面的標籤都不符就對 strap 取值，strap 可能是 nil
             r'or\s+strap:getClothingItemName\(\)\s*==\s*"AmmoStrap_Shells"\)\s+then',
             r'or\s+strap:getClothingItemName\(\)\s*==\s*"AmmoStrap_Bullets"\)\s+then',
         ],
         "depends": [
             r"function\s+ISReloadWeaponAction\.setReloadSpeed\s*\(\s*character\s*,\s*rack\s*\)",
+            r"if\s+gun\s+and\s+\(reloadFast\s+or\s+character:hasWornTag\(ItemTag\.RELOAD_FAST_MAGAZINES\)\s+or\s+\(strap\s+and\s+strap:getClothingItem\(\)\)\)\s+then",
         ],
         "formula": [
             # fallback 複製的係數（:76-83 / :109-112）；變了要同步 fallback。
@@ -238,9 +284,15 @@ FIXES = [
     {
         "name": "MDFX_ClothingExtraGuard",
         "file": "media/lua/shared/TimedActions/ISClothingExtraAction.lua",
+        "guarded": [
+            LuaShape("function ISClothingExtraAction:createItemNew(item, newItem) if item == nil or newItem == nil then return nil end local visual = item:getVisual()"),
+            LuaShape("function ISClothingExtraAction:complete() if not self:isValid() then return false end"),
+            LuaShape("local newItem = self:createItem(self.item, self.extra) if newItem == nil then return false end"),
+        ],
+        # compat-4222: 舊版缺少入口檢查；新版不能只比對仍然存在的 getVisual。
         "crash": [
             # complete(:125) → createItemNew(:67) 對 nil 衣物解參考
-            r"local visual = item:getVisual\(\)",
+            r"function ISClothingExtraAction:createItemNew\(item, newItem\)\s*local visual = item:getVisual\(\)",
         ],
         "depends": [
             r"function\s+ISClothingExtraAction:complete\s*\(",
@@ -696,8 +748,9 @@ FIXES = [
             r"function PZAPI\.ModOptions:load\(\)",
             # load 第一行換新表＝本補丁判斷「還沒 load 過」的依據；檔名與開檔方式
             r"function PZAPI\.ModOptions:load\(\)\s*local stringtoboolean = \{[^}]*\}\s*PZAPI\.ModOptions\.OtherOptions = \{\}",
-            r'getFileReader\("ModOptions\.ini", true\)',
-            r'getFileWriter\("ModOptions\.ini", true, false\)',
+            # compat-4222: 穩定後刪舊版配對，只留 GameFile；不能接受一讀一寫落在不同根。
+            r'(?s)(?:getFileWriter\("ModOptions\.ini", true, false\).*?getFileReader\("ModOptions\.ini", true\)'
+            r'|GameFile\.MOD_OPTIONS:writer\(\).*?iter\(GameFile\.MOD_OPTIONS:lines\(\)\))',
             # :320 舊 combobox 行寫進同 id 選項的 .selected（MiniMap 遷移訊號，兩次 load 都要照舊）
             r"PZAPI\.ModOptions\.Dict\[t\[2\]\]\.dict\[t\[3\]\]\.selected = tonumber\(t\[4\]\)",
         ],
@@ -1224,8 +1277,11 @@ FIXES = [
         "class": "zombie.GameTime",
         "depends": [
             # GameTime.java:539-545：GameServer.server 時對 GameServer.getPlayers() 每一位 setHoursSurvived(get + time)
-            r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/ArrayList;(?:(?!\n  \S)[\s\S])*?"
-            r"// Method zombie/characters/IsoPlayer\.setHoursSurvived:\(D\)V",
+            {
+                version: r"public void update\(boolean\);" + N + PLAYERS_CALL + kind + ";" + N
+                + r"// Method zombie/characters/IsoPlayer\.setHoursSurvived:\(D\)V"
+                for version, kind in PLAYER_LIST_TYPES.items()
+            },
             # 把 MIN_SECONDS 換成遊戲小時（GameTime.java:946-948；值由沙盒 DayLength 設定，SandboxOptions.java:410-419、452）
             r"public float getMinutesPerDay\(\);",
         ],
@@ -1591,22 +1647,26 @@ FIXES = [
             r"public void removeWornItem\(zombie\.inventory\.InventoryItem, boolean\);(?:(?!\n  \S)[\s\S])*?"
             r"// Method setWornItem:\(Lzombie/scripting/objects/ItemBodyLocation;Lzombie/inventory/InventoryItem;Z\)V",
             # setWornItem（:3460-3505）
-            r"public void setWornItem\(zombie\.scripting\.objects\.ItemBodyLocation, zombie\.inventory\.InventoryItem, boolean\);"
-            r"(?:(?!\n  \S)[\s\S])*?// Method syncClothing:\(\)V",
-            # setWornItem 把舊的那件移出每幀更新清單（:3464-3466）：守衛拿掉真物品後要登記回去
-            r"public void setWornItem\(zombie\.scripting\.objects\.ItemBodyLocation, zombie\.inventory\.InventoryItem, boolean\);"
-            r"(?:(?!\n  \S)[\s\S])*?// Method zombie/iso/IsoCell\.addToProcessItemsRemove:\(Lzombie/inventory/InventoryItem;\)V",
+            WORN_SET + N + r"// Method syncClothing:\(\)V",
+            {
+                # compat-4222: 舊版直接移出；42.23 先排除仍在世界中的物品。
+                "42.22": WORN_SET + N + REMOVE_PROCESS,
+                "42.23": WORN_SET + N + r"// Method zombie/inventory/InventoryItem\.isOnGroundOrInAContainer:\(\)Z"
+                + r"\s+\d+: ifne\s+\d+" + N + r"// Method zombie/inventory/InventoryItem\.removeFromProcessItems:\(\)V",
+            },
             r"public boolean isDead\(\);",
         ],
     },
     {
-        "name": "MDFX_StaleWornGuard（依賴：伺服器的 syncClothing 把穿戴清單送給所有客戶端）",
+        "name": "MDFX_StaleWornGuard（依賴：伺服器同步穿戴；42.22 全員、42.23 相關連線）",
         "class": "zombie.characters.IsoPlayer",
         "depends": [
-            # IsoPlayer.java:8956-8959
-            r"public void syncClothing\(\);(?:(?!\n  \S)[\s\S])*?// Field zombie/network/GameServer\.server:Z(?:(?!\n  \S)[\s\S])*?"
-            r"// Field zombie/network/PacketTypes\$PacketType\.SyncClothing:(?:(?!\n  \S)[\s\S])*?"
-            r"// InterfaceMethod zombie/network/packets/INetworkPacket\.sendToAll:",
+            {
+                # compat-4222: 退場後只驗相關連線的穿戴與外觀兩次傳送。
+                "42.22": CLOTHING_PACKET + N + r"// InterfaceMethod zombie/network/packets/INetworkPacket\.sendToAll:",
+                "42.23": CLOTHING_PACKET + N + RELATIVE_SEND + N
+                + r"// Field zombie/network/PacketTypes\$PacketType\.SyncVisuals:" + N + RELATIVE_SEND,
+            },
         ],
     },
     {
@@ -1638,6 +1698,9 @@ FIXES = [
             r"public zombie\.iso\.objects\.IsoWorldInventoryObject getWorldItem\(\);",
             r"public int getID\(\);",
         ],
+        "42.23": [
+            r"public void removeFromProcessItems\(\);" + N + REMOVE_PROCESS,
+        ],
     },
     {
         "name": "MDFX_StaleWornGuard（前提：移出物品欄後 getContainer() 是 null）",
@@ -1666,16 +1729,16 @@ FIXES = [
         "class": "zombie.iso.IsoCell",
         "depends": [
             # IsoCell.java:2294-2301：取消待移除、沒有才加入
-            r"public void addToProcessItems\(zombie\.inventory\.InventoryItem\);",
+            r"public void addToProcessItems\(zombie\.inventory\.InventoryItem\);" + N
+            + r"// InterfaceMethod java/util/Set\.remove:" + N + r"// Method java/util/ArrayList\.contains:"
+            + N + r"// Method java/util/ArrayList\.add:",
         ],
     },
     {
         "name": "MDFX_StaleWornGuard（依賴：getOnlinePlayers 在伺服器回 GameServer.getPlayers）",
         "class": "zombie.Lua.LuaManager$GlobalObject",
         "depends": [
-            # LuaManager.java:4474-4480
-            r"getOnlinePlayers\(\);(?:(?!\n  \S)[\s\S])*?// Field zombie/network/GameServer\.server:Z(?:(?!\n  \S)[\s\S])*?"
-            r"// Method zombie/network/GameServer\.getPlayers:",
+            ONLINE_PLAYERS,
         ],
     },
     {
@@ -2392,7 +2455,11 @@ end
             r"// Method zombie/gameStates/IngameState\.update:" + N + r"// Method zombie/characters/IsoPlayer\.isAlive:\(\)Z" + N
             + r"// Method zombie/characters/IsoPlayer\.isAsleep:\(\)Z" + N + r"// Field zombie/network/ServerOptions\.sleepAllowed:" + N
             + r"// Method setFastForward:\(Z\)V" + N + r"// Field zombie/GameTime\.fpsMultiplier:F",
-            r"public static java\.util\.ArrayList<zombie\.characters\.IsoPlayer> getPlayers\(\);",
+            {
+                version: r"public static java\.util\." + kind + r"<zombie\.characters\.IsoPlayer> getPlayers\(\);"
+                + N + r"// class java/util/ArrayList" + N + rf"// Method getPlayers:\(Ljava/util/{kind};\)Ljava/util/{kind};"
+                for version, kind in PLAYER_LIST_TYPES.items()
+            },
         ],
     },
     {
@@ -2446,8 +2513,7 @@ end
         "name": "MDFX_SleepThermoGuard（依賴：伺服器的 getOnlinePlayers 走 GameServer.getPlayers）",
         "class": "zombie.Lua.LuaManager$GlobalObject",
         "depends": [
-            r"public static java\.util\.ArrayList<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);" + N
-            + r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/ArrayList;",
+            ONLINE_PLAYERS,
         ],
     },
     {
@@ -2543,8 +2609,7 @@ end
         "name": "MDFX_StaleFallGuard（依賴：伺服器的 getOnlinePlayers 走 GameServer.getPlayers）",
         "class": "zombie.Lua.LuaManager$GlobalObject",
         "depends": [
-            r"public static java\.util\.ArrayList<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);" + N
-            + r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/ArrayList;",
+            ONLINE_PLAYERS,
         ],
     },
     # ── MDFX_TakeEnginePartsGuard：強化伺服器端驗證，拿取引擎零件照原版機械選單的條件檢查 ─────────────
@@ -2745,8 +2810,12 @@ end
             r"print\('no such part ',self\.part\)\s*return false\s*end\s*if not predicateEmptyPetrol\(self\.item\) then",
         ],
         "depends": [
-            r"function ISTakeGasolineFromVehicle:new\(character, part, item, otherItems\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*"
-            r"o\.part = part\s*if part ~= nil then\s*o\.vehicle = part:getVehicle\(\)\s*end\s*o\.item = item",
+            {
+                # compat-4222: 42.23 在原本四個參數後加上兩個卸下旗標。
+                "42.22": LuaShape("function ISTakeGasolineFromVehicle:new(character, part, item, otherItems) " + TAKE_GAS_FIELDS + "return o end"),
+                "42.23": LuaShape("function ISTakeGasolineFromVehicle:new(character, part, item, otherItems, unequipSecondary, unequipPrimary) "
+                                  + TAKE_GAS_FIELDS + " o.unequipSecondary = unequipSecondary; o.unequipPrimary = unequipPrimary; return o end"),
+            },
             # 守衛在開始時判（:60-63）
             r'function ISTakeGasolineFromVehicle:serverStart\(\)\s*local period = 1000;[^\n]*\s*emulateAnimEvent\(self\.netAction, period, "update", nil\)\s*end',
             # 停下時的形狀（:136-141）。轉紅＝重新評估守衛包哪幾支函式
@@ -2856,10 +2925,18 @@ end
             r"local typeToItem = VehicleUtils\.getItems\(playerObj:getPlayerNum\(\)\)\s*local item = ISVehiclePartMenu\.getGasCanNotEmpty\(playerObj, typeToItem\)\s*if item then\s*"
             r"ISVehiclePartMenu\.toPlayerInventory\(playerObj, item\)\s*ISTimedActionQueue\.add\(ISPathFindAction:pathToVehicleArea\(playerObj, part:getVehicle\(\), part:getArea\(\)\)\)",
             # :270-279：抽油要油桶與虹吸管，同上
-            r"function ISVehiclePartMenu\.onTakeGasoline\(playerObj, part\)\s*if playerObj:getVehicle\(\) then\s*ISVehicleMenu\.onExit\(playerObj\)\s*end\s*"
-            r"local typeToItem,tagToItem = VehicleUtils\.getItems\(playerObj:getPlayerNum\(\)\)\s*local item = ISVehiclePartMenu\.getGasCanNotFull\(playerObj, typeToItem\)\s*"
-            r"local hose = tagToItem\[ItemTag\.SIPHON_GAS\] and tagToItem\[ItemTag\.SIPHON_GAS\]\[1\]\s*if item and hose then\s*"
-            r"ISVehiclePartMenu\.toPlayerInventory\(playerObj, item\)\s*ISTimedActionQueue\.add\(ISPathFindAction:pathToVehicleArea\(playerObj, part:getVehicle\(\), part:getArea\(\)\)\)",
+            {
+                # compat-4222: 42.23 也可以從指定容器和手持物選擇，不再只查清單。
+                "42.22": LuaShape("function ISVehiclePartMenu.onTakeGasoline(playerObj, part) " + TAKE_GAS_MENU
+                                  + " local item = " + TAKE_GAS_ITEM + TAKE_GAS_QUEUE + "(playerObj, part, item)) end end"),
+                "42.23": LuaShape("function ISVehiclePartMenu.onTakeGasoline(playerObj, part, item, fuelContainerList) "
+                                  + TAKE_GAS_MENU + " local item = item or " + TAKE_GAS_ITEM
+                                  + " local unequipSecondary = playerObj:getSecondaryHandItem() ~= item or fuelContainerList ~= nil "
+                                  "local unequipPrimary = true "
+                                  "if playerObj:getPrimaryHandItem() and playerObj:getPrimaryHandItem():hasTag(ItemTag.SIPHON_GAS) then "
+                                  "hose = playerObj:getPrimaryHandItem() unequipPrimary = false end "
+                                  + TAKE_GAS_QUEUE + "(playerObj, part, item, fuelContainerList, unequipSecondary, unequipPrimary)) end end"),
+            },
             # :290-302：打氣要身上有打氣筒、先下車、走到輪胎；目標是容量或容量＋5
             r'function ISVehiclePartMenu\.onInflateTire\(playerObj, part\)\s*if not playerObj:getInventory\(\):contains\("TirePump", true\) then return end\s*'
             r"if playerObj:getVehicle\(\) then\s*ISVehicleMenu\.onExit\(playerObj\)\s*end\s*(?:--[^\n]*\s*)*"
@@ -3165,6 +3242,8 @@ def javap_text(pz_home, cls):
     if not javap:
         return None, "PATH 上找不到 javap（需要 JDK 25 以上）"
     jar = os.path.join(pz_home, "projectzomboid.jar")
+    if not os.path.isfile(jar):
+        jar = os.path.join(pz_home, "java", "projectzomboid.jar")
     proc = subprocess.run([javap, "-c", "-p", "-cp", jar, cls],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
@@ -3186,6 +3265,15 @@ def main():
         return 1
 
     print(f"PZ 安裝目錄：{pz_home}")
+    core, why = javap_text(pz_home, "zombie.core.Core")
+    version = re.search(r"bipush\s+42\s+\d+: bipush\s+(22|23)\b" + N
+                        + r'// Method zombie/core/GameVersion\."<init>":' + N
+                        + r"// Field gameVersion:Lzombie/core/GameVersion;", core or "")
+    if not version:
+        print("MISSING  無法選擇 42.22／42.23 指紋：" + (why or "Core.gameVersion 形狀或版本已變"))
+        return 1
+    baseline = "42." + version[1]
+    print(f"依 Core.gameVersion 使用 {baseline} 指紋")
     problems = 0
 
     for fix in FIXES:
@@ -3194,7 +3282,7 @@ def main():
             names, why = pack_texture_names(pz_home)
             if names is None:
                 print(f"  MISSING  讀不了貼圖包：{why}")
-                print("           格式變了，需人工重新核對")
+                print("           請用同版客戶端的完整貼圖包核對；不能用其他版本補驗")
                 problems += 1
                 continue
             back = [n for n in fix["absent"] if n in names]
@@ -3227,26 +3315,37 @@ def main():
             with open(path, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read()
 
-        for pat in fix.get("crash", []):
-            m = re.search(pat, content)
-            if m:
+        guarded = baseline == "42.23" and "guarded" in fix
+        for pat in fix.get("guarded" if guarded else "crash", ()):
+            m = pat.search(content) if guarded else re.search(pat, content)
+            if guarded and m:
+                print(f"  OK       原版防護仍在（:{line_of(content, m)}）— 待實機確認是否退場")
+            elif guarded:
+                print(f"  CHANGED  原版防護形狀已變：/{pat}/")
+                problems += 1
+            elif m:
                 print(f"  OK       爆點仍在（:{line_of(content, m)}）— 修復仍有必要")
             else:
                 print(f"  CHANGED  爆點形狀已變：/{pat}/")
                 print("           官方可能已修或已重構——人工核對後決定退場或改寫")
                 problems += 1
 
-        for pat in fix.get("depends", []):
+        depends = fix.get("depends", ())
+        if baseline in fix:
+            depends = depends + fix[baseline]
+        for pat in depends:
+            if isinstance(pat, dict):
+                pat = pat[baseline]
             m = pat.search(content) if isinstance(pat, LuaShape) else re.search(pat, content)
             if m:
                 print(f"  OK       依賴符號仍在（:{line_of(content, m)}）")
             elif isinstance(pat, LuaShape):
                 print(f"  CHANGED  原版本體已變：{pat}")
-                print("           修復照樣安裝、照的是舊版的副本：重新對照，跟著改照抄的那段與測試樣本")
+                print("           重新核對原版流程、守衛依賴及測試樣本")
                 problems += 1
             else:
                 print(f"  CHANGED  依賴符號消失：/{pat}/")
-                print("           修復不會安裝（線上印 NOT installed），需要改寫")
+                print("           重新核對呼叫端及實際行為，不能單憑指紋判定未安裝")
                 problems += 1
 
         for pat in fix.get("formula", []):

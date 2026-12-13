@@ -19,11 +19,11 @@ MDFX_ModOptionsPersist — 原版 PZAPI.ModOptions 把別的 MOD 的設定黏成
 MOD 的設定就黏成一行；下次進遊戲那些 MOD 的設定回到預設，再存一次就永久消失。主選單
 沒有任何 MOD 選項時按套用，整個檔案清空。
 
-【本補丁】包裝 load 與 save，不取代原函式；任何一步失敗都退回原版行為。
+【本補丁】包裝 load 與 save；無法安全讀取主檔時不讓 save 截斷它。
 1. load：先呼叫原 load（保留原版解析、舊 combobox 行寫進同 id 新選項 .selected 的遷移
    訊號 :320、其他 MOD 的包裝鏈）。再直接讀檔找黏行——不能只看 OtherOptions：第一筆屬
    已註冊選項的黏行根本不進 OtherOptions。有黏行就把檔案改寫成一筆一行，用
-   getFileReader 讀回逐行比對（getFileWriter 失敗不報錯，家族 pitfalls.md），相同才
+   原版同一個通道讀回逐行比對（寫入失敗可能不報錯），相同才
    再呼叫一次原 load 把值套上。原版 load 不寫檔，第一次 load 漏掉的值由第二次補回。
    切分：每筆以七種型別關鍵字加 `|modid|optid|` 起頭（save :264-281）；多筆時逐筆驗證
    值是原版 save 寫得出來的形狀，任何一筆不合就整檔不改。
@@ -32,7 +32,7 @@ MOD 的設定就黏成一行；下次進遊戲那些 MOD 的設定回到預設�
 3. 本 session 還沒有 load 過就 save（OtherOptions 還是原版檔案建立時那張表）：先把檔案
    裡沒註冊的行（黏行先拆開）接在 OtherOptions 後面一起寫回，已註冊的跳過、完全相同的
    行去重。已註冊選項在記憶體裡的值不動——有 MOD 會程式設定值後直接 save。
-4. 備份：同一個資料夾的 ModOptions_MDFX_backup.ini 跟著 ModOptions.ini 走——每次 load 對完
+4. 備份：ModOptions_MDFX_backup.ini 在 42.22 的 Lua/，42.23 寫到 Fixes 私有目錄。每次 load 對完
    檔案、每次 load 過之後的 save，內容不同就照抄一份（同樣寫入讀回比對，不符就寫回上一份）。
    load 時某個 MOD 在 ModOptions.ini 裡一筆都沒有、備份裡有，就把備份裡它的每一筆接到檔尾，
    改寫成功再 load 一次。只補整個不見的 MOD：檔案裡還有它任何一筆就以檔案為準，MOD 自己移除
@@ -63,15 +63,21 @@ local function warnOnce(key, message)
     print("[MinidoracatFixes] MDFX_ModOptionsPersist " .. message)
 end
 
+-- RC4 原版 ModOptions.lua:260,296 仍讀寫 Lua/；MOD 的一般檔案 API 卻已改指私有目錄。
+local main = GameFile ~= nil and GameFile.MOD_OPTIONS ~= nil and GameFile.MOD_OPTIONS
+local private = getModStorage ~= nil
 local api = type(PZAPI) == "table" and PZAPI.ModOptions
 if type(api) ~= "table" or type(api.load) ~= "function" or type(api.save) ~= "function"
     or type(api.OtherOptions) ~= "table" or type(api.Dict) ~= "table"
-    or type(getFileReader) ~= "function" or type(getFileWriter) ~= "function" then
+    or (main and (type(main.lines) ~= "function" or type(main.writer) ~= "function" or type(main.exists) ~= "function"))
+    or (private and (not main or type(getModStorage) ~= "function"))
+    -- compat-4222: 穩定後刪舊 API 檢查，保留上面的主檔與私有備份檢查並要求兩者都存在。
+    or (not private and (type(cacheFileExists) ~= "function" or type(getFileReader) ~= "function" or type(getFileWriter) ~= "function")) then
     warnOnce("shape", "NOT installed: vanilla PZAPI.ModOptions shape changed; re-check docs/fixes.md")
     return
 end
 if api[MARKER] then
-    return
+    return api[MARKER]
 end
 
 -- save（ModOptions.lua:264-281）寫得出來的型別與值。原版對 nil 值寫 "nil"（tostring）。
@@ -85,7 +91,7 @@ local VALID = {
     combobox = isNumber,
     keybind = isNumber,
     multipletickbox = function(v)
-        return (string.gsub(v, "%a+ ", function(w)
+        return v ~= "" and (string.gsub(v, "%a+ ", function(w)
             if w == "true " or w == "false " or w == "nil " then return "" end
         end)) == ""
     end,
@@ -121,44 +127,87 @@ local function splitRecords(line)
     end
     if #records > 1 then
         for i = 1, #records do
-            if not VALID[records[i].kind](records[i].value) then return false end
+            if not VALID[records[i].kind](records[i].value) then
+                -- 自由文字裡的類似表頭不是可拆出的記錄，保留原行。
+                if records[1].kind == "textentry" then
+                    return { { text = line, mod = records[1].mod, opt = records[1].opt } }
+                end
+                return false
+            end
         end
     end
     return records
 end
 
-local function readLines(name, create)
-    local reader = getFileReader(name, create)
+-- Java 讀取中斷時 MethodCaller 只記錄例外，零回傳；正常 EOF 才回一個 nil。
+local function checkedLine(...)
+    if select("#", ...) == 0 then return false end
+    return ...
+end
+
+-- false＝確認缺檔，nil＝讀取失敗；不能先建空檔，否則會遮住舊根的備份。
+local function readLines(reader)
     if not reader then return nil end
     local lines = {}
-    while true do
-        local line = reader:readLine()
-        if line == nil then break end
-        lines[#lines + 1] = line
-    end
+    local ok, result = pcall(function()
+        while true do
+            local line = checkedLine(reader:readLine())
+            if line == false then return nil end
+            if line == nil then return lines end
+            lines[#lines + 1] = line
+        end
+    end)
     reader:close()
+    if ok then return result end
+end
+
+-- compat-4222: 穩定後刪這個 helper，保留 ModStorage 自行回讀舊根。
+local function readLegacy(name)
+    local exists = cacheFileExists(name)
+    if not exists then return exists end
+    return readLines(getFileReader(name, false))
+end
+
+local function readMain()
+    -- compat-4222: 穩定後刪這一行，保留 GameFile。
+    if not main then return readLegacy(FILE) end
+    local exists = main:exists()
+    if not exists then return exists end
+    local list = main:lines()
+    if not list then return nil end
+    -- GameFile.lines 會吞 IOException 並回傳已讀前綴。兩次不同就不能拿它覆蓋主檔或備份。
+    local check = main:lines()
+    local size = list:size()
+    if not check or not size or check:size() ~= size then return nil end
+    local lines = {}
+    for i = 0, size - 1 do
+        local line = list:get(i)
+        if not line or check:get(i) ~= line then return nil end
+        lines[i + 1] = line
+    end
     return lines
 end
 
-local function writeVerified(name, lines)
-    local writer = getFileWriter(name, true, false)
-    if not writer then return false end
-    for i = 1, #lines do
-        writer:write(lines[i] .. "\r\n")
-    end
-    writer:close()
-    local back = readLines(name, false)
-    if not back or #back ~= #lines then return false end
-    for i = 1, #lines do
-        if back[i] ~= lines[i] then return false end
-    end
-    return true
+local function readBackup()
+    -- compat-4222: 穩定後刪這一行，保留私有備份與舊根回讀。
+    if not private then return readLegacy(BACKUP) end
+    local storage = getModStorage()
+    local exists = storage:exists(BACKUP)
+    if not exists then return exists end
+    return readLines(storage:reader(BACKUP))
 end
 
--- 備份的狀態（每個 Lua 環境各一份）：backupLines＝讀到或寫過的備份內容（false＝沒有備份檔，nil＝還沒讀）；
--- backupReady＝這個環境的 load 已經對過備份，之後的 save 才抄（之前的 save 寫的可能是還沒 load 的預設值）
-local backupLines
-local backupReady = false
+local function mainWriter()
+    if main then return main:writer() end
+    -- compat-4222: 穩定後刪這一行，保留 GameFile。
+    return getFileWriter(FILE, true, false)
+end
+
+local function backupWriter()
+    if private then return getModStorage():writer(BACKUP) end
+    -- compat-4222: 穩定後刪這一行，保留私有備份。
+    return getFileWriter(BACKUP, true, false)
+end
 
 local function sameLines(a, b)
     if #a ~= #b then return false end
@@ -168,32 +217,100 @@ local function sameLines(a, b)
     return true
 end
 
--- 備份照抄檔案（空行不抄）；沒有內容就不寫——讀不到檔案時不能把備份洗掉。讀回不符就寫回上一份
-local function refreshBackup(lines)
-    local keep = {}
-    for i = 1, #lines do
-        if lines[i] ~= "" then keep[#keep + 1] = lines[i] end
-    end
-    if #keep == 0 or (backupLines and sameLines(keep, backupLines)) then return end
-    if writeVerified(BACKUP, keep) then
-        backupLines = keep
-        return
-    end
-    if backupLines then writeVerified(BACKUP, backupLines) end
-    warnOnce("backupVerify", "backup rewrite not verified; previous backup written back")
+-- writer 一開就截斷。未開成回 nil，不二次開檔；已開但未驗過才回 false 嘗試回復。
+local function writeVerified(open, read, lines)
+    local writer = open()
+    if not writer then return nil end
+    local ok = pcall(function()
+        for i = 1, #lines do writer:write(lines[i] .. "\r\n") end
+    end)
+    local closed = pcall(function() writer:close() end)
+    if not ok or not closed then return false end
+    local got, back = pcall(read)
+    return got and back ~= nil and back ~= false and sameLines(back, lines)
 end
 
--- 一行開頭那筆的 modid；不是記錄行回 nil
+local function rewrite(open, read, lines, previous, name)
+    local result = writeVerified(open, read, lines)
+    if result then return true end
+    local restored = result == false and previous and writeVerified(open, read, previous)
+    warnOnce(name, name .. " rewrite not verified; " .. (restored and "previous lines verified" or "no verified rollback"))
+    return false
+end
+
+-- 備份不能只救半個 MOD：下一次 load 看到其中一筆，就再也不會補其餘的行。
 local function lineMod(line)
-    local s, _, _, mod = findHeader(line, 1)
-    if s == 1 then return mod end
+    local s, e, kind, mod, opt = findHeader(line, 1)
+    if kind == "multipletickbox" and api.Dict[mod] then
+        -- 原版會直接寫 values[i].value，改成其他型別後不能套用這種舊行。
+        local current = api.Dict[mod].dict[opt]
+        if current and current.type ~= kind then return nil end
+    end
+    if s == 1 and not findHeader(line, e + 1) and VALID[kind](string.sub(line, e + 1)) then return mod end
+end
+
+local function checkedBackup()
+    local lines = readBackup()
+    if lines == false then return false end
+    if not lines or #lines == 0 then return nil end
+    for i = 1, #lines do
+        if not lineMod(lines[i]) then return nil end
+    end
+    return lines
+end
+
+-- nil＝尚未成功 load 或備份不可用。預修復與 pristine save 都不拿預設值刷新備份。
+local backupLines
+local function refreshBackup(lines, expected)
+    if not lines then return end
+    local keep, count = {}, 0
+    for i = 1, #lines do
+        local line = lines[i]
+        if line ~= "" then
+            count = count + 1
+            if lineMod(line) then
+                keep[#keep + 1] = line
+            elseif string.find(line, "|", 1, true) then
+                warnOnce("invalid", "unrecognised option; backup not updated")
+                return
+            end
+        end
+    end
+    if expected and count ~= expected then
+        warnOnce("short", "incomplete save; backup not updated")
+        -- 只有這次 save 已知短寫、重讀仍是上一份的嚴格前綴，才能確定補尾不會蓋掉新值。
+        if not backupLines or #keep ~= #lines or #keep == 0 or #keep >= expected or #keep >= #backupLines then return end
+        for i = 1, #keep do
+            if keep[i] ~= backupLines[i] then return end
+        end
+        local again = readMain()
+        if again and sameLines(again, lines) then
+            rewrite(mainWriter, readMain, backupLines, lines, FILE)
+        end
+        return
+    end
+    if #keep == 0 or (backupLines and sameLines(keep, backupLines)) then return end
+    local current = readBackup()
+    if current ~= backupLines and not (current and backupLines and sameLines(current, backupLines)) then
+        warnOnce("changed", "backup changed or unreadable; not replacing it")
+        backupLines = nil
+        return
+    end
+    if rewrite(backupWriter, readBackup, keep, backupLines, BACKUP) then
+        backupLines = keep
+    else
+        -- 只准在這次工作階段重試自己剛建的空檔；不刪檔，避免舊根重新生效。
+        local failed = backupLines == false and readBackup()
+        backupLines = failed and #failed == 0 and failed or nil
+    end
 end
 
 -- 黏行拆成一筆一行；整個 MOD 從檔案不見、備份裡有的，把備份裡它的每一筆接到檔尾。
--- 有改寫且驗證成功回 true（呼叫端再 load 一次）
+-- 回傳主檔內容、是否要再 load、可用備份；沒有安全的主檔時不讓呼叫端接著寫。
 local function repairFile()
-    local lines = readLines(FILE, true)
-    if not lines then return false end
+    local original = readMain()
+    if original == nil then return nil end
+    local lines = original or {}
     local out, glued, present = {}, 0, {}
     for i = 1, #lines do
         local records = splitRecords(lines[i])
@@ -211,8 +328,12 @@ local function repairFile()
             for j = 1, #records do present[records[j].mod] = true end
         end
     end
-    if backupLines == nil then backupLines = readLines(BACKUP, false) or false end
-    local backup, restored, mods, counted = backupLines or {}, 0, 0, {}
+    local ok, previous = pcall(checkedBackup)
+    if not ok or previous == nil then
+        warnOnce("broken", "empty, unreadable or invalid backup; not restoring or replacing it")
+        previous = nil
+    end
+    local backup, restored, mods, counted = previous or {}, 0, 0, {}
     for i = 1, #backup do
         local mod = lineMod(backup[i])
         if mod and not present[mod] then
@@ -224,25 +345,14 @@ local function repairFile()
             end
         end
     end
-    if glued == 0 and restored == 0 then
-        refreshBackup(out)
-        backupReady = true
-        return false
+    if glued == 0 and restored == 0 then return lines, false, previous end
+    if not rewrite(mainWriter, readMain, out, original, FILE) then return nil end
+    if glued > 0 then warnOnce("repaired", "split " .. glued .. " glued records into one per line") end
+    if restored > 0 then
+        warnOnce("restored", "restored " .. restored .. " records of " .. mods .. " mod(s) missing from "
+            .. FILE .. " (backup " .. BACKUP .. ")")
     end
-    if writeVerified(FILE, out) then
-        if glued > 0 then warnOnce("repaired", "split " .. glued .. " glued records into one per line") end
-        if restored > 0 then
-            warnOnce("restored", "restored " .. restored .. " records of " .. mods .. " mod(s) missing from "
-                .. FILE .. " (backup " .. BACKUP .. ")")
-        end
-        refreshBackup(out)
-        backupReady = true
-        return true
-    end
-    -- 讀回不符：盡量把原內容寫回（逐行相同，只差行尾），交還原版行為
-    writeVerified(FILE, lines)
-    warnOnce("verify", "rewrite not verified; original lines written back")
-    return false
+    return out, true, previous
 end
 
 -- save 要寫的 OtherOptions 複本：每行補行尾、空行不寫（原版寫空字串本來就沒有輸出）；
@@ -259,11 +369,13 @@ local function linesToWrite(other, pristine)
         end
     end
     if other ~= pristine then return out end
-    local lines = readLines(FILE, false)
-    if not lines then return out end
+    local lines = readMain()
+    if lines == nil then return nil end
+    if lines == false then return out end
     local dict = PZAPI.ModOptions.Dict
     for i = 1, #lines do
         local records = splitRecords(lines[i])
+        if records == false then return nil end
         if not records then records = { { text = lines[i] } } end
         for j = 1, #records do
             local r = records[j]
@@ -282,32 +394,94 @@ local originalLoad = api.load
 local originalSave = api.save
 local pristine = api.OtherOptions
 
-api.load = function(self, ...)
-    originalLoad(self, ...)
-    local ok, repaired = pcall(repairFile)
-    if not ok then
-        warnOnce("loadError", "repair failed (" .. tostring(repaired) .. "); vanilla load kept")
-    elseif repaired then
-        originalLoad(self, ...)
+local unsafe = false
+local function prepare()
+    local ok, lines, repaired, previous = pcall(repairFile)
+    if not ok or not lines then
+        warnOnce("loadError", "repair failed (" .. tostring(lines) .. "); file not safe to overwrite")
+        return false
     end
+    return true, lines, repaired, previous
+end
+
+local function updateBackup(lines, other)
+    local ok, err = pcall(function()
+        local expected
+        if other then
+            -- 原版 writer 可能只寫了合法的前幾行就靜默失敗。
+            expected = #other
+            for _, options in ipairs(api.Data) do
+                for _, opt in ipairs(options.data) do
+                    if opt.getValue ~= nil then expected = expected + 1 end
+                end
+            end
+            lines = readMain()
+        end
+        refreshBackup(lines, expected)
+    end)
+    if not ok then
+        backupLines = nil
+        warnOnce("backupError", "backup not updated (" .. tostring(err) .. ")")
+    end
+end
+
+-- 原版這一次也可能只讀到前綴。只查未登記行的尾端：中間舊行可能已被其他 MOD 遷移移除。
+local function loadedTail(lines)
+    local other, nextOther, missing = api.OtherOptions, 1, false
+    for i = 1, #lines do
+        local line = lines[i]
+        if line == other[nextOther] then
+            nextOther = nextOther + 1
+            missing = false
+        elseif line ~= "" then
+            local mod, opt = string.match(line, "^[^|]+|([^|]+)|([^|]+)|")
+            local owner = api.Dict[mod]
+            if not owner or not owner.dict[opt] then missing = true end
+        end
+    end
+    return not missing
+end
+
+api.load = function(self, ...)
+    backupLines = nil
+    unsafe = true
+    originalLoad(self, ...)
+    local ready, lines, repaired, previous = prepare()
+    if not ready then return end
+    if repaired then originalLoad(self, ...) end
+    local ok, complete = pcall(loadedTail, lines)
+    if ok and not complete then
+        originalLoad(self, ...)
+        ok, complete = pcall(loadedTail, lines)
+    end
+    if not ok or not complete then
+        warnOnce("incomplete", "could not confirm all other options loaded; save disabled until a successful load")
+        return
+    end
+    unsafe = false
+    backupLines = previous
+    if backupLines ~= nil then updateBackup(lines, nil) end
 end
 
 api.save = function(self, ...)
     local target = PZAPI.ModOptions
     local other = target.OtherOptions
     local ok, lines = pcall(linesToWrite, other, pristine)
-    if not ok then
-        warnOnce("saveError", "could not prepare other lines (" .. tostring(lines) .. "); vanilla save used")
-        return originalSave(self, ...)
+    if unsafe or not ok or not lines then
+        warnOnce("saveError", "could not prepare other lines; save skipped to preserve " .. FILE)
+        return
     end
     target.OtherOptions = lines
     local saved, err = pcall(originalSave, self, ...)
     target.OtherOptions = other
     if not saved then error(err) end
-    if backupReady then
-        local okBackup, backupErr = pcall(function() refreshBackup(readLines(FILE, false) or {}) end)
-        if not okBackup then warnOnce("backupError", "backup not updated (" .. tostring(backupErr) .. ")") end
-    end
+    if backupLines ~= nil then updateBackup(nil, lines) end
 end
 
-api[MARKER] = api.load
+-- UI protect 補單筆前先救主檔，否則舊備份會蓋掉黏行中較新的值。只回傳是否能重讀，不外洩備份。
+api[MARKER] = function()
+    local ready, _, _, previous = prepare()
+    -- 備份若只是暫時讀不到，UI 先補一筆會讓下一次 load 永久錯過同 MOD 的其餘設定。
+    return ready and previous ~= nil
+end
+return api[MARKER]
