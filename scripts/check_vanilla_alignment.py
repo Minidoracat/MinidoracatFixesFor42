@@ -132,7 +132,6 @@ TAKE_GAS_QUEUE = """
     ISTimedActionQueue.add(ISTakeGasolineFromVehicle:new
 """
 
-# depends 裡用版號選擇互斥的條件，其餘條件兩版共用。
 FIXES = [
     {
         "name": "MDFX_ButcherMeatRatio",
@@ -771,6 +770,40 @@ FIXES = [
             r"self\.mainOptions:create\(\);",
             r"Events\.OnMainMenuEnter\.Add\(LoadMainScreenPanel\);",
             r"Events\.OnGameStart\.Add\(LoadMainScreenPanelIngame\);",
+        ],
+    },
+    {
+        "name": "MDFX_ModOptionsPersist（主檔入口：GameFile）",
+        "class": "zombie.Lua.GameFile",
+        "depends": [
+            # 安裝條件要求 MOD_OPTIONS 有 lines／writer／exists；少一個線上就印 NOT installed
+            r"public static final zombie\.Lua\.GameFile MOD_OPTIONS;",
+            r"public java\.util\.List<java\.lang\.String> lines\(\);",
+            r"public zombie\.Lua\.LuaManager\$GlobalObject\$LuaFileWriter writer\(\);",
+            r"public boolean exists\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_ModOptionsPersist（備份入口：getModStorage）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static zombie\.Lua\.ModStorage getModStorage\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_ModOptionsPersist（42.22 舊備份靠 ModStorage 回讀舊根）",
+        "class": "zombie.Lua.ModStorage",
+        "depends": [
+            # 舊根＝Zomboid/Lua/（getLuaCacheDir）；轉紅＝官方拿掉舊根回讀，42.22 的備份會讀不到
+            r"static zombie\.Lua\.ModStorage forMod\(java\.lang\.String\);(?:(?!\n  \S)[\s\S])*?"
+            r"// Method zombie/Lua/LuaManager\.getLuaCacheDir:",
+            r"private java\.io\.File existingFile\(java\.lang\.String\);(?:(?!\n  \S)[\s\S])*?// Method legacyFile:",
+            # exists 與 reader 都走 existingFile：readBackup 先問 exists 才開 reader，兩者要看同一組根
+            r"public boolean exists\(java\.lang\.String\);\s+Code:\s+\d+: aload_0\s+\d+: aload_1\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method existingFile:",
+            r"public java\.io\.BufferedReader reader\(java\.lang\.String\);\s+Code:\s+\d+: aload_0\s+\d+: aload_1\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method existingFile:",
+            r"public zombie\.Lua\.LuaManager\$GlobalObject\$LuaFileWriter writer\(java\.lang\.String\);",
         ],
     },
     {

@@ -409,7 +409,9 @@ local function updateBackup(lines, other)
 end
 
 -- 原版這一次也可能只讀到前綴。只查未登記行的尾端：中間舊行可能已被其他 MOD 遷移移除。
-local function loadedTail(lines)
+-- afterReload：重載後仍不見的「已載入 MOD 的舊選項」視為該 MOD 的遷移刪掉（EquipmentUI 會刪自己的舊鍵）；
+-- 否則它剛好是最後一筆時，每次 load 都判漏讀、永遠不准存。整個 MOD 都沒登記的行照舊嚴格。
+local function loadedTail(lines, afterReload)
     local other, nextOther, missing = api.OtherOptions, 1, false
     for i = 1, #lines do
         local line = lines[i]
@@ -419,7 +421,7 @@ local function loadedTail(lines)
         elseif line ~= "" then
             local mod, opt = string.match(line, "^[^|]+|([^|]+)|([^|]+)|")
             local owner = api.Dict[mod]
-            if not owner or not owner.dict[opt] then missing = true end
+            if not owner or (not afterReload and not owner.dict[opt]) then missing = true end
         end
     end
     return not missing
@@ -432,10 +434,10 @@ api.load = function(self, ...)
     local ready, lines, repaired, previous = prepare()
     if not ready then return end
     if repaired then originalLoad(self, ...) end
-    local ok, complete = pcall(loadedTail, lines)
+    local ok, complete = pcall(loadedTail, lines, false)
     if ok and not complete then
         originalLoad(self, ...)
-        ok, complete = pcall(loadedTail, lines)
+        ok, complete = pcall(loadedTail, lines, true)
     end
     if not ok or not complete then
         warnOnce("incomplete", "could not confirm all other options loaded; save disabled until a successful load")

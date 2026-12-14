@@ -46,10 +46,11 @@ local dropNextWrite = false
 local dropWrite = {} -- 檔名 → 下一次寫入這個檔時靜默丟掉
 local ALLOWED = { ini = true, cfg = true, txt = true, log = true, json = true }
 
+local fileExists
 local function resetEnv()
     disk, prints, fault = {}, {}, {}
     GameFile, getModStorage, iter = nil, nil, nil
-    cacheFileExists = function(name)
+    fileExists = function(name)
         if fault.exists == name then return nil end
         return disk[name] ~= nil
     end
@@ -101,10 +102,6 @@ local function resetEnv()
         local pos = 1
         return {
             readLine = function()
-                if pos > 1 and name == MAIN and create and fault.shortLoad then
-                    if fault.shortLoad == "once" then fault.shortLoad = nil end
-                    return
-                end
                 if pos > 1 and fault.interrupt == name then return end
                 if pos > #data then return nil end
                 local s = data:find("[\r\n]", pos)
@@ -127,11 +124,11 @@ local function resetEnv()
             return "legacy/" .. name
         end
         function storage:reader(name) return reader(source(name), false) end
-        function storage:exists(name) return cacheFileExists(source(name)) end
+        function storage:exists(name) return fileExists(source(name)) end
         function storage:writer(name) return writer(name, true, false) end
         getModStorage = function() return storage end
         GameFile = { MOD_OPTIONS = {
-            exists = function() return cacheFileExists(MAIN) end,
+            exists = function() return fileExists(MAIN) end,
             writer = function() return writer(MAIN, true, false) end,
             lines = function()
                 local r = reader(MAIN, false)
@@ -452,11 +449,12 @@ local function runSuite(srcs, quiet)
     local LEGACY_LINE = "combobox|EquipmentUI_B42|EQUIPMENT_UI_SCALE_INDEX|4"
     for _, order in ipairs({ "inner", "outer" }) do
         section("[5] EquipmentUI 的 load 包裝在本補丁" .. (order == "inner" and "內層（先載入）" or "外層（後載入）"))
-        for _, glued in ipairs({ false, true }) do
-            local tag = "5 " .. order .. (glued and " 黏行" or " 獨立行")
+        -- "tail"：舊行是最後一筆未登記行，內層包裝刪掉後不能被當成原版漏讀而鎖住存檔
+        for _, glued in ipairs({ false, true, "tail" }) do
+            local tag = "5 " .. order .. (glued == "tail" and " 舊行在檔尾" or glued and " 黏行" or " 獨立行")
             resetEnv()
-            disk["ModOptions.ini"] = glued
-                and (AD_LINES[1] .. LEGACY_LINE .. "tickbox|GoneMod|g|true")
+            disk["ModOptions.ini"] = glued == "tail" and ("tickbox|GoneMod|g|true\r\n" .. LEGACY_LINE .. "\r\n")
+                or glued and (AD_LINES[1] .. LEGACY_LINE .. "tickbox|GoneMod|g|true")
                 or (LEGACY_LINE .. "\r\ntickbox|GoneMod|g|true\r\n")
             local r = session(true, order == "inner" and installEquipmentUI or nil, order == "outer" and installEquipmentUI or nil)
             local eui = r.before or r.after
@@ -507,7 +505,7 @@ local function runSuite(srcs, quiet)
     check("7 multipletickbox 值少了結尾空格也算不合法", io_stats.writes == 0 and disk["ModOptions.ini"] == MULTI_BAD)
 
     -- 8 寫入讀回不符
-    section("[8] 寫入讀回不符（getFileWriter 靜默丟寫）")
+    section("[8] 寫入讀回不符（主檔 writer 靜默丟寫）")
     resetEnv()
     disk["ModOptions.ini"] = GLUED_OTHER_FIRST
     session(true); local ad8 = regAD()
@@ -590,7 +588,7 @@ local function runSuite(srcs, quiet)
     check("12 load 過的 save 讓備份跟上", disk[BK] == disk["ModOptions.ini"]
         and hasLine(disk[BK], "slider|MinidoracatAutoDrive|VoiceVolume|40"), disk[BK])
     session(false) -- 主選單：沒有本補丁、沒有 MOD 選項，原版不 load
-    PZAPI.ModOptions:save() -- 選項畫面按套用（42.22.2 MainOptions.lua:3761）
+    PZAPI.ModOptions:save() -- 選項畫面按套用（MainOptions.lua:3766）
     local saved12 = disk[BK]
     check("12 對照組：原版把 ModOptions.ini 清空、備份還在",
         disk["ModOptions.ini"] == "" and hasLine(saved12, "slider|MinidoracatAutoDrive|VoiceVolume|40"))
@@ -821,6 +819,9 @@ local function runSuite(srcs, quiet)
             PZAPI.ModOptions:save()
             if short == "once" then
                 check("14 原版漏讀尾端重載後保留未登記行 " .. tail:sub(9, 12), disk[MAIN] == stale .. tail and disk[BK] == stale .. tail)
+            elseif tail:find("|A|", 1, true) then
+                -- 重載後仍不見的已載入 MOD 舊選項當成那個 MOD 遷移刪掉（[5] EquipmentUI 舊鍵在檔尾），不鎖存檔
+                check("14 已載入 MOD 的舊選項兩次都不見照常儲存", disk[MAIN] == stale and disk[BK] == stale)
             else
                 check("14 原版再次漏讀不洗主檔與備份 " .. tail:sub(9, 12), disk[MAIN] == both and disk[BK] == both and io_stats.writes == 0)
                 fault.shortLoad = nil
@@ -874,6 +875,14 @@ local function runSuite(srcs, quiet)
         GameFile.MOD_OPTIONS = nil
         session(true)
         check("15 隔離環境缺共用檔 API 不裝", not PZAPI.ModOptions.MDFX_ModOptionsPersist and printCount("NOT installed") == 1)
+        resetEnv()
+        GameFile = nil
+        session(true)
+        check("15 沒有 GameFile（42.22）不裝", not PZAPI.ModOptions.MDFX_ModOptionsPersist and printCount("NOT installed") == 1)
+        resetEnv()
+        GameFile.MOD_OPTIONS.lines = nil
+        session(true)
+        check("15 主檔少了 lines 不裝", not PZAPI.ModOptions.MDFX_ModOptionsPersist and printCount("NOT installed") == 1)
         resetEnv()
         getModStorage = nil
         session(true)
@@ -939,13 +948,17 @@ local MUTANTS = {
     { name = "預修復時刷新備份", from = "local ready, _, _, previous = prepare()", to = "local ready, _, _, previous = prepare(); api:load()" },
     { name = "原版短讀不重載", from = "if ok and not complete then", to = "if false then" },
     { name = "原版再次漏讀仍准寫", from = "if not ok or not complete then", to = "if false then" },
-    { name = "只核對整個未登記的 MOD", from = "if not owner or not owner.dict[opt] then", to = "if not owner then" },
+    { name = "只核對整個未登記的 MOD", from = "if not owner or (not afterReload and not owner.dict[opt]) then", to = "if not owner then" },
     { name = "主檔讀到私檔", from = "local list = main:lines()", to = "do return readLines(getFileReader(FILE, false)) end local list = main:lines()" },
     { name = "GameFile 短讀不複核", from = "local check = main:lines()", to = "local check = list" },
     { name = "備份沿用舊 writer", from = "return getModStorage():writer(BACKUP)", to = "return getFileWriter(BACKUP, true, false)" },
     { name = "備份沿用舊 reader", from = "return readLines(storage:reader(BACKUP))", to = "return readLines(getFileReader(BACKUP, false))" },
     { name = "主檔寫入私檔", from = "return main:writer()", to = "return getFileWriter(FILE, true, false)" },
-    { name = "少了主檔 API 仍安裝", from = "or not main or type(main.lines)", to = "or main and type(main.lines)" },
+    { name = "少了主檔 API 仍安裝",
+      from = "or not main or type(main.lines) ~= \"function\" or type(main.writer) ~= \"function\" or type(main.exists) ~= \"function\"",
+      to = "or main and (type(main.lines) ~= \"function\" or type(main.writer) ~= \"function\" or type(main.exists) ~= \"function\")" },
+    { name = "主檔少了 lines 仍安裝", from = "or not main or type(main.lines) ~= \"function\" or", to = "or not main or" },
+    { name = "重載後舊選項照樣鎖存檔", from = "pcall(loadedTail, lines, true)", to = "pcall(loadedTail, lines, false)" },
     { name = "少了私有 API 仍安裝", from = "    or type(getModStorage) ~= \"function\" then", to = "    then" },
     { name = "備份不讀舊根", from = "local exists = storage:exists(BACKUP)", to = "local exists = false" },
     { name = "私檔查詢失敗當不存在", from = "local exists = storage:exists(BACKUP)", to = "local exists = storage:exists(BACKUP) or false" },

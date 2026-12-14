@@ -1493,7 +1493,7 @@ AutoDrive 全部 19 個選項、CleanUI、Economy、NoticeBoard、MirageWardrobe
    已註冊選項時整行進 OtherOptions，裡面每一筆的值都套不到，而且之後的 save 會把更多行接上去。
 3. **主選單沒有 MOD 選項時清空**：`MainOptions:create` 只在 `#PZAPI.ModOptions.Data ~= 0` 時建 MOD 頁並 load
    （`client/OptionScreens/MainOptions.lua:409-411` → `addModOptionsPanel` 的 `:2796`，42.22.2 是 `:2791`）；`apply` 在 `:3766`（42.22.2 是 `:3761`）無條件 save，
-   寫出的只有空的 Data 與還是初始空表的 OtherOptions，`getFileWriter(…, true, false)`（`:260`）先截斷檔案。
+   寫出的只有空的 Data 與還是初始空表的 OtherOptions，`GameFile.MOD_OPTIONS:writer()`（`:260`）先截斷檔案。
 
 離線照載原版檔重現（`scripts/test_modoptions_persist.lua` 的對照組）：黏行第一筆屬已註冊選項時那幾個值留在預設、save
 後未載入 MOD 的那筆消失；第一筆屬未註冊選項時值套不到；主選單沒有 MOD 選項時 save 後檔案是空的。
@@ -1552,7 +1552,7 @@ OtherOptions 是空的時 save 與原版位元組相同；有未註冊行時只�
 （`Core.java:3949` → `:3962-3963`；回主選單 `IngameState.java:1070` → `:1077`；開機 `GameWindow.java:993` 之後才進
 `MainScreenState`，`:396` 觸發 `OnMainMenuEnter`）。每次 `LoadDirBase` 原版檔重建整張表，marker 隨之消失、本檔重新包裝；
 同一張表上重複執行由 marker 擋下。形狀不符（`PZAPI.ModOptions`、`load`／`save`、`OtherOptions`／`Dict`、
-對應版本的檔案入口）印一次 `NOT installed` 並放棄。不做 `OnGameBoot` 復查：會包裝 load／save 的已知 MOD
+`GameFile.MOD_OPTIONS` 的 `lines`／`writer`／`exists`、`getModStorage`）印一次 `NOT installed` 並放棄。不做 `OnGameBoot` 復查：會包裝 load／save 的已知 MOD
 （EquipmentUI、ContextMenuCleanup 3780688809、AreaTasks 3793163745）都先呼叫原函式，前後順序都串得起來；整支取代而不呼叫原函式的 MOD 會讓本修正失效，
 那種 MOD 本身就已經改掉原版存讀。MOD 依 `Mods=` 順序載入（`LuaManager.java:1151-1193`）：比本 MOD 先載入、在檔案載入時就
 自己 load 的 MOD，那一次是原版 load、讀到還沒補回的檔案，補回發生在之後第一次經過本補丁的 load。正式服 2026-10-20 的
@@ -1564,7 +1564,9 @@ load，那時本 MOD 已裝好。
 `restored N records of M mod(s) missing from ModOptions.ini (backup ModOptions_MDFX_backup.ini)`、
 `glued line N has an unrecognised record; file left unchanged`、`rewrite not verified`（區分 `previous lines verified` 與 `no verified rollback`）。
 讀修主檔失敗或無法準備未註冊的行時停止儲存，不讓原版截斷檔案；重讀成功後才恢復。更新備份失敗不影響已修好主檔的再次載入。
-原版 load 本身若少讀了檔尾的未註冊行，會再經原包裝鏈載入一次。仍無法確認時不更新備份，也不允許儲存；
+原版 load 本身若少讀了檔尾的未註冊行，會再經原包裝鏈載入一次。重載後仍不見的行若屬於已載入 MOD 的舊選項
+（例如 EquipmentUI 遷移後刪掉自己的 `EQUIPMENT_UI_SCALE_INDEX`），當成那個 MOD 自己刪的、照常允許儲存；
+否則它剛好是最後一筆未登記行時，每次 load 都會判成漏讀而永遠不准存。整個 MOD 都沒登記的行仍不見時不更新備份，也不允許儲存；
 不把其他 MOD 已經遷移移除的行直接塞回記憶體。此時請保留檔案、確認能完整讀取後重開，不能只反覆按套用。
 
 ### 已知限制
@@ -1584,17 +1586,23 @@ load，那時本 MOD 已裝好。
 - **比本 MOD 先載入、在檔案載入時就 load 並把值記進變數的 MOD**：補回的那一場仍照預設，下次進遊戲才跟上（選項值本身已補回）。
   家族的 VehicleManager（`showButton`）、PackThrow（`showDock`）是這種寫法；正式服它們排在本 MOD 之後、不受影響。這兩個 MOD 的下一版
   在自己的 load 前用 UI 框架 rev 23 補回，之後排在本 MOD 前面也照常。
+- **已載入 MOD 的舊選項連續兩次漏讀**：只在原版兩次讀主檔都剛好漏掉同一筆、本補丁自己的兩次讀取卻完整時發生，
+  這一筆會被當成 MOD 自己遷移刪掉，存檔後不見；這個 MOD 已不再登記這個選項。
+- **在 42.23 先用過 0.29.0 再升級**：0.29.0 在 42.23 會把主檔讀寫分到 `mod_storage/minidoracatfixesfor42/ModOptions.ini`
+  這份同名私檔（引擎把舊 API 改導到 MOD 私有儲存），本版不讀也不刪它。若 0.29.0 當時已在新位置寫過備份，那份是私檔的
+  內容、可能比主檔舊；主檔還在時只用來補整個不見的 MOD，第一次成功 load 後就換成主檔的內容。
 - textentry 的值若剛好含「型別`|x|y|`合法值」形狀的字串，會被當成黏行切開（實務上沒見過）。
 - save 期間內層包裝若改動 OtherOptions，改動會隨換回原表而丟失（已知 MOD 都沒有這樣做）。
 
 ### 驗證
 
 `lua scripts/test_modoptions_persist.lua`（`PZ_HOME` 指向對應遊戲目錄）照載原版 `client/PZAPI/ModOptions.lua` 與 `shared/luautils.lua`，
-記憶體檔案系統照 `LuaManager.java:5936-5964`、`:6727-6763`（副檔名白名單、`FileOutputStream` 一開就截斷、`BufferedReader.readLine`
-三種行尾）。涵蓋：黏行第一筆屬已註冊／未註冊兩種（含七種型別、科學記號、multipletickbox 結尾空格；值套上、檔案一筆一行、
+記憶體檔案系統照 42.23 的 `GameFile`（`lines`／`writer`／`exists`）與 `ModStorage`（`exists`、`reader` 都經 `existingFile`
+先找現行根、再找舊根 `Zomboid/Lua/`；`writer` 只寫現行根），舊 API 照 `LuaManager.java:6010-6013`、`:6700-6704` 改導到私有儲存
+（副檔名白名單、`FileOutputStream` 一開就截斷、`BufferedReader.readLine` 三種行尾）。涵蓋：黏行第一筆屬已註冊／未註冊兩種（含七種型別、科學記號、multipletickbox 結尾空格；值套上、檔案一筆一行、
 下次 save 一筆一行、換場次值仍在；各有原版對照組）、save 先於 load（沒有 MOD 選項時不清空且可重入；有選項時寫記憶體裡的值、
 檔案舊值不重複寫回、相同行去重）、無黏行（load 不改寫檔案；只有已註冊行時與原版位元組相同；有未註冊行時只差 `\r\n`）、EquipmentUI 的
-load 包裝照抄、在本補丁內層／外層 × 舊行獨立／黏住四種組合都找到並移除舊行、combobox→slider `.selected` 訊號（獨立行與黏行）、
+load 包裝照抄、在本補丁內層／外層 × 舊行獨立／黏住／在檔尾六種組合都找到並移除舊行且照常儲存、combobox→slider `.selected` 訊號（獨立行與黏行）、
 切不出合法筆數不改檔、寫入被靜默丟掉時寫回原內容且不做第二次 load、修補讀檔拋錯與準備 OtherOptions 拋錯都保留原檔、原 save
 拋錯照樣外洩且 OtherOptions 換回、形狀不符 `NOT installed`、重複載入不疊包裝；另把原版 `:287` 改成補換行模擬官方先修一半，
 驗證未註冊行之後只多一個空行、連存三次不會越存越多。備份：第一次 load 就建立且不改寫檔案、load 過的 save 讓備份跟上、原版

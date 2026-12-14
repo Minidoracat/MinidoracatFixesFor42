@@ -6,7 +6,7 @@
 
 - **改為支援 Build 42.23.0 正式版，需要 42.23.0 以上**：還在 42.22 的遊戲啟用不了這一版。伺服器與玩家更新遊戲後再更新本 MOD 即可，設定與存檔不受影響。
 
-  > 技術要點：`versionMin` 提到 42.23.0；`MDFX_ModOptionsPersist` 移除 42.22 的讀寫分支，主檔只走 `GameFile.MOD_OPTIONS`、備份只走 `getModStorage`，42.22 留在 `Zomboid/Lua/` 的舊備份由 `ModStorage` 的舊根回讀接手。其餘修復在 42.23.0 正式版重新對版，原版前提都還在。
+  > 技術要點：`versionMin` 提到 42.23.0；`MDFX_ModOptionsPersist` 移除 42.22 的讀寫分支，主檔只走 `GameFile.MOD_OPTIONS`、備份只走 `getModStorage`，42.22 留在 `Zomboid/Lua/` 的舊備份由 `ModStorage` 的舊根回讀接手。其餘修復在 42.23.0 正式版重新對版：`MDFX_ReloadSpeedGuard`、`MDFX_ClothingExtraGuard` 的原版缺陷官方已補、退場條件成立，本版暫留；其他修復的原版前提都還在。另修 RC4 分支新加的漏讀判定：EquipmentUI 這類 MOD 遷移後刪掉的自家舊選項剛好在檔尾時，不再每次都判成漏讀而停止儲存（0.29.0 沒有這個判定，玩家層不另列）。
 
 ### 修正
 
