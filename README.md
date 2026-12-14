@@ -38,7 +38,7 @@ TimedAction／多人同步修復）的分工是**發佈管道**，不是端別�
 | `MDFX_FarmingGosPrune` | server | 原版把載入過的每株作物（枯死、被踩爛、已收成的也算）永久留在 `gos_farming.bin`；檔案超過引擎固定的 10 MiB 存檔緩衝時被截成 0 byte，下次開機整個農作物系統清空。沒人的區域裡這類作物暫時移出存檔，區域載入時從地圖物件原樣重建；原版失去登記後回不來的踩爛／已收成作物也一併重新登記 |
 | `MDFX_FarmingClockBackup` | server | `gos_farming.bin` 讀不到時農作物時鐘 `hoursElapsed` 歸零；每 10 遊戲分鐘另存一份，讀檔失敗時還原 |
 | `MDFX_FarmingStallHeal` | server | 時鐘歸零後重新登記的作物帶著舊時鐘的 `nextGrowing`，卡住不長（原版補救只在 `stateToIsoObject`，下雨或澆水就失效）；定期檢查時把遠到不可能的 `nextGrowing` 拉回 |
-| `MDFX_ModOptionsPersist` | client | 原版儲存時會把沒載入的 MOD 設定黏在一起，主選單沒建立選項就按套用還可能清空整份檔案。讀取時拆開黏行，儲存前保留未註冊的設定；整個 MOD 的設定不見時從備份補回。兩版共用主檔都是 `Zomboid/Lua/ModOptions.ini`，42.23 只有 Fixes 的備份改存到 `Zomboid/mod_storage/minidoracatfixesfor42/`。重設前請先看 `docs/fixes.md` 的備份說明。 |
+| `MDFX_ModOptionsPersist` | client | 原版儲存時會把沒載入的 MOD 設定黏在一起，主選單沒建立選項就按套用還可能清空整份檔案。讀取時拆開黏行，儲存前保留未註冊的設定；整個 MOD 的設定不見時從備份補回。主檔是遊戲共用的 `Zomboid/Lua/ModOptions.ini`；Fixes 的備份存在 `Zomboid/mod_storage/minidoracatfixesfor42/`，從 42.22 升級、新位置還沒有備份時沿用 `Zomboid/Lua/` 的舊備份。重設前請先看 `docs/fixes.md` 的備份說明。 |
 | `MDFX_HutchNullSlotGuard` | client | 42.21 的 `IsoHutch.removeFromWorld` 對雞舍每一格的值呼叫 `removeFromUpdateLists()`、沒有 null 檢查，而多人客戶端自己的動物同步會在格位留下 null（母雞進巢箱下蛋、換格；`NetworkPlayerAI.parse`、`AnimalUpdatePacket.parse`）。走路、開車離開或傳送讓雞舍所在的 chunk 卸載時 NPE，玩家被踢回主選單。每幀把已登記雞舍的 null 格移除；只在多人客戶端執行，附近沒有雞舍時不做事。42.22 官方已修掉 NPE，null 格仍會留下：本修復保留，讓雞舍「已滿」判斷與畜牧區動物數不算 null 格 |
 | `MDFX_GosDuplicateNewGuard` | client | 伺服器把連線加進廣播表，比打包連線清單（全域物件的整份清單）早了一段登入驗證（Steam 實測約 2 秒）；這段時間新增的作物、營火等全域物件同時出現在清單與延後的新增封包，原版 `CGlobalObjectSystem:newLuaObjectAt`（`CGlobalObjectSystem.lua:69-72`）不容許同座標已有物件，玩家進遊戲那一刻每個各跳兩條錯誤（`already an object at`＋`getModData of non-table`；資料沒壞，Java 照樣寫入）。`MDFX_FarmingGosPrune` 在區域載入時整批重建作物，讓它從零星變成一次數十條。同座標已有物件就沿用，伺服器送來的資料照原版寫入 |
 | `MDFX_FarmingDestroyResync` | client＋server（只在多人作用；伺服器那支是 `MDFX_FarmingDestroyResyncServer.lua`） | 多人客戶端每次車輛更新都檢查車周的作物，`GlobalObject.destroyThisObject`（`GlobalObject.java:85-98`）只看客戶端全域物件的 `state` 是不是 `destroyed`，否則送 `destroy`（`CFarmingSystem.lua:176-183`）。農作系統沒設 objectSyncKeys，伺服器的作物狀態只寫進地圖物件、不寫客戶端全域物件，所以車停在伺服器早就踩爛的作物上時，每幀每格都再送一次；正式服取樣伺服器主執行緒 22.6% 在處理它（其中 16.7% 是別的 MOD 對每個農作指令的權限判定）。客戶端送之前用原版 `getLuaObjectOnSquare` 從地圖物件抄一次伺服器狀態，已經 destroyed 就不送，之後 Java 直接短路；伺服器在 `SFarmingSystem:OnClientCommand` 對已 destroyed（地圖物件也是）的作物直接返回（排在別的 MOD 包在指令外的檢查之前），並每株每個 1 秒視窗最多補送一次地圖物件 modData 給附近的連線。原版本來就停不下來，與 `MDFX_FarmingSyncDedupe` 無關 |
@@ -114,7 +114,7 @@ python scripts\check_vanilla_alignment.py
 ## MOD 資訊
 
 - **Mod ID:** `MinidoracatFixesFor42`
-- **支援版本:** Build 42.20.4+
+- **支援版本:** Build 42.23.0+
 - 單人／多人皆可用（多人由伺服器啟用）
 
 ### 發布到 Workshop

@@ -32,7 +32,8 @@ MOD 的設定就黏成一行；下次進遊戲那些 MOD 的設定回到預設�
 3. 本 session 還沒有 load 過就 save（OtherOptions 還是原版檔案建立時那張表）：先把檔案
    裡沒註冊的行（黏行先拆開）接在 OtherOptions 後面一起寫回，已註冊的跳過、完全相同的
    行去重。已註冊選項在記憶體裡的值不動——有 MOD 會程式設定值後直接 save。
-4. 備份：ModOptions_MDFX_backup.ini 在 42.22 的 Lua/，42.23 寫到 Fixes 私有目錄。每次 load 對完
+4. 備份：ModOptions_MDFX_backup.ini 寫到 Fixes 私有目錄（getModStorage）；42.22 留在 Lua/ 的舊備份
+   由 ModStorage 先查新根、再查舊根接手讀取（ModStorage.java:217-233），內容變了才寫到新根。每次 load 對完
    檔案、每次 load 過之後的 save，內容不同就照抄一份（同樣寫入讀回比對，不符就寫回上一份）。
    load 時某個 MOD 在 ModOptions.ini 裡一筆都沒有、備份裡有，就把備份裡它的每一筆接到檔尾，
    改寫成功再 load 一次。只補整個不見的 MOD：檔案裡還有它任何一筆就以檔案為準，MOD 自己移除
@@ -63,16 +64,13 @@ local function warnOnce(key, message)
     print("[MinidoracatFixes] MDFX_ModOptionsPersist " .. message)
 end
 
--- RC4 原版 ModOptions.lua:260,296 仍讀寫 Lua/；MOD 的一般檔案 API 卻已改指私有目錄。
+-- 原版 ModOptions.lua:260,296 讀寫 Lua/ 的主檔；MOD 的一般檔案 API 指向私有目錄，主檔只能走 GameFile。
 local main = GameFile ~= nil and GameFile.MOD_OPTIONS ~= nil and GameFile.MOD_OPTIONS
-local private = getModStorage ~= nil
 local api = type(PZAPI) == "table" and PZAPI.ModOptions
 if type(api) ~= "table" or type(api.load) ~= "function" or type(api.save) ~= "function"
     or type(api.OtherOptions) ~= "table" or type(api.Dict) ~= "table"
-    or (main and (type(main.lines) ~= "function" or type(main.writer) ~= "function" or type(main.exists) ~= "function"))
-    or (private and (not main or type(getModStorage) ~= "function"))
-    -- compat-4222: 穩定後刪舊 API 檢查，保留上面的主檔與私有備份檢查並要求兩者都存在。
-    or (not private and (type(cacheFileExists) ~= "function" or type(getFileReader) ~= "function" or type(getFileWriter) ~= "function")) then
+    or not main or type(main.lines) ~= "function" or type(main.writer) ~= "function" or type(main.exists) ~= "function"
+    or type(getModStorage) ~= "function" then
     warnOnce("shape", "NOT installed: vanilla PZAPI.ModOptions shape changed; re-check docs/fixes.md")
     return
 end
@@ -161,16 +159,7 @@ local function readLines(reader)
     if ok then return result end
 end
 
--- compat-4222: 穩定後刪這個 helper，保留 ModStorage 自行回讀舊根。
-local function readLegacy(name)
-    local exists = cacheFileExists(name)
-    if not exists then return exists end
-    return readLines(getFileReader(name, false))
-end
-
 local function readMain()
-    -- compat-4222: 穩定後刪這一行，保留 GameFile。
-    if not main then return readLegacy(FILE) end
     local exists = main:exists()
     if not exists then return exists end
     local list = main:lines()
@@ -189,8 +178,6 @@ local function readMain()
 end
 
 local function readBackup()
-    -- compat-4222: 穩定後刪這一行，保留私有備份與舊根回讀。
-    if not private then return readLegacy(BACKUP) end
     local storage = getModStorage()
     local exists = storage:exists(BACKUP)
     if not exists then return exists end
@@ -198,15 +185,11 @@ local function readBackup()
 end
 
 local function mainWriter()
-    if main then return main:writer() end
-    -- compat-4222: 穩定後刪這一行，保留 GameFile。
-    return getFileWriter(FILE, true, false)
+    return main:writer()
 end
 
 local function backupWriter()
-    if private then return getModStorage():writer(BACKUP) end
-    -- compat-4222: 穩定後刪這一行，保留私有備份。
-    return getFileWriter(BACKUP, true, false)
+    return getModStorage():writer(BACKUP)
 end
 
 local function sameLines(a, b)

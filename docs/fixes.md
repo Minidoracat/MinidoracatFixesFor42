@@ -4,18 +4,18 @@
 「可退場」= 官方哪天修好了，就從 MOD 移除該檔並在此標記為已退場。
 各節項目表的「官方回報」列是我們在 TIS 官方論壇的回報：`#` 後是論壇串編號；「留言」是在既有的串（多半是別人開的）裡回帖，連結直接開到那則。沒有這一列＝我們還沒回報。
 
-## 42.23.0 RC4 預對版（2026-12-13）
+## 42.23.0 正式版對版（2026-12-14）
 
-比對 42.22.2 和 42.23.0 RC4 專用伺服器的原版程式，**不代表 42.23 客戶端或多人遊戲已驗收**。`scripts/check_vanilla_alignment.py` 依遊戲本身的版本選擇檢查條件；不能用舊版貼圖包替新版驗收。
+Steam 108600 public build 27379912（42.23.0，revision `bda9fe80f6`，jar SHA-256 `88987df1…e436f`）。和 RC4（07fd1381b1）比：原版 `media/lua` 全部相同，Java 只有版本字串（`Core.java:156-176`、`MainScreenState.java:305-315`、`GameServer.java:496-497`），所以下表 RC4 判讀照樣成立；`check_vanilla_alignment.py` 在本機客戶端 249 條全部對齊，含 `MDFX_MissingFloorTexture` 的同版貼圖包（14 張仍缺、8 張替代都在）。本版起只支援 42.23.0（`versionMin`），檢查工具與 `MDFX_ModOptionsPersist` 刪掉 42.22 的分支。
 
-| 修復 | 原版改動與處置 | RC4 依據 |
+| 修復 | 原版改動與處置 | 依據（42.23.0） |
 |---|---|---|
-| `MDFX_ReloadSpeedGuard` | 原先三處缺值檢查已補。保留 42.22 的保護，等正式版原版對照再評估退場。 | `ISReloadWeaponAction.lua:95,100,102` |
-| `MDFX_ClothingExtraGuard` | 原先的取值行仍在，但現在先檢查換裝動作及物品。列退場候選，不再只憑取值行判定仍有缺陷。 | `ISClothingExtraAction.lua:83-85,139-145` |
+| `MDFX_ReloadSpeedGuard` | 三處缺值檢查官方已補，兩條退場條件都成立；守衛包原函式、原版不再拋錯時完全透傳。是否標成已退場（五處同步）待決定，這版保留現役。 | `ISReloadWeaponAction.lua:95,100,102` |
+| `MDFX_ClothingExtraGuard` | `complete()` 入口已先呼叫 `isValid()`（同款 nil 判準），退場條件成立；守衛在 `self.item` 為 nil 時先回 false，結果與原版相同、只多一行診斷。處置同上。 | `ISClothingExtraAction.lua:5-6,83,139-144` |
 | `MDFX_DeathSync`、`MDFX_SleepThermoGuard`、`MDFX_StaleFallGuard` | 伺服器玩家清單改以 `List` 宣告，仍建立 `ArrayList`；存活時數更新與 Lua 取得線上玩家的路徑都在，保留修正。 | `GameTime.java:533-537`、`GameServer.java:3477-3496`、`LuaManager.java:4584-4588` |
 | `MDFX_StaleWornGuard` | 仍在地上或容器裡的物品不再一律移出更新清單，重複登記會去重。伺服器現在只傳給該位置的相關連線，不再廣播給所有人。保留原版同步路徑，正式版要測離開後再靠近。 | `IsoGameCharacter.java:3482-3522`、`InventoryItem.java:5067-5086`、`IsoCell.java:717-724`、`IsoPlayer.java:8752-8756`、`INetworkPacket.java:174-190` |
 | `MDFX_VehicleActionGuard` | 抽油選單可指定容器與清單，動作多兩個卸下旗標。原有欄位、油管與走到車旁的條件仍在，保留檢查。 | `ISVehiclePartMenu.lua:270-290`、`ISTakeGasolineFromVehicle.lua:95-102,165-180` |
-| `MDFX_MissingFloorTexture` | 圖塊定義和引擎路徑仍在；專服沒有客戶端貼圖包，尚不能判定 14 張缺圖是否補回及 8 張替代圖是否仍可用。 | 須以同版客戶端的 `media/texturepacks/` 驗收 |
+| `MDFX_MissingFloorTexture` | 圖塊定義和引擎路徑仍在；同版客戶端貼圖包 14 張仍缺、8 張替代貼圖都在，保留修正。 | `media/texturepacks/*.pack`（共 46175 張） |
 
 ## 42.22.2 對版（2026-11-10）
 
@@ -1466,7 +1466,7 @@ marker），某一個形狀變了只影響它自己。
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `client/Fixes/MDFX_ModOptionsPersist.lua` |
-| 影響版本 | Build 42.21.0 至 42.23 RC4；RC4 變更檔案入口，兩個原版缺陷仍在 |
+| 影響版本 | Build 42.21.0 至 42.23.0；42.23 變更檔案入口，兩個原版缺陷仍在（本 MOD 42.23.0-0.29.1 起只支援 42.23.0 以上） |
 | 端 | 純客戶端（選項檔在每位玩家自己的 `Zomboid/Lua/ModOptions.ini`；dedicated server 對 `client/` 只算 checksum） |
 | 狀態 | **現役**（42.21.0-0.12.0 起；備份補回整個不見的 MOD 42.21.0-0.15.1 起） |
 | 官方回報 | [#103593](https://theindiestone.com/forums/topic/103593-x/)（2026-12-01 開串） |
@@ -1520,10 +1520,11 @@ AutoDrive 全部 19 個選項、CleanUI、Economy、NoticeBoard、MirageWardrobe
    可能還是預設值）；save 之後讀不到檔案、讀到空的也不更新。主選單沒有啟用本 MOD 時觸發 3 照樣發生，由下次有本 MOD 的 load
    補回——之前只能要求玩家在主選單也啟用本 MOD。
 
-**兩版的檔案位置**：遊戲共用的主檔一直是 `Zomboid/Lua/ModOptions.ini`。42.22 用 `getFileReader`／`getFileWriter`；
-42.23 RC4 原版 `ModOptions.lua:260,296` 換成 `GameFile.MOD_OPTIONS`。本補丁拆行、還原、驗寫、尚未 load 就 save、存後更新備份都以這份為準。
-`mod_storage/` 內同名的 `ModOptions.ini` 不是遊戲主檔，不讀寫、不拿來合併。Fixes 備份在 42.22 是 `Zomboid/Lua/ModOptions_MDFX_backup.ini`；
-42.23 用 `getModStorage()` 寫 `Zomboid/mod_storage/minidoracatfixesfor42/ModOptions_MDFX_backup.ini`。新檔不存在才由引擎回讀舊位置，
+**檔案位置**：遊戲共用的主檔是 `Zomboid/Lua/ModOptions.ini`，42.23 原版 `ModOptions.lua:260,296` 用 `GameFile.MOD_OPTIONS` 存取；
+本補丁拆行、還原、驗寫、尚未 load 就 save、存後更新備份都只走這個入口，少了 `GameFile.MOD_OPTIONS` 或 `getModStorage` 就不安裝。
+`mod_storage/` 內同名的 `ModOptions.ini` 不是遊戲主檔，不讀寫、不拿來合併。Fixes 備份用 `getModStorage()` 寫
+`Zomboid/mod_storage/minidoracatfixesfor42/ModOptions_MDFX_backup.ini`；42.22 時代的 `Zomboid/Lua/ModOptions_MDFX_backup.ini`
+在新檔不存在時由引擎回讀（`ModStorage.java:217-233`），
 讀到不會搬檔；內容改變才整份寫入新位置並驗證，舊檔留作核對，不雙寫。新備份已有檔案但空白、無法讀取或有不完整的記錄，整份停用、不覆蓋；
 先退出遊戲，保存主檔和兩處備份，核對後再以完整可信的副本回復。不要直接刪新檔逼它讀舊檔。
 唯一可重試的是本次執行剛從無到有建立的空備份：下次儲存時確認仍是空的才重試。已存在的空檔不適用。
@@ -1577,7 +1578,7 @@ load，那時本 MOD 已裝好。
   UI 的私有備份逐筆補回，不靠本 MOD。
 - **全部重設**：退出遊戲，另存並移走主檔與上述兩處 Fixes 備份。有使用 UI 時也移走 `Zomboid/Lua/MinidoracatUI/`
   和 `Zomboid/mod_storage/minidoracatuifor42/MinidoracatUI/` 下的 `ModOptions_*.ini`，不移動其他資料。
-- **讀取限制**：RC4 `GameFile.java:42-57` 遇到 I/O 例外會記錄後回傳已讀部分。合法的前幾行或空結果可能無法與完整檔案區分；
+- **讀取限制**：42.23 `GameFile.java:42-57` 遇到 I/O 例外會記錄後回傳已讀部分。合法的前幾行或空結果可能無法與完整檔案區分；
   兩次讀取不一致就停止，但若兩次都只讀到一樣的部分，仍無法分辨。原版 save 後若行數不符不更新備份；只在確定本次少寫、
   主檔逐行等於備份開頭且再次讀取沒變時才補回。看到讀寫錯誤應先退出並另存主檔和兩處備份，不要反覆套用。
 - **比本 MOD 先載入、在檔案載入時就 load 並把值記進變數的 MOD**：補回的那一場仍照預設，下次進遊戲才跟上（選項值本身已補回）。
@@ -1601,7 +1602,7 @@ load 包裝照抄、在本補丁內層／外層 × 舊行獨立／黏住四種�
 舊行不復活、load 前的 save 不更新備份、save 後讀不到檔案或讀檔拋錯都不洗掉備份（後者 save 不外洩）、備份寫入被丟時寫回上一份。
 
 **mutation 驗證**（`lua scripts/test_modoptions_persist.lua --mutants`）：檢查拆行、只補整個 MOD、讀寫失敗保全、預修復、
-首次還原與 save 後更新。RC4 另測同名私檔反值、只有舊根、兩根相反、現根空白或損毀、改值後兩次重新載入。
+首次還原與 save 後更新，另測同名私檔反值、只有舊根、兩根相反、現根空白或損毀、改值後兩次重新載入。
 
 實機 E2E（`fixes-e2e` 的 `modoptions-sp`，2026-10-02，42.21.0）：
 

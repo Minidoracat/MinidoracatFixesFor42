@@ -2,8 +2,9 @@
 -- 用法（repo 根目錄）： lua scripts/test_modoptions_persist.lua [--mutants]
 --
 -- 照載本機遊戲的原版 client/PZAPI/ModOptions.lua 與 shared/luautils.lua（PZ_HOME 可改安裝目錄），
--- 檔案系統用記憶體 stub：getFileWriter 只收 ini 等副檔名（LuaManager.java:6728）、寫入在 close 時落盤；
--- getFileReader 照 BufferedReader.readLine（\r\n、\n、\r 都算行尾，回傳不含行尾），createIfNull 建空檔。
+-- 檔案系統用記憶體 stub：主檔走 GameFile.MOD_OPTIONS、備份走 getModStorage（新根缺檔時讀舊根 legacy/）；
+-- writer 只收 ini 等副檔名、寫入在 close 時落盤；reader 照 BufferedReader.readLine（\r\n、\n、\r 都算行尾，
+-- 回傳不含行尾）。其他 MOD 用的 getFileReader／getFileWriter 照 42.23 指向它的私檔。
 -- 驗證：
 --   * 黏行第一筆屬已註冊／未註冊兩種：值套上、檔案改成一筆一行、下次 save 一筆一行（對照組：原版丟值）
 --   * save 先於 load：主選單沒有 MOD 選項時不清空；有選項時不改已註冊選項在記憶體裡的值、不重複、可重入
@@ -32,7 +33,7 @@ end
 
 local SOURCES = { fix = readFile(FIX) }
 local VANILLA_MODOPTIONS = readFile(VANILLA .. "client/PZAPI/ModOptions.lua")
-local RC4 = VANILLA_MODOPTIONS:find("GameFile.MOD_OPTIONS", 1, true) ~= nil
+assert(VANILLA_MODOPTIONS:find("GameFile.MOD_OPTIONS", 1, true), "vanilla ModOptions.lua does not use GameFile.MOD_OPTIONS (need 42.23+)")
 local MAIN, PRIVATE = "ModOptions.ini", "private/ModOptions.ini"
 local VANILLA_LUAUTILS = readFile(VANILLA .. "shared/luautils.lua")
 -- 官方若在 :287 補上換行（可退場條件之一）的模擬版
@@ -119,7 +120,7 @@ local function resetEnv()
             close = function() end,
         }
     end
-    if RC4 then
+    do
         local storage = {}
         local function source(name)
             if disk[name] ~= nil then return name end
@@ -164,9 +165,6 @@ local function resetEnv()
             io_stats.legacy = true
             return writer(name == MAIN and PRIVATE or name, create, append)
         end
-    -- compat-4222: 穩定後刪舊版 stub，保留現／舊根各自獨立的 RC4 測試。
-    else
-        getFileReader, getFileWriter = reader, writer
     end
     luautils = {}
     assert(load(VANILLA_LUAUTILS, "=luautils.lua"))()
@@ -834,7 +832,7 @@ local function runSuite(srcs, quiet)
         end
     end
 
-    if RC4 then
+    do
         section("[15] 原版主檔、私有同名檔、兩代備份")
         resetEnv()
         local poison = "tickbox|Poison|g|false\r\ntickbox|GoneMod|g|false\r\n"
@@ -878,9 +876,8 @@ local function runSuite(srcs, quiet)
         check("15 隔離環境缺共用檔 API 不裝", not PZAPI.ModOptions.MDFX_ModOptionsPersist and printCount("NOT installed") == 1)
         resetEnv()
         getModStorage = nil
-        disk[PRIVATE], disk[MAIN] = poison, BASE
-        session(true); PZAPI.ModOptions:save()
-        check("15 共用檔能力獨立於私有儲存", disk[MAIN] == s3 and disk[PRIVATE] == poison)
+        session(true)
+        check("15 缺私有儲存 API 不裝", not PZAPI.ModOptions.MDFX_ModOptionsPersist and printCount("NOT installed") == 1)
     end
     return checks, failures
 end
@@ -943,22 +940,17 @@ local MUTANTS = {
     { name = "原版短讀不重載", from = "if ok and not complete then", to = "if false then" },
     { name = "原版再次漏讀仍准寫", from = "if not ok or not complete then", to = "if false then" },
     { name = "只核對整個未登記的 MOD", from = "if not owner or not owner.dict[opt] then", to = "if not owner then" },
+    { name = "主檔讀到私檔", from = "local list = main:lines()", to = "do return readLines(getFileReader(FILE, false)) end local list = main:lines()" },
+    { name = "GameFile 短讀不複核", from = "local check = main:lines()", to = "local check = list" },
+    { name = "備份沿用舊 writer", from = "return getModStorage():writer(BACKUP)", to = "return getFileWriter(BACKUP, true, false)" },
+    { name = "備份沿用舊 reader", from = "return readLines(storage:reader(BACKUP))", to = "return readLines(getFileReader(BACKUP, false))" },
+    { name = "主檔寫入私檔", from = "return main:writer()", to = "return getFileWriter(FILE, true, false)" },
+    { name = "少了主檔 API 仍安裝", from = "or not main or type(main.lines)", to = "or main and type(main.lines)" },
+    { name = "少了私有 API 仍安裝", from = "    or type(getModStorage) ~= \"function\" then", to = "    then" },
+    { name = "備份不讀舊根", from = "local exists = storage:exists(BACKUP)", to = "local exists = false" },
+    { name = "私檔查詢失敗當不存在", from = "local exists = storage:exists(BACKUP)", to = "local exists = storage:exists(BACKUP) or false" },
+    { name = "主檔查詢失敗當不存在", from = "local exists = main:exists()", to = "local exists = main:exists() or false" },
 }
-if RC4 then
-    MUTANTS[#MUTANTS + 1] = { name = "主檔讀到私檔", from = "if not main then return readLegacy(FILE) end", to = "if true then return readLegacy(FILE) end" }
-    MUTANTS[#MUTANTS + 1] = { name = "GameFile 短讀不複核", from = "local check = main:lines()", to = "local check = list" }
-    MUTANTS[#MUTANTS + 1] = { name = "備份沿用舊 writer", from = "if private then return getModStorage():writer(BACKUP) end", to = "" }
-    MUTANTS[#MUTANTS + 1] = { name = "備份沿用舊 reader", from = "return readLines(storage:reader(BACKUP))", to = "return readLines(getFileReader(BACKUP, false))" }
-    MUTANTS[#MUTANTS + 1] = { name = "主檔寫入私檔", from = "if main then return main:writer() end", to = "" }
-    MUTANTS[#MUTANTS + 1] = { name = "主檔誤以私有 API 判斷", from = "GameFile ~= nil and GameFile.MOD_OPTIONS ~= nil", to = "getModStorage ~= nil and GameFile ~= nil" }
-    MUTANTS[#MUTANTS + 1] = { name = "少了主檔 API 仍安裝", from = "not main or type(getModStorage)", to = "type(getModStorage)" }
-    MUTANTS[#MUTANTS + 1] = { name = "備份不讀舊根", from = "local exists = storage:exists(BACKUP)", to = "local exists = false" }
-    MUTANTS[#MUTANTS + 1] = { name = "私檔查詢失敗當不存在", from = "local exists = storage:exists(BACKUP)", to = "local exists = storage:exists(BACKUP) or false" }
-    MUTANTS[#MUTANTS + 1] = { name = "主檔查詢失敗當不存在", from = "local exists = main:exists()", to = "local exists = main:exists() or false" }
--- compat-4222: 穩定後刪舊版 exists 突變；保留兩個 RC4 入口的故障注入。
-else
-    MUTANTS[#MUTANTS + 1] = { name = "舊版查詢失敗當不存在", from = "local exists = cacheFileExists(name)", to = "local exists = cacheFileExists(name) or false" }
-end
 
 local function replaceOnce(src, from, to)
     local s, e = src:find(from, 1, true)

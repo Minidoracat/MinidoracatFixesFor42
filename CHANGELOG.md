@@ -1,6 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [42.23.0-0.29.1] - 2026-12-14
+
+### 變更
+
+- **改為支援 Build 42.23.0 正式版，需要 42.23.0 以上**：還在 42.22 的遊戲啟用不了這一版。伺服器與玩家更新遊戲後再更新本 MOD 即可，設定與存檔不受影響。
+
+  > 技術要點：`versionMin` 提到 42.23.0；`MDFX_ModOptionsPersist` 移除 42.22 的讀寫分支，主檔只走 `GameFile.MOD_OPTIONS`、備份只走 `getModStorage`，42.22 留在 `Zomboid/Lua/` 的舊備份由 `ModStorage` 的舊根回讀接手。其餘修復在 42.23.0 正式版重新對版，原版前提都還在。
 
 ### 修正
 
