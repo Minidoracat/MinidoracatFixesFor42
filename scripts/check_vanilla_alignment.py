@@ -794,7 +794,7 @@ FIXES = [
         "name": "MDFX_ModOptionsPersist（42.22 舊備份靠 ModStorage 回讀舊根）",
         "class": "zombie.Lua.ModStorage",
         "depends": [
-            # 舊根＝Zomboid/Lua/（getLuaCacheDir）；轉紅＝官方拿掉舊根回讀，42.22 的備份會讀不到
+            # 舊根＝Zomboid/Lua/（getLuaCacheDir）；轉紅要人工核對舊根回讀與現行根優先的順序（42.22 的備份靠這段才讀得到）
             r"static zombie\.Lua\.ModStorage forMod\(java\.lang\.String\);(?:(?!\n  \S)[\s\S])*?"
             r"// Method zombie/Lua/LuaManager\.getLuaCacheDir:",
             r"private java\.io\.File existingFile\(java\.lang\.String\);(?:(?!\n  \S)[\s\S])*?// Method legacyFile:",

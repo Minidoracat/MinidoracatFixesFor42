@@ -1564,8 +1564,8 @@ load，那時本 MOD 已裝好。
 `restored N records of M mod(s) missing from ModOptions.ini (backup ModOptions_MDFX_backup.ini)`、
 `glued line N has an unrecognised record; file left unchanged`、`rewrite not verified`（區分 `previous lines verified` 與 `no verified rollback`）。
 讀修主檔失敗或無法準備未註冊的行時停止儲存，不讓原版截斷檔案；重讀成功後才恢復。更新備份失敗不影響已修好主檔的再次載入。
-原版 load 本身若少讀了檔尾的未註冊行，會再經原包裝鏈載入一次。重載後仍不見的行若屬於已載入 MOD 的舊選項
-（例如 EquipmentUI 遷移後刪掉自己的 `EQUIPMENT_UI_SCALE_INDEX`），當成那個 MOD 自己刪的、照常允許儲存；
+原版 load 本身若少讀了檔尾的未註冊行，會再經原包裝鏈載入一次。第一次就不見、重載後仍不見的行若屬於已載入 MOD 的舊選項
+（例如 EquipmentUI 遷移後刪掉自己的 `EQUIPMENT_UI_SCALE_INDEX`），當成那個 MOD 自己刪的、照常允許儲存（第一次讀得到、重載才不見的照樣算漏讀）；
 否則它剛好是最後一筆未登記行時，每次 load 都會判成漏讀而永遠不准存。整個 MOD 都沒登記的行仍不見時不更新備份，也不允許儲存；
 不把其他 MOD 已經遷移移除的行直接塞回記憶體。此時請保留檔案、確認能完整讀取後重開，不能只反覆按套用。
 

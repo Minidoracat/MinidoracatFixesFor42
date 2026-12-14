@@ -145,7 +145,9 @@ local function resetEnv()
         } }
         iter = function(list)
             return function(_, i)
-                if i == 1 and fault.shortLoad then
+                if i == 1 and fault.shortLoad == "second" then
+                    fault.shortLoad = "once" -- 這次讀完整，下一次原版 load 才短讀
+                elseif i == 1 and fault.shortLoad then
                     if fault.shortLoad == "once" then fault.shortLoad = nil end
                     return
                 end
@@ -473,6 +475,18 @@ local function runSuite(srcs, quiet)
                 and hasLine(s5, "tickbox|GoneMod|g|true"), s5)
         end
     end
+    -- 第一次讀到的已載入 MOD 舊選項（A.late），重載那次才短讀不見，不能當成遷移刪除
+    resetEnv()
+    local mixed5 = "tickbox|A|a|true\r\ntickbox|A|late|true\r\n" .. LEGACY_LINE .. "\r\n"
+    local bk5 = "ModOptions_MDFX_backup.ini"
+    disk[MAIN], disk[bk5] = mixed5, mixed5
+    session(true, installEquipmentUI, nil)
+    PZAPI.ModOptions:create("A", "A"):addTickBox("a", "a", false)
+    fault.shortLoad = "second"
+    PZAPI.ModOptions:load()
+    PZAPI.ModOptions:save()
+    check("5 重載那次才短讀，不放行第一次讀到的舊選項", disk[MAIN] == mixed5 and disk[bk5] == mixed5
+        and printCount("could not confirm all other options loaded") == 1, disk[MAIN])
 
     -- 6 combobox → slider 的 .selected 訊號
     section("[6] 舊 combobox 行 → 新 slider 的 .selected 遷移訊號")
@@ -948,7 +962,8 @@ local MUTANTS = {
     { name = "預修復時刷新備份", from = "local ready, _, _, previous = prepare()", to = "local ready, _, _, previous = prepare(); api:load()" },
     { name = "原版短讀不重載", from = "if ok and not complete then", to = "if false then" },
     { name = "原版再次漏讀仍准寫", from = "if not ok or not complete then", to = "if false then" },
-    { name = "只核對整個未登記的 MOD", from = "if not owner or (not afterReload and not owner.dict[opt]) then", to = "if not owner then" },
+    { name = "只核對整個未登記的 MOD", from = "if not owner or (not owner.dict[opt] and not (gone and gone[i])) then", to = "if not owner then" },
+    { name = "重載後放行第一次讀到的舊選項", from = "and not (gone and gone[i])) then", to = "and not gone) then" },
     { name = "主檔讀到私檔", from = "local list = main:lines()", to = "do return readLines(getFileReader(FILE, false)) end local list = main:lines()" },
     { name = "GameFile 短讀不複核", from = "local check = main:lines()", to = "local check = list" },
     { name = "備份沿用舊 writer", from = "return getModStorage():writer(BACKUP)", to = "return getFileWriter(BACKUP, true, false)" },
@@ -958,7 +973,7 @@ local MUTANTS = {
       from = "or not main or type(main.lines) ~= \"function\" or type(main.writer) ~= \"function\" or type(main.exists) ~= \"function\"",
       to = "or main and (type(main.lines) ~= \"function\" or type(main.writer) ~= \"function\" or type(main.exists) ~= \"function\")" },
     { name = "主檔少了 lines 仍安裝", from = "or not main or type(main.lines) ~= \"function\" or", to = "or not main or" },
-    { name = "重載後舊選項照樣鎖存檔", from = "pcall(loadedTail, lines, true)", to = "pcall(loadedTail, lines, false)" },
+    { name = "重載後舊選項照樣鎖存檔", from = "pcall(loadedTail, lines, gone)", to = "pcall(loadedTail, lines, false)" },
     { name = "少了私有 API 仍安裝", from = "    or type(getModStorage) ~= \"function\" then", to = "    then" },
     { name = "備份不讀舊根", from = "local exists = storage:exists(BACKUP)", to = "local exists = false" },
     { name = "私檔查詢失敗當不存在", from = "local exists = storage:exists(BACKUP)", to = "local exists = storage:exists(BACKUP) or false" },
