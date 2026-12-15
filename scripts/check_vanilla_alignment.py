@@ -3117,6 +3117,48 @@ end
         ],
     },
     {
+        "name": "MDFX_RaceCarRadio（賽車模板的 Radio 多了不存在的 init）",
+        "file": "media/scripts/generated/vehicles/vehicle_car_racecar_template.txt",
+        "crash": [
+            r"part\s+Radio\*\s*\{\s*lua\s*\{\s*create\s*=\s*Vehicles\.Create\.Radio_Racecar,\s*"
+            r"init\s*=\s*Vehicles\.Init\.Radio,\s*update\s*=\s*Vehicles\.Update\.Radio,\s*\}",
+        ],
+        "depends": [r"template\s*=\s*Radio,"],
+    },
+    *[
+        {
+            "name": f"MDFX_RaceCarRadio（RaceCar{number} 繼承賽車模板）",
+            "file": f"media/scripts/generated/vehicles/vehicle_car_racecar{number}.txt",
+            "depends": [rf"vehicle\s+RaceCar{number}\s*\{{\s*template!\s*=\s*CarRacecar,"],
+        }
+        for number in (12, 34, 58)
+    ],
+    {
+        "name": "MDFX_RaceCarRadio（原版建立與更新，補上 init 就退場）",
+        "file": "media/lua/server/Vehicles/Vehicles.lua",
+        "depends": [
+            r"function Vehicles\.Create\.Radio_Racecar\(vehicle, part\)\s*return\s*end",
+            r"function Vehicles\.Update\.Radio\(vehicle, part, elapsedMinutes\)",
+        ],
+        "exithint": [r"Vehicles\.Init\.Radio\b"],
+    },
+    {
+        "name": "MDFX_RaceCarRadio（依賴：LoadPart 只替換指定部件的 lua 表）",
+        "class": "zombie.scripting.objects.VehicleScript",
+        "depends": [
+            r"private .*? LoadPart\(" + N + r"// Method getPartById:" + N
+            + r"// Method LoadLuaFunctions:" + N + r"// Field zombie/scripting/objects/VehicleScript\$Part.luaFunctions:",
+        ],
+    },
+    {
+        "name": "MDFX_RaceCarRadio（依賴：初始化逐件查找 init）",
+        "class": "zombie.vehicles.VehicleParts",
+        "depends": [
+            r"public void initParts\(\);" + N + r"// String init\b" + N
+            + r"// Method zombie/vehicles/VehiclePart.getLuaFunction:" + N + r"// Method callLuaVoid:",
+        ],
+    },
+    {
         "name": "MDFX_MissingFloorTexture（貼圖包）",
         "pack": True,
         "absent": [f"floors_exterior_natural_01_{i}" for i in (0, 1, 2, 12, 13, 14, 18, 19, 24, 44, 48, 49, 50, 51)],

@@ -269,6 +269,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Scope[/b]: runs in each player's own game, in SP and MP. In MP players get it when the server updates the mod. The server draws nothing, so it isn't needed there. Removing the mod brings the black floors back; saves are unaffected.
 [*] [b]Retired[/b]: once vanilla puts these textures back in its texture packs; each one put back is left alone automatically, and the fix is removed once all are back.
 [/list]
+=== Race car radio error
+[h3]Vanilla race cars 12, 34 and 58 report an error when they spawn or load back in[/h3]
+[list]
+[*] [b]Symptom[/b]: you may see an error about a missing Vehicles.Init.Radio when you encounter one of these cars, and again when you leave the area and return. This message alone does not mean the car is broken.
+[*] [b]Cause[/b]: these cars request an extra radio setup step that vanilla never defines. The game reports the error and skips the step.
+[*] [b]Fix[/b]: when the world loads, remove only that invalid reference. Race cars still spawn without a radio, installed radios work as before, and ordinary cars are unchanged.
+[*] [b]Scope[/b]: singleplayer, multiplayer servers and clients. Skips cars with additional script definitions and leaves any existing callback alone. Logs at most one [MinidoracatFixes] MDFX_RaceCarRadio line per session. Nothing is written to the save.
+[*] [b]Retired[/b]: once vanilla removes the reference or provides the missing function.
+[/list]
 === 🧰 Items vanish with a bag a recipe used up
 [h3]A recipe that uses up a bag still holding items makes the items inside disappear[/h3]
 [list]

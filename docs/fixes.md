@@ -3510,6 +3510,38 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
+## MDFX_RaceCarRadio — 12、34、58 號賽車生成或重新載入時報收音機錯誤
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `shared/Fixes/MDFX_RaceCarRadio.lua` |
+| 影響版本 | Build 42.23.0 Stable 實測（`bda9fe80f6`，反編譯快照 `42.23.0-20261214`） |
+| 端 | 單人、多人伺服器與客戶端 |
+| 類型 | 原版車輛腳本指向未定義的收音機初始化函式 |
+| 狀態 | 未發版 |
+| 官方回報 | 由 JavaPatch 另行處理，本項只記錄 Fixes 修正。 |
+| 症狀 | 42.23.0 原版每次初始化這三款車都記一行 `no such function "Vehicles.Init.Radio"`。車仍生成，這條錯誤本身不代表車輛損壞或無法使用收音機。 |
+| 根因 | `media/scripts/generated/vehicles/vehicle_car_racecar{12,34,58}.txt:5` 繼承 `CarRacecar`。`vehicle_car_racecar_template.txt:123,287-293` 先套用一般收音機模板，後來多指定 `init`。`template_radio.txt:45-46` 只有建立與更新。`media/lua/server/Vehicles/Vehicles.lua:343-345,421-435,681` 賽車建立時刻意不裝收音機，也沒有定義該 `init`。 |
+| 觸發 | `BaseVehicle.java:877-878` → `VehicleParts.java:265-273,443-448`：有 `init` 才查找；`LuaManager.java:1492-1529` 找不到就記錯、回傳空值，不執行任何函式。 |
+| 全車修復 | 維修選單的 `vehicle/repair`（`ISVehicleMechanics.lua:535-536`、`VehicleCommands.lua:261-264`）和 `/addvehicle`（`AddVehicleCommand.java:112`）都走 `BaseVehicle.java:9605-9609`。補回缺件時才另查一次 `init`（`VehiclePart.java:955-969,1011-1016`）；已有收音機就不會再查。 |
+| 修法 | `OnInitGlobalModData`（`IsoWorld.java:2035,2068`）逐車核對，只解除這個無效引用。不補函式、不攔 log、不碰存檔或其他車型。每個 Lua 環境最多一行 `[MinidoracatFixes] MDFX_RaceCarRadio`。 |
+
+### 相容性
+
+只查 `Base.RaceCar12`、`Base.RaceCar34`、`Base.RaceCar58`。已定義 `Vehicles.Init.Radio` 或零件已改用其他初始化方式就不介入。車款須只有一份原版宣告，Radio 的 `create`、`init`、`update` 必須完全吻合，且沒有 `use`、`checkEngine`、`checkOperate`。不符的車獨立跳過。`VehicleScript.Load` 對同名零件整張替換 `lua` 表（`VehicleScript.java:909-966,1098-1119`），只寫原建立與更新兩鍵，讀回不符就嘗試還原三鍵並診斷；不重跑 `Loaded()`。
+
+非除錯模式只能逐鍵查詢（`VehiclePart.java:448-449`）。若有 MOD 繞過車款宣告、只在共用模板或執行期另加引擎不讀的私有鍵，該鍵可能遺失；事件之後才新增的初始化函式也不會自動重新掛回。換 MOD 組合時檢查其 Lua 和車輛腳本裡的 `Vehicles.Init.Radio`、`CarRacecar` 模板覆寫與這三款車的重宣告，遇到自訂鍵先重驗。除錯模式熱重載車輛腳本不在保證範圍。
+
+### 驗證與退場
+
+- `lua scripts/test_race_car_radio.lua` 與 `--mutants`：官方退場、其他 MOD 已有回呼、六鍵、來源、讀回與還原、換世界及重複載入。
+- 42.23.0 Stable 非除錯，單人及專用伺服器加一位客戶端，各用獨立世界對照原版與修正。三款賽車各生成一次、卸載原格後依存檔車號重認一次，三端各由 6/6 次報錯變為 0/6，普通車 `Base.CarNormal` 各為 0/2。四車 146 個零件的六鍵只有三個失效的 `init` 不同。賽車仍無預裝收音機，另測安裝完成與熄火開機耗電。預先提供回呼時各端 6/6 次照常執行；另給 12 號車 `use` 時保留它，只修另外兩款。
+- 全車修復實測：單人和多人伺服器各自計算，三款賽車首次補裝報錯 3/3 → 0/3，同車再修都是 0/3，普通車都是 0/2。引擎耐久分別從 37、56 回到 100，重修保留同一件收音機。多人客戶端只在生成時報錯，修復指令本身兩組各 0/6。另以 `/addvehicle` 生成三款賽車，伺服器每車兩行（生成、補裝）、客戶端每車一行，修正後皆為零。外加同名回呼在伺服器首次補裝仍執行 3/3 次。
+- 全車修復補回的是物品，不等於正常安裝：原版及修正組的賽車都沒建立 `Radio` 的 `DeviceData`。前座選單需要物品和裝置資料（`ISVehicleMenu.lua:151-156`），正常安裝由 `Vehicles.InstallComplete.Radio` 建立（`Vehicles.lua:347-348`）。本修正不另建裝置。
+- 官方移除三車的失效引用、提供對應函式，或引擎不再從初始化與補裝缺件兩條路徑查找失效引用時退場。更新後跑 `python scripts/check_vanilla_alignment.py`，再在未裝修復的原版重跑上述正反對照，另對無收音機的賽車執行全車修復核對。
+
+---
+
 ## MDFX_MissingFloorTexture — 原版地下室與部分地圖的地板整片是黑的（42.22 貼圖包少了一批地板貼圖，修其中 14 張）
 
 | 項目 | 內容 |
