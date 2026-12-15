@@ -3117,6 +3117,61 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleRadioReception（遠端只改電源與頻率；無所屬裝置重掃後取消裝置封包）",
+        "class": "zombie.radio.devices.DeviceData",
+        "crash": [
+            r"public void receiveDeviceDataStatePacket\((?!" + N + r"UpdateChannelsRoaming:)" + N
+            + r"// Method setIsTurnedOnInternal:" + N + r"putfield .*// Field channel:I",
+            r"private void setIsTurnedOnInternal\(boolean\);(?!" + N + r"UpdateChannelsRoaming:)" + N + r"// Field isTurnedOn:Z",
+        ],
+        "depends": [
+            r"public zombie.radio.devices.DeviceData\(\);" + N + r"aconst_null\s+\d+: invokespecial .*WaveSignalDevice;\)V",
+            *[
+                r"public boolean " + method + r"\(\);" + N + r"getParent:.*\s+\d+: ifnull\s+(?P<off>\d+)\s"
+                + N + r"instanceof .*\/" + kind + r"\s+\d+: ifeq\s+(?P=off)\s+\d+: iconst_1"
+                + N + r"\s(?P=off): iconst_0\s+\d+: ireturn"
+                for method, kind in (("isIsoDevice", "IsoWaveSignal"), ("isInventoryDevice", "Radio"))
+            ],
+            r"public boolean isVehicleDevice\(\);" + N + r"getParent:.*\s+\d+: instanceof .*/VehiclePart\s+\d+: ireturn",
+            r"public void transmitPresets\(\);\s+Code:\s+\d+: aload_0\s+\d+: iconst_5\s+\d+: invokevirtual .*transmitDeviceDataState:",
+            r"private void transmitDeviceDataState\(short\);\s+Code:\s+\d+: getstatic .*GameClient.client:Z"
+            r"\s+\d+: ifeq\s+\d+\s+\d+: invokestatic .*VoiceManager.getInstance:.*\s+\d+: getstatic .*GameClient.connection:.*"
+            r"\s+\d+: invokevirtual .*VoiceManager.UpdateChannelsRoaming:" + N + r"// Method sendDeviceDataStatePacket:",
+            # 無 parent 依序跳過三類裝置，走同一個未設旗標的分支。比對跳轉目標，不綁死位移或常數池編號。
+            r"private void sendDeviceDataStatePacket\(" + N + r"RadioDeviceDataState:" + N + r"\.doPacket:.*"
+            r"\s+\d+: iconst_0\s+\d+: istore\s+(?P<flag>\d+)\s+\d+: aload_0\s+\d+: invokevirtual .*isIsoDevice:.*"
+            r"\s+\d+: ifeq\s+(?P<inv>\d+)" + N + r"\s(?P=inv): aload_0\s+\d+: invokevirtual .*isInventoryDevice:.*"
+            r"\s+\d+: ifeq\s+(?P<car>\d+)" + N + r"\s(?P=car): aload_0\s+\d+: invokevirtual .*isVehicleDevice:.*"
+            r"\s+\d+: ifeq\s+(?P<check>\d+)" + N + r"\s(?P=check): iload\s+(?P=flag)\s+\d+: ifeq\s+(?P<cancel>\d+)"
+            + N + r"RadioDeviceDataState:" + N + r"PacketType.send:.*\s+\d+: goto\s+(?P<end>\d+)"
+            r"\s+(?P=cancel): aload_1\s+\d+: invokevirtual .*UdpConnection.cancelPacket:.*\s+(?P=end): return",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleRadioReception（原版定時刷新）",
+        "class": "zombie.network.GameClient",
+        "formula": [r"public zombie.network.GameClient\(\);" + N + r"// long 3010l" + N + r"updateChannelsRoamingLimit:"],
+        "depends": [r"updateChannelsRoamingLimit:" + N + r"VoiceManager.UpdateChannelsRoaming:"],
+        "exithint": [r"public static void receiveRadioDeviceDataState\(" + N + r"UpdateChannelsRoaming:"],
+    },
+    {
+        "name": "MDFX_VehicleRadioReception（重建清單時只納入開機車台）",
+        "class": "zombie.core.raknet.VoiceManager",
+        "depends": [r"public void UpdateChannelsRoaming\(" + N + r"getVehicleContainer:" + N + r"// String Radio\b"
+                    + N + r"DeviceData.getIsTurnedOn:" + N + r"VoiceManagerData.radioData:" + N + r"SyncRadioData:"],
+    },
+    {
+        "name": "MDFX_VehicleRadioReception（多人客戶端依清單分派）",
+        "class": "zombie.radio.ZomboidRadio",
+        "depends": [r"private void DistributeToPlayerOnClient\(" + N + r"VoiceManagerData.radioData:"
+                    + N + r"RadioData.isReceivingAvailable:"],
+    },
+    {
+        "name": "MDFX_VehicleRadioReception（換台及關機讀即時狀態）",
+        "class": "zombie.core.raknet.VoiceManagerData$RadioData",
+        "depends": [r"public boolean isReceivingAvailable\(int\);" + N + r"DeviceData.getIsTurnedOn:" + N + r"DeviceData.getChannel:"],
+    },
+    {
         "name": "MDFX_RaceCarRadio（賽車模板的 Radio 多了不存在的 init）",
         "file": "media/scripts/generated/vehicles/vehicle_car_racecar_template.txt",
         "crash": [
@@ -3138,9 +3193,52 @@ end
         "file": "media/lua/server/Vehicles/Vehicles.lua",
         "depends": [
             r"function Vehicles\.Create\.Radio_Racecar\(vehicle, part\)\s*return\s*end",
-            r"function Vehicles\.Update\.Radio\(vehicle, part, elapsedMinutes\)",
+            r"function Vehicles\.Update\.Radio\(vehicle, part, elapsedMinutes\)\s*local deviceData = part:getDeviceData\(\)"
+            r"(?:(?!\nfunction )[\s\S])*?deviceData:setIsPortable\(false\)"
+            r"(?:(?!\nfunction )[\s\S])*?deviceData:setIsBatteryPowered\(false\)"
+            r"(?:(?!\nfunction )[\s\S])*?deviceData:setMediaType\(invItem:getDeviceData\(\):getMediaType\(\)\)",
+            r"function Vehicles\.InstallComplete\.Radio\s*\(vehicle, part\)[^\n]*\s*local deviceData = part:createSignalDevice\(\)",
+            r"function VehicleUtils\.createPartInventoryItem\(part\)(?:(?!\nfunction )[\s\S])*?return part:getInventoryItem\(\)",
         ],
-        "exithint": [r"Vehicles\.Init\.Radio\b"],
+        "exithint": [r"Vehicles\.Init\.Radio\b", r"function Vehicles\.InstallComplete\.Radio\b(?:(?!\nfunction )[\s\S])*?RegisterDevice\s*\("],
+    },
+    {
+        "name": "MDFX_RaceCarRadio（安裝時先從收音機物品複製預設台）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISInstallVehiclePart.lua",
+        "depends": [r"self\.part:getDeviceData\(\):cloneDevicePresets\(presets\)[\s\S]*?self\.part:setInventoryItem\(self\.item,"],
+        "exithint": [r"RegisterDevice\s*\("],
+    },
+    {
+        "name": "MDFX_RaceCarRadio（補回缺件才呼叫 init；建立裝置也建文字元件）",
+        "class": "zombie.vehicles.VehiclePart",
+        "crash": [
+            r"public void repair\(\);" + N + r"// Method isInventoryItemUninstalled:" + N
+            + r"// Method setInventoryItem:" + N + r"// String init\b" + N + r"// Method callLuaVoid:",
+        ],
+        "depends": [r"public .*? createSignalDevice\(\);" + N + r"// Field deviceData:" + N + r"// Field chatElement:"],
+        "exithint": [
+            r"public void repair\(\);" + N + r"// Method createSignalDevice:",
+            r"public [^\n]+ (?:createSignalDevice|setInventoryItem)\(" + N + r"ZomboidRadio\.RegisterDevice:",
+        ],
+    },
+    {
+        "name": "MDFX_RaceCarRadio（客戶端只接收物品；官方同步裝置後重驗）",
+        "class": "zombie.network.fields.vehicle.VehiclePartItem",
+        "crash": [r"public void parse\(" + N + r"InventoryItem.loadItem:" + N + r"VehiclePart.setInventoryItem:"],
+        "exithint": [r"VehiclePart\.(?:createSignalDevice|setDeviceData):"],
+    },
+    {
+        "name": "MDFX_RaceCarRadio（加入世界時才登記當下已有的裝置）",
+        "class": "zombie.vehicles.VehicleParts",
+        "depends": [r"public void addToWorld\(\);" + N + r"VehiclePart.getDeviceData:" + N + r"ZomboidRadio.RegisterDevice:"],
+    },
+    {
+        "name": "MDFX_RaceCarRadio（電台依登記清單把廣播送到車載裝置）",
+        "class": "zombie.radio.ZomboidRadio",
+        "depends": [
+            r"public void RegisterDevice\(" + N + r"// Field devices:" + N + r"ArrayList.contains:",
+            r"public void DistributeTransmission\(" + N + r"// Field devices:" + N + r"WaveSignalDevice.AddDeviceText:",
+        ],
     },
     {
         "name": "MDFX_RaceCarRadio（依賴：LoadPart 只替換指定部件的 lua 表）",

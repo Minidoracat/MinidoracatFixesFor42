@@ -269,14 +269,25 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Scope[/b]: runs in each player's own game, in SP and MP. In MP players get it when the server updates the mod. The server draws nothing, so it isn't needed there. Removing the mod brings the black floors back; saves are unaffected.
 [*] [b]Retired[/b]: once vanilla puts these textures back in its texture packs; each one put back is left alone automatically, and the fix is removed once all are back.
 [/list]
-=== Race car radio error
-[h3]Vanilla race cars 12, 34 and 58 report an error when they spawn or load back in[/h3]
+=== Race car radios
+[h3]Radio errors, missing controls and missed broadcasts in vanilla race cars 12, 34 and 58[/h3]
 [list]
-[*] [b]Symptom[/b]: you may see an error about a missing Vehicles.Init.Radio when you encounter one of these cars, and again when you leave the area and return. This message alone does not mean the car is broken.
-[*] [b]Cause[/b]: these cars request an extra radio setup step that vanilla never defines. The game reports the error and skips the step.
-[*] [b]Fix[/b]: when the world loads, remove only that invalid reference. Race cars still spawn without a radio, installed radios work as before, and ordinary cars are unchanged.
-[*] [b]Scope[/b]: singleplayer, multiplayer servers and clients. Skips cars with additional script definitions and leaves any existing callback alone. Logs at most one [MinidoracatFixes] MDFX_RaceCarRadio line per session. Nothing is written to the save.
-[*] [b]Retired[/b]: once vanilla removes the reference or provides the missing function.
+[*] [b]Symptom[/b]: these cars report an error on load. After a full repair adds a radio, neither front seat has radio controls. In multiplayer, a manually installed radio may work only after you leave and come back. In singleplayer, the controls work but a newly fitted radio receives no broadcasts until the car reloads.
+[*] [b]Cause[/b]: the cars request a setup step that vanilla never defines. A full repair adds the item but not the device. Multiplayer also sends the installed item to clients without setting up the device. In singleplayer, fitting the radio after the car has spawned misses the registration step.
+[*] [b]Fix[/b]: set up the device from the installed radio. In multiplayer, the controls become available when the item update arrives, without reloading the vehicle. In singleplayer, register the radio after installation without changing its settings.
+[*] [b]Scope[/b]: singleplayer and multiplayer. Race cars still spawn without radios. Ordinary cars, custom vehicle definitions and existing initialization callbacks are left alone.
+[*] [b]Saves and logs[/b]: radio settings are saved with the vehicle. No save conversion is needed. Search for MDFX_RaceCarRadio: NOT installed means the fix was skipped and could not sync radio means synchronization failed.
+[*] [b]Retired[/b]: the fix steps aside when vanilla removes or defines the missing setup step. Once newly installed radios receive broadcasts immediately in singleplayer, the extra registration is no longer needed.
+[/list]
+=== Listening to a radio together
+[h3]Missing the first broadcast when another rider turns on the radio[/h3]
+[list]
+[*] [b]Symptoms[/b]: both riders see the same frequency, but only the person who switched on the radio hears the first message.
+[*] [b]Cause[/b]: the game updates the operator's list of receivers immediately. Other riders may wait about three seconds.
+[*] [b]Fix[/b]: when your game notices a powered radio in your vehicle, it refreshes the list once. No changes to the volume, station or presets. Missed broadcasts are not replayed.
+[*] [b]Scope[/b]: multiplayer, including ordinary cars and race cars. Normal reception rules still apply. A message arriving before the power update or before the refresh can still be missed.
+[*] [b]Saves and logs[/b]: no save changes. Search for MDFX_VehicleRadioReception. A disabled message means the game is using its original refresh schedule.
+[*] [b]Retired[/b]: no longer needed when the game refreshes the list for all riders as soon as the power update arrives.
 [/list]
 === 🧰 Items vanish with a bag a recipe used up
 [h3]A recipe that uses up a bag still holding items makes the items inside disappear[/h3]
