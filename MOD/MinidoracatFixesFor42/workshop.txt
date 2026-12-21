@@ -51,7 +51,7 @@ description=[*] In multiplayer, you may miss the first broadcast when someone el
 description=[*] Stronger server-side validation: in multiplayer only admins can use the health cheat (an admin feature)
 description=[*] Stronger server-side validation: in multiplayer, sledgehammer destruction follows the vanilla rules (accounts with build cheat permission are exempt)
 description=[*] Stronger server-side validation: in multiplayer, Take Engine Parts and Repair Engine are checked against the conditions of the vanilla mechanics menu
-description=[*] Stronger server-side validation: in multiplayer, installing and uninstalling vehicle parts, adding and siphoning fuel, inflating tires, car windows and locking the doors are checked against the conditions of the vanilla menus
+description=[*] Stronger server-side validation: in multiplayer, installing and uninstalling vehicle parts, adding and siphoning fuel, refueling from a gas pump, inflating and deflating tires, hotwiring, removing burnt vehicles, repairing lightbars, opening car doors, car windows and locking the doors are checked against the conditions of the vanilla menus
 description=[/list]
 description=📖 [b]Cause, handling, scope and removal notes for every fix:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817840467]Fixes Mod Guide: Fix List & Details[/url]
 description=

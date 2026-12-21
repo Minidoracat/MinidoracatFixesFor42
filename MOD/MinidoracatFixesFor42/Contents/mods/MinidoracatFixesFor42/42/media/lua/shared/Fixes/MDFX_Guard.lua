@@ -15,7 +15,7 @@ MDFX_Guard — server 端 vanilla 守衛的共用骨架
 4. **一 session 一次的診斷**——正式服的爆點頻率是每天數十次量級，逐次寫 log
    等於自製日誌洪水（家族 Log 坑見 pitfalls.md）。
 5. **拒絕 log 與車輛距離的小函式**——`steamText`、`clip`、`refusalLog`（每個連線的拒絕行額度）
-   與 `areaReach`（到車輛某一區的距離與門檻）。訊息字串留在各守衛自己組：已發布的 log 是
+   與 `areaReach`／`vehicleReach`（到車輛某一區、到車心的距離與門檻）。訊息字串留在各守衛自己組：已發布的 log 是
    分析 repo 的搜尋目標，搬家不能改字。
 
 放 `shared/` 是因為 PZ 的載入順序是 shared → client → server，server 端的
@@ -85,6 +85,10 @@ end
 
 local REACH_MARGIN = 2 -- 區域半對角線之外再容許幾格（站位與位置同步的誤差）
 
+local function hypot(dx, dy)
+    return math.sqrt(dx * dx + dy * dy)
+end
+
 -- 角色到車輛某一區中心的水平距離與門檻（區域半對角線＋REACH_MARGIN）。區域大小已含模型倍率
 -- （VehicleScript.java:483-486）；原版選單的走位目標就是這個中心。這台車沒有這一區回 nil，由呼叫端決定怎麼記。
 function MDFX_Guard.areaReach(vehicle, areaId, chr)
@@ -92,8 +96,13 @@ function MDFX_Guard.areaReach(vehicle, areaId, chr)
     local center = area and vehicle:getAreaCenter(areaId)
     if center == nil then return nil end
     local w, h = area:getW(), area:getH()
-    local dx, dy = chr:getX() - center:getX(), chr:getY() - center:getY()
-    return math.sqrt(dx * dx + dy * dy), math.sqrt(w * w + h * h) / 2 + REACH_MARGIN
+    return hypot(chr:getX() - center:getX(), chr:getY() - center:getY()), math.sqrt(w * w + h * h) / 2 + REACH_MARGIN
+end
+
+-- 某一點到車心的水平距離與門檻（車身半對角線＋range）。getExtents 是全寬（x）與全長（z），已含模型倍率（VehicleScript.java:438）
+function MDFX_Guard.vehicleReach(vehicle, x, y, range)
+    local ext = vehicle:getScript():getExtents()
+    return hypot(x - vehicle:getX(), y - vehicle:getY()), hypot(ext:x(), ext:z()) / 2 + range
 end
 
 -- 只在 dedicated server 執行 install：立即跑一次，並在 OnGameBoot 復查一次。

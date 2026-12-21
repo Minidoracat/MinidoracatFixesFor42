@@ -3421,23 +3421,23 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
-## MDFX_VehicleActionGuard — 強化伺服器端驗證（車輛零件、油料、輪胎、車窗）
+## MDFX_VehicleActionGuard — 強化伺服器端驗證（車輛零件、油料、輪胎、車門、車窗）
 
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `server/Fixes/MDFX_VehicleActionGuard.lua` |
-| 影響版本 | Build 42.22.2 實測（原版 `shared/Vehicles/TimedActions/` 的 7 個動作與 `shared/TimedActions/ISSmashWindow.lua`；反編譯快照 `42.22.2-20261109`）；更早的版本沒查 |
+| 影響版本 | Build 42.22.2 實測（原版 `shared/Vehicles/TimedActions/` 的 7 個動作與 `shared/TimedActions/ISSmashWindow.lua`；反編譯快照 `42.22.2-20261109`）；42.23.0 另加 6 個動作（放氣、加油機加油、接線、移除燒毀車、開門、修警示燈；快照 `42.23.0-20261214`）；更早的版本沒查 |
 | 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝） |
 | 類型 | 強化伺服器端驗證：車輛動作完成時照原版選單給那個選項的條件檢查 |
-| 狀態 | **現役**（`42.22.2-0.28.0` 起） |
-| 官方回報 | 2026-12-21 在 [#103835](https://theindiestone.com/forums/topic/103835-x/?do=findComment&comment=500917) 回帖補報（拿取引擎零件那串），含鎖車門（`MDFX_LockDoorsGuard`）；同一則也回報了這節沒包的 6 個車輛動作（放氣、開車門、修警示燈、拆燒毀車、接線發動、遠處加油機） |
+| 狀態 | **現役**（`42.22.2-0.28.0` 起；後 6 個動作未發版） |
+| 官方回報 | 2026-12-21 在 [#103835](https://theindiestone.com/forums/topic/103835-x/?do=findComment&comment=500917) 回帖補報（拿取引擎零件那串），含鎖車門（`MDFX_LockDoorsGuard`）；同一則也回報了另 6 個車輛動作（放氣、開車門、修警示燈、拆燒毀車、接線發動、加油機加油；42.23.0 補進本節） |
 
 > 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節、繞過方式與實測紀錄只寫在本機知識庫，
 > 這裡只記修法、驗證與退場條件。
 
-### 根因（行號為 42.22.2 原版 Lua）
+### 根因（前 8 個動作的行號為 42.22.2 原版 Lua，後 6 個為 42.23.0）
 
-- 多人遊戲的拆零件、裝零件、抽油、加油、打氣、開關車窗、打破車窗由伺服器執行動作完成的那一步；原版選單只在符合條件時給這些選項，點下去時先下車、走到那一區（`ISVehiclePartMenu.lua`、`ISVehicleMechanics.lua`、`ISVehicleMenu.lua`，各動作的行號見修法表）。本條讓伺服器完成這些動作時照這些條件再檢查一次。
+- 多人遊戲的拆零件、裝零件、抽油、加油、打氣、開關車窗、打破車窗、放氣、加油機加油、接線、移除燒毀車、開門、修警示燈由伺服器執行動作完成的那一步；原版選單只在符合條件時給這些選項，點下去時先下車、走到那一區或車旁（`ISVehiclePartMenu.lua`、`ISVehicleMechanics.lua`、`ISVehicleMenu.lua`，各動作的行號見修法表）。本條讓伺服器完成這些動作時照這些條件再檢查一次。
 
 ### 修法
 
@@ -3453,13 +3453,24 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | `ISOpenCloseVehicleWindow`（開關車窗） | `complete` | 零件有車窗（`the part has no window`）→ 坐在這台車上（`not seated in this vehicle`）→ 車窗可開關、沒破、已安裝（`the window cannot be operated`） | `ISVehicleMenu.lua:160-170`、`ISVehiclePartMenu.lua:346-357` |
 | `ISSmashVehicleWindow`（打破車窗） | `complete` | 零件有車窗 → 車窗打得破（`the window cannot be smashed`）→ 坐在這台車上，或沒坐在車上、在車窗附近 | 位置同下一列 |
 | `ISSmashWindow`（只管車窗） | `complete` | 目標不是車窗、或車窗已經破了，交給原函式；其餘照上一列的位置規則 | `ISVehicleMenu.lua:346-353`、`ISVehiclePartMenu.lua:367-377`、`ISVehicleMechanics.lua:285-286` |
+| `ISDeflateTire`（放氣） | `complete`、`serverStop` | 零件是裝著輪胎的胎壓容器（`not an inflatable tire`）→ 沒坐在車上 → 在輪胎附近 | `ISVehicleMechanics.lua:309`、`ISVehiclePartMenu.lua:311-317` |
+| `ISRefuelFromGasPump`（加油機加油） | `complete`、`serverStop` | 零件是油箱 → 加油機還在（`the fuel pump is gone`）→ 加油機開始時有油（`the fuel pump had no fuel`）→ 加油機在車旁：到車心 ≤ 車身半對角線＋7 格（`the fuel pump is too far from the vehicle`）→ 沒坐在車上 → 在油箱口附近 | `ISVehicleMenu.lua:1086-1094`、`ISVehiclePartMenu.lua:25-47`、`:234-247` |
+| `ISHotwireVehicle`（接線） | `complete` | 坐在這台車的駕駛座（`not the driver`）→ 電子 ≥1 且機械 ≥2，或有竊賊特質（`not skilled enough to hotwire`） | `ISVehicleMenu.lua:109-117` |
+| `ISRemoveBurntVehicle`（移除燒毀車） | `complete` | 車還在世界上（`the vehicle is gone`）→ 身上有焊接面罩（`no welding mask`）→ 沒坐在車上 → 在車旁：到車心 ≤ 車身半對角線＋3 格（`too far from the vehicle`） | `ISVehicleMenu.lua:618-648`、`:883-891` |
+| `ISOpenVehicleDoor`（開門） | `complete` | 零件有門（`the part has no door`）→ 零件屬於這台車（`the part is not on this vehicle`）→ 坐在這台車上，或沒坐在車上、在車旁：到車心 ≤ 車身半對角線＋6 格 | `ISVehicleMenu.lua:318-331`、`:1225-1238`、`:1462-1476`、`:1593-1603` |
+| `ISRepairLightbar`（修警示燈，只管 lightbar 零件） | `complete` | 車況未滿（`lightbar already at full condition`）→ 主背包裡的警示燈物品（`no lightbar item in the main inventory`）→ 機械等級 ≥ 車種的引擎維修等級（`mechanics skill too low`）→ 身上有沒壞的螺絲起子（`no screwdriver`）→ 沒坐在車上 → 在車旁：到車心 ≤ 車身半對角線＋6 格 | `ISVehicleMechanics.lua:20-22`、`:343-344`、`:451-460`、`:1567-1569` |
 
 - 「在附近」＝到那一區中心（`BaseVehicle:getAreaCenter`）的水平距離 ≤ 區域半對角線＋2 格，同 `MDFX_TakeEnginePartsGuard`；距離那一道的原因後面附上 `: <距離> > <門檻>`（格）。
   拆裝用零件表自帶的區域（沒有就用零件的區域），其餘用零件的區域。原版選單會先下車、走到這一區中心（`ISVehiclePartMenu.lua:165-174`、`:203-209` 等處）。
+- 「在車旁」＝到車心的水平距離 ≤ 車身半對角線（`VehicleScript:getExtents`，已含模型倍率）＋N 格。這幾個動作原版選單不一定走到零件那一區：開門可能是為了在另一區拆裝
+  零件（例：在車尾換消音器先開引擎蓋，`ISVehiclePartMenu.lua:180-193`），修警示燈只下車、不走位（機械視窗離車心超過 6 格自動關），移除燒毀車走到車心那格旁邊。
+  加油機的距離也以車心量：MOD 的油罐車可能在另一個油箱區旁找加油機。
+- 接線沿用原版動作的 MOD 用法帶著自己的欄位時（`MinidoracatAnyCar` 的配鑰匙、拆短接），交給那個 MOD，由它在伺服器上自己檢查。
 - 拆裝的 test 由伺服器照零件表的名稱呼叫（同 `BaseVehicle.canInstallPart`／`canUninstallPart`），工具、配方、職業、特質、鑰匙都由它判；MOD 車輛的自訂 test 照樣生效。
 - 「油箱」＝內容型別以 `Gasoline` 開頭的容器零件：原版油箱是 `Gasoline`，MOD 的油罐（例：Tsar's Common Library 的 `Gasoline Storage`）也用這個開頭。
 - 每個動作只判一次：在第一個到達的函式判，結論存在動作表上，之後的函式沿用。抽油、加油在開始時判，拒絕時讓動作立刻結束，完成那一步回 false。
-  打氣拒絕時把伺服器上的胎壓再同步一次給客戶端（客戶端在動作進行中自己先改了畫面上的胎壓，`ISInflateTire.lua:11-33`）。
+  打氣、放氣、加油機加油拒絕時把伺服器上的胎壓或油量再同步一次給客戶端（客戶端在動作進行中自己先改了畫面上的量，`ISInflateTire.lua:11-33` 等處）。
+  加油機加油拒絕時另把客戶端照進度從加油機扣掉的量加回去（扣法同原版 `ISRefuelFromGasPump.lua:41-43`；完成時算全部、中途停下算伺服器上的進度），別人同時從這台加油機取的油照算，最多回到開始加油時的存量；加油機已不在格子上就不寫。
 - 動作的參數是 nil、原版自己就回 false 或不做事的情況，交給原函式。拒絕時不呼叫原函式、回 false。
 
 ### 和原版的差異（使用者 2026-12-06 同意）
@@ -3471,30 +3482,48 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 - 打氣中途停下時，不符合條件的不寫入胎壓。
 - 拆裝的工具、配方、職業、鑰匙在完成時由伺服器再判一次。
 
+42.23.0 新增的 6 個動作（未發版，使用者還沒確認）：
+
+- 放氣、加油機加油、移除燒毀車、開門、修警示燈完成時已不在附近就拒絕；放氣、加油機加油、移除燒毀車、修警示燈時坐在車上就拒絕；坐在別台車上開這台車的門被拒。
+- 放氣、加油機加油中途停下時，不符合條件的不寫入。
+- 修警示燈的物品、技能、螺絲起子與移除燒毀車的面罩在完成時再判一次。兩人同修一個警示燈、先完成的那位已修滿時，後完成的那位被拒，物品留在他身上；
+  兩人同拆一台燒毀車時，後完成的那位被拒（車已不在）。
+- 加油機加油被拒時，伺服器把這次加油從加油機扣掉的量加回去；做完那一刻才被拒時，客戶端在收到拒絕前的最後一次更新可能再扣一些。
+
 ### 和其他 MOD
 
 - 別的 MOD 也包這些函式時照載入順序串接：在 `shared/` 先包的 MOD 位在本守衛內層；`MinidoracatVehicleManagerFor42` 在開服之後才包，位在外層，它的權限檢查先跑、拒絕時本守衛不會跑。
 - MOD 車輛零件表的自訂 install／uninstall test 照樣由伺服器呼叫；帶鑰匙規則的 MOD（例：Minidoracat Tesla 的車卡）照樣生效。
 - MOD 的油罐從它自己的選單呼叫原版的加油、抽油（例：Tsar's Common Library 的油罐車），照油箱檢查。
-- 自己寫 `complete` 的衍生動作不經過本守衛，由那個 MOD 自己檢查；沒覆寫 `complete` 的衍生動作照樣經過。
+- 自己寫 `complete` 的衍生動作不經過本守衛，由那個 MOD 自己檢查；沒覆寫 `complete` 的衍生動作照樣經過（例：rSemiTruck 的油罐從加油機灌油，照加油機加油檢查）。
+- `MinidoracatAnyCar` 拆完好的車沿用移除燒毀車的動作，條件（面罩、走到車旁）和原版相同，照樣檢查；它的配鑰匙、拆短接沿用接線的動作，交給它自己檢查。
 
 ### Log
 
 - 每次拒絕一行：
   `[MinidoracatFixes] MDFX_VehicleActionGuard refused <動作> (<原因>) on <零件> of <車輛腳本> id=<車輛編號> at <x>,<y>,<z> by player="<名稱>" onlineID=<n> steamid~<數字> (#<第幾行>). See docs/fixes.md MDFX_VehicleActionGuard`
-  `<動作>` 是 `uninstalling a part`、`installing a part`、`siphoning fuel`、`adding fuel`、`inflating a tire`、`operating a window`、`smashing a window`。
-  位置是車的位置。連線的寫法、每個連線 `LOG_LIMIT`（20）行與 500 個連線的整表重算同 `MDFX_TakeEnginePartsGuard`；超過印一次
+  `<動作>` 是 `uninstalling a part`、`installing a part`、`siphoning fuel`、`adding fuel`、`inflating a tire`、`operating a window`、`smashing a window`、
+  `deflating a tire`、`refueling from a fuel pump`、`hotwiring a vehicle`、`removing a burnt vehicle`、`opening a door`、`repairing a lightbar`。
+  位置是車的位置。接線與移除燒毀車沒有零件，省略 `on <零件> of`；接線時沒坐在車上，連車也省略（`refused hotwiring a vehicle (not the driver) by …`）。連線的寫法、每個連線 `LOG_LIMIT`（20）行與 500 個連線的整表重算同 `MDFX_TakeEnginePartsGuard`；超過印一次
   `… reached LOG_LIMIT for <連線>; further refused vehicle actions from this connection are not logged until the counters reset.`、照樣拒絕。
 - 檢查出錯：`… could not check <動作>: <錯誤>.`（每個動作每次開機一次）
 - 讀不到零件區：`… could not find the <區域> area of a <車輛腳本>.`（每種車的每一區每次開機一次）
 - 拆裝的 test 在伺服器上出錯：`… could not run the part test <名稱> on the server (<錯誤>).`（每支 test 每次開機一次）
-- 打氣拒絕後同步胎壓時出錯：`… could not send the server state back after refusing inflating a tire.`（每次開機一次）。拒絕照樣生效，只有那位玩家畫面上的胎壓要等下一次同步才更新。
+- 打氣、放氣、加油機加油拒絕後同步時出錯：`… could not send the server state back after refusing <動作>.`（每個動作每次開機一次）。拒絕照樣生效，那位玩家畫面上的胎壓或油量要等下一次同步才更新；加油機加油的話，加油機的存量也可能沒放回。
 - 記錄拒絕時出錯：`… could not log a refused vehicle action.`（每次開機一次，照樣拒絕）
 - 看到 `could not check`、`could not find the … area` 或 `could not run the part test` 就代表檢查有一部分沒在運作，回頭對版。形狀不符：`NOT installed`（`MDFX_Guard` 的格式）。
 
 ### 驗證
 
-離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 8 個原版動作檔的形狀，241 項全部通過；`--mutants` 78 個突變全部抓到。
+離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 14 個原版動作檔的形狀，389 項全部通過；`--mutants` 142 個突變全部抓到。
+
+實機（42.23.0，多人專用伺服器，後 6 個動作未發版）：
+
+| 輪次 | 設定 | 結果 |
+|---|---|---|
+| 修正（6 個動作） | 家族 E2E `vehicle-actions-control`、`--define mode=fix set=more`，`Base.CarNormal`、警車、兩台燒毀車、Muldraugh 加油站的加油機 | 不符合原版選單條件的 6 案都拒絕，伺服器各記一行原因相符的拒絕，動作沒有生效；照原版條件的 8 案（坐副駕開自己這側的門、車旁放氣、車旁開門、站在後車廂旁開引擎蓋、帶警示燈與螺絲起子修警示燈、戴面罩用焊槍移除燒毀車、駕駛座接線、在加油機旁加油）都照原版完成，沒有拒絕。另一案照原版條件開始加油、中途人離開油箱口（車被開走的情形）而停下：伺服器拒絕，油箱不變，加油機回到開始時的存量 |
+| 修正（原 8 個動作） | 同上、不帶 `set` | 同 42.22.2：26 案判定與下表相同 |
+| MOD 路徑 | 家族 E2E `vehicle-compat`，加載同下表 | 10 案結果同下表，守衛沒有拒絕（6 個新動作在這些 MOD 的用法沒有另外實機測） |
 
 實機（42.22.2，多人專用伺服器，`0.28.0`）：
 

@@ -1,7 +1,7 @@
 --[[
-MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、輪胎、車窗的動作照原版選單的條件檢查
+MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、輪胎、車門、車窗的動作照原版選單的條件檢查
 
-【缺陷】（行號為 42.22.2 原版 Lua）
+【缺陷】（前八列的行號為 42.22.2 原版 Lua，後六列為 42.23.0）
 多人遊戲的下列車輛動作由伺服器執行完成的那一步（shared/Vehicles/TimedActions/ 與 shared/TimedActions/ISSmashWindow.lua）。
 本補丁讓伺服器完成這些動作時，照原版選單給那個選項的條件再檢查一次（各項依據見下表）。
 【後果】屬攻擊面分析，依家族保密規則只寫在本機知識庫（fixes-dev 的 references/timed-actions.md）。
@@ -17,26 +17,46 @@ MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、�
 | ISOpenCloseVehicleWindow | complete | 零件有車窗 → 坐在這台車上 → 車窗可開關、沒破、已安裝 | ISVehicleMenu.lua:160-170、ISVehiclePartMenu.lua:346-357 |
 | ISSmashVehicleWindow | complete | 零件有車窗 → 車窗打得破 → 坐在這台車上，或車外、在車窗附近 | 位置同下一列 |
 | ISSmashWindow（只管車窗） | complete | 目標不是車窗、或車窗已經破了，交給原函式；其餘照上一列的位置規則 | ISVehicleMenu.lua:346-353、ISVehiclePartMenu.lua:367-377、ISVehicleMechanics.lua:285-286 |
+| ISDeflateTire | complete、serverStop | 零件是裝著輪胎的胎壓容器 → 車外、在輪胎附近 | ISVehicleMechanics.lua:309、ISVehiclePartMenu.lua:311-317 |
+| ISRefuelFromGasPump | complete、serverStop | 零件是油箱 → 加油機還在 → 加油機開始時有油 → 加油機在車旁（到車心 ≤ 車身半對角線＋7 格）→ 車外、在油箱口附近 | ISVehicleMenu.lua:1086-1094、ISVehiclePartMenu.lua:25-47、:234-247 |
+| ISHotwireVehicle | complete | 坐在駕駛座 → 電子 ≥1 且機械 ≥2，或有竊賊特質 | ISVehicleMenu.lua:109-117 |
+| ISRemoveBurntVehicle | complete | 車還在世界上 → 身上有焊接面罩 → 車外、在車旁（到車心 ≤ 車身半對角線＋3 格） | ISVehicleMenu.lua:618-648、:883-891 |
+| ISOpenVehicleDoor | complete | 零件有門 → 零件屬於這台車 → 坐在這台車上，或車外、在車旁（到車心 ≤ 車身半對角線＋6 格） | ISVehicleMenu.lua:318-331、:1225-1238、:1462-1476、:1593-1603 |
+| ISRepairLightbar（只管 lightbar 零件） | complete | 車況未滿 → 主背包裡的警示燈物品 → 機械等級 ≥ 車種的引擎維修等級 → 身上有沒壞的螺絲起子 → 車外、在車旁（到車心 ≤ 車身半對角線＋6 格） | ISVehicleMechanics.lua:20-22、:343-344、:451-460、:1567-1569 |
 - 「車外、在附近」＝沒坐在任何車上，而且到那一區中心的水平距離 ≤ 區域半對角線＋2 格（`MDFX_Guard.areaReach`，
   同 MDFX_TakeEnginePartsGuard）。拆裝用零件表自帶的區域（沒有就用零件的區域），其餘用零件的區域。原版選單會先下車、
   走到這一區中心（ISVehiclePartMenu.lua:165-174、:203-209 等處）。
+- 「車外、在車旁」＝沒坐在任何車上，而且到車心的水平距離 ≤ 車身半對角線＋N 格（`MDFX_Guard.vehicleReach`）。原版選單在這幾個
+  動作不一定走到零件那一區：開門可能是為了在另一區拆裝零件（例：在車尾換消音器先開引擎蓋），修警示燈只下車、不走位
+  （機械視窗離車心超過 6 格自動關），移除燒毀車走到車心那格旁邊。
+- 接線沿用原版動作的 MOD 用法（例：MinidoracatAnyCar 的配鑰匙、拆短接）帶著自己的欄位時交給它，由它在伺服器上自己檢查；
+  沿用移除燒毀車的 MOD 用法（例：MinidoracatAnyCar 拆完好的車）條件和原版相同，照樣檢查。
 - 拆裝的 test 由伺服器照零件表的名稱呼叫（同 BaseVehicle.canInstallPart／canUninstallPart），工具、配方、職業、特質、
   鑰匙都由它判，MOD 車輛的自訂 test 與包了鑰匙規則的 MOD（例：Tesla 的車卡）照樣生效。
 - 「油箱」＝內容型別以 Gasoline 開頭的容器零件：原版油箱是 Gasoline，MOD 的油罐（例：Tsar's Common Library 的
   Gasoline Storage）也用這個開頭，它們走的是原版的加油、抽油選單。
 - 每個動作只判一次，結論存在動作表上，之後的函式沿用。抽油、加油在開始時判，拒絕時讓動作立刻結束，完成那一步回 false。
-  打氣拒絕時把伺服器上的胎壓再同步一次給客戶端（客戶端在動作進行中自己先改了畫面上的胎壓）。
+  打氣、放氣、加油機加油拒絕時把伺服器上的胎壓或油量再同步一次給客戶端（客戶端在動作進行中自己先改了畫面上的量）；
+  加油機加油另把這次從加油機扣掉的量加回去。
 - 動作的參數是 nil、原版自己就回 false 或不做事的情況交給原函式。拒絕時不呼叫原函式、回 false。
 - 拒絕的 log 以連線計額度（每個連線最多 LOG_LIMIT 行，記住的連線超過 MAX_TRACKED 個就整表重算；`MDFX_Guard.refusalLog`）。
   其他診斷行見 docs/fixes.md 的 Log 節。
 
-【行為差異】（使用者 2026-12-06 同意）
+【行為差異】（前八個動作使用者 2026-12-06 同意）
 - 拆、裝、打氣、破窗完成時角色已不在那一區附近（例：車被別人開走）就拒絕；拆、裝（機械作弊帳號除外）、抽油、加油、打氣
   時坐在車上就拒絕。
 - 兩人同時把零件裝進同一個槽位時，後完成的那位被拒絕，物品留在他身上。
 - 開關車窗要坐在這台車上。原版選單只有一條路徑受影響：管理員、moderator 或 debug 模式坐在別台車上時，從機械視窗開關這台車的窗。
 - 打氣中途停下時，不符合條件的不寫入胎壓。
 - 拆裝的工具、配方、職業、鑰匙在完成時由伺服器再判一次。
+（以下是 42.23.0 新增的六個動作）
+- 放氣、加油機加油、移除燒毀車、開門、修警示燈完成時已不在附近就拒絕；放氣、加油機加油、移除燒毀車、修警示燈時坐在車上就拒絕；
+  坐在別台車上開這台車的門被拒絕。
+- 放氣、加油機加油中途停下時，不符合條件的不寫入。
+- 修警示燈的物品、技能、螺絲起子與移除燒毀車的面罩在完成時再判一次；兩人同修一個警示燈、先完成的那位已修滿時，
+  後完成的那位被拒絕；兩人同拆一台燒毀車時後完成的那位被拒絕（車已不在）。
+- 加油機加油被拒時，把這次從加油機扣掉的量加回去（最多回到開始時的存量）；做完那一刻才被拒時，
+  客戶端收到拒絕前的最後一次 update 可能再扣一些。
 照原版選單操作的其他情況與原版相同。機械作弊帳號拆裝零件時照原版選單放行，其他動作照查。
 
 【安裝機制】
@@ -142,6 +162,30 @@ local function fuelTank(part)
     return type(kind) == "string" and string.find(kind, "Gasoline", 1, true) == 1
 end
 
+-- 裝著輪胎的胎壓容器（打氣、放氣）
+local function inflatable(part)
+    return part:isContainer() and part:getContainerContentType() == "Air" and part:getInventoryItem() ~= nil
+end
+
+-- 拒絕後把伺服器上的胎壓或油量送回客戶端
+local function sendPart(a)
+    a.vehicle:transmitPartModData(a.part)
+end
+
+-- 加油機加油拒絕後：先把油箱送回客戶端，再把客戶端照進度從加油機扣掉的量加回去（扣法同原版 update，
+-- ISRefuelFromGasPump.lua:41-43；complete 算全部、serverStop 照伺服器上的進度）。只加回這個動作扣的，
+-- 別人同時從這台加油機取的油照算；最多回到開始時的存量。pumpStart／pumpTarget 是伺服器開始動作時自己算的
+-- （getDuration）；沒扣到（不是有油的加油機時也是）或加油機不在格子上就不寫
+local function restorePump(a, hook)
+    sendPart(a)
+    local pump, start, target = a.fuelStation, a.pumpStart, a.pumpTarget
+    if type(start) ~= "number" or type(target) ~= "number" or pump:getObjectIndex() == -1 then return end
+    local progress = hook == "complete" and 1 or a.netAction:getProgress()
+    local taken = start - math.ceil(start + (target - start) * progress)
+    if taken <= 0 then return end
+    pump:setPipedFuelAmount(math.min(start, pump:getPipedFuelAmount() + taken))
+end
+
 -- 身上（含袋子）的流體容器；不是就回 nil
 local function carriedFluid(item, chr)
     if not instanceof(item, "InventoryItem") or item:getOutermostContainer() ~= chr:getInventory() then return nil end
@@ -159,6 +203,25 @@ local function smashPlace(chr, part)
     local v = part:getVehicle()
     if chr:getVehicle() == v then return nil end
     return outside(chr, v, part:getArea())
+end
+
+local DOOR_RANGE, LIGHTBAR_RANGE, BURNT_RANGE, PUMP_RANGE = 6, 6, 3, 7 -- 車身半對角線之外再容許幾格（依據見檔頭）
+
+-- 車外、在車旁。nil＝沒有拒絕原因
+local function nearVehicle(chr, vehicle, range)
+    if chr:getVehicle() ~= nil then return "seated in a vehicle" end
+    local dist, reach = MDFX_Guard.vehicleReach(vehicle, chr:getX(), chr:getY(), range)
+    if dist > reach then return "too far from the vehicle", dist, reach end
+    return nil
+end
+
+-- 同原版 ISVehicleMenu 的 predicateWeldingMask
+local function isWeldingMask(item)
+    return item:hasTag(ItemTag.WELDING_MASK) or item:getType() == "WeldingMask"
+end
+
+local function notBroken(item)
+    return not item:isBroken()
 end
 
 -- 每個 class 一條規則：skip＝交給原函式（參數不齊、原版自己就不做事），check＝nil 或拒絕原因（距離那一道另回距離與門檻）
@@ -219,13 +282,11 @@ local RULES = {
     },
     {
         class = "ISInflateTire", what = "inflating a tire", hooks = "stop",
-        resync = function(a) a.vehicle:transmitPartModData(a.part) end,
+        resync = sendPart,
         skip = function(a) return a.part == nil or a.vehicle == nil end,
         check = function(a)
             local part, chr, psi = a.part, a.character, a.psiTarget
-            if not part:isContainer() or part:getContainerContentType() ~= "Air" or part:getInventoryItem() == nil then
-                return "not an inflatable tire"
-            end
+            if not inflatable(part) then return "not an inflatable tire" end
             if not chr:getInventory():contains("TirePump", true) then return "no tire pump" end
             -- 原版選單的目標是容量或容量＋5；反過來寫才擋得到 NaN
             if type(psi) ~= "number" or not (psi >= 0 and psi <= part:getContainerCapacity() + 5) then
@@ -265,6 +326,87 @@ local RULES = {
         part = function(a) return a.window:getPart() end,
         check = function(a) return smashPlace(a.character, a.window:getPart()) end,
     },
+    {
+        class = "ISDeflateTire", what = "deflating a tire", hooks = "stop",
+        resync = sendPart,
+        skip = function(a) return a.part == nil or a.vehicle == nil end,
+        check = function(a)
+            if not inflatable(a.part) then return "not an inflatable tire" end
+            return outside(a.character, a.vehicle, a.part:getArea())
+        end,
+    },
+    {
+        -- 加油機以車心量：MOD 的油罐車可能在另一個油箱區旁找加油機（例：Tsar's Common Library）
+        class = "ISRefuelFromGasPump", what = "refueling from a fuel pump", hooks = "stop",
+        resync = restorePump,
+        skip = function(a) return a.part == nil or a.vehicle == nil or a.fuelStation == nil end,
+        check = function(a)
+            local part, v = a.part, a.vehicle
+            if not fuelTank(part) then return "not a fuel tank" end
+            local sq = a.fuelStation:getSquare()
+            if sq == nil or a.fuelStation:getObjectIndex() == -1 then return "the fuel pump is gone" end
+            -- 原版選單只找有油的加油機（ISVehiclePartMenu.lua:41）；完成時可能剛好加光，所以看開始時的存量
+            local start = type(a.pumpStart) == "number" and a.pumpStart or a.fuelStation:getPipedFuelAmount()
+            if start <= 0 then return "the fuel pump had no fuel" end
+            local dist, reach = MDFX_Guard.vehicleReach(v, sq:getX() + 0.5, sq:getY() + 0.5, PUMP_RANGE)
+            if dist > reach then return "the fuel pump is too far from the vehicle", dist, reach end
+            return outside(a.character, v, part:getArea())
+        end,
+    },
+    {
+        class = "ISHotwireVehicle", what = "hotwiring a vehicle", hooks = "complete",
+        skip = function(a) return a.anycar ~= nil end,
+        check = function(a)
+            local chr = a.character
+            local v = chr:getVehicle()
+            if v == nil or not v:isDriver(chr) then return "not the driver" end
+            if not ((chr:getPerkLevel(Perks.Electricity) >= 1 and chr:getPerkLevel(Perks.Mechanics) >= 2)
+                or chr:hasTrait(CharacterTrait.BURGLAR)) then
+                return "not skilled enough to hotwire"
+            end
+            return nil
+        end,
+    },
+    {
+        class = "ISRemoveBurntVehicle", what = "removing a burnt vehicle", hooks = "complete",
+        skip = function(a) return a.vehicle == nil end,
+        check = function(a)
+            local chr, v = a.character, a.vehicle
+            if v:isRemovedFromWorld() then return "the vehicle is gone" end
+            if not chr:getInventory():containsEvalRecurse(isWeldingMask) then return "no welding mask" end
+            return nearVehicle(chr, v, BURNT_RANGE)
+        end,
+    },
+    {
+        class = "ISOpenVehicleDoor", what = "opening a door", hooks = "complete",
+        skip = function(a) return a.part == nil or a.vehicle == nil end,
+        check = function(a)
+            local part, v = a.part, a.vehicle
+            if part:getDoor() == nil then return "the part has no door" end
+            if part:getVehicle() ~= v then return "the part is not on this vehicle" end
+            -- 下車流程換座後開的是新座位的門，不綁自己的座位
+            if a.character:getVehicle() == v then return nil end
+            return nearVehicle(a.character, v, DOOR_RANGE)
+        end,
+    },
+    {
+        class = "ISRepairLightbar", what = "repairing a lightbar", hooks = "complete",
+        skip = function(a)
+            return a.item == nil or a.vehicle == nil or not instanceof(a.part, "VehiclePart") or a.part:getId() ~= "lightbar"
+        end,
+        check = function(a)
+            local part, item, chr, v = a.part, a.item, a.character, a.vehicle
+            if part:getCondition() >= 100 then return "lightbar already at full condition" end
+            -- 原版完成時從主背包移除這個物品，選單也只看主背包
+            if not instanceof(item, "InventoryItem") or item:getContainer() ~= chr:getInventory()
+                or not item:hasTag(ItemTag.LIGHTBAR) then
+                return "no lightbar item in the main inventory"
+            end
+            if chr:getPerkLevel(Perks.Mechanics) < v:getScript():getEngineRepairLevel() then return "mechanics skill too low" end
+            if chr:getInventory():getFirstTagEvalRecurse(ItemTag.SCREWDRIVER, notBroken) == nil then return "no screwdriver" end
+            return nearVehicle(chr, v, LIGHTBAR_RANGE)
+        end,
+    },
 }
 
 local count = MDFX_Guard.refusalLog(LOG_LIMIT, MAX_TRACKED)
@@ -276,12 +418,18 @@ local function logRefusal(a, rule, why, dist, reach)
             .. "; further refused vehicle actions from this connection are not logged until the counters reset. See docs/fixes.md " .. NAME)
         return
     end
+    -- 接線沒有零件，車取角色坐的那台（可能沒有）
     local part = rule.part and rule.part(a) or a.part
-    local v, clip = part:getVehicle(), MDFX_Guard.clip
+    local v = part and part:getVehicle() or a.vehicle or a.character:getVehicle()
+    local clip = MDFX_Guard.clip
     local detail = dist and string.format(": %.2f > %.2f", dist, reach) or ""
-    print("[MinidoracatFixes] " .. NAME .. " refused " .. rule.what .. " (" .. why .. detail .. ") on " .. clip(part:getId())
-        .. " of " .. clip(v:getScript():getName()) .. " id=" .. tostring(v:getId())
-        .. " at " .. math.floor(v:getX()) .. "," .. math.floor(v:getY()) .. "," .. math.floor(v:getZ())
+    local target = ""
+    if v then
+        target = " on " .. (part and clip(part:getId()) .. " of " or "") .. clip(v:getScript():getName())
+            .. " id=" .. tostring(v:getId())
+            .. " at " .. math.floor(v:getX()) .. "," .. math.floor(v:getY()) .. "," .. math.floor(v:getZ())
+    end
+    print("[MinidoracatFixes] " .. NAME .. " refused " .. rule.what .. " (" .. why .. detail .. ")" .. target
         .. " by " .. who .. " (#" .. n .. "). See docs/fixes.md " .. NAME)
 end
 
@@ -306,9 +454,9 @@ local HOOKS = {
     stop = { "complete", "serverStop" },
 }
 
--- 客戶端在打氣動作進行中自己先改了畫面上的胎壓（ISInflateTire:update）；拒絕時把伺服器上的胎壓再同步一次
-local function resync(self, rule)
-    if not pcall(rule.resync, self) then
+-- 客戶端在打氣、放氣、加油機加油進行中自己先改了畫面上的量（各自的 update）；拒絕時把伺服器上的量再同步一次
+local function resync(self, rule, hook)
+    if not pcall(rule.resync, self, hook) then
         warnOnce("resync:" .. rule.class, "could not send the server state back after refusing " .. rule.what .. ".")
     end
 end
@@ -335,13 +483,13 @@ for _, rule in ipairs(RULES) do
             end
             w.complete = function(self)
                 if rule.skip(self) or not refused(self, rule) then return originals.complete(self) end
-                if rule.resync then resync(self, rule) end
+                if rule.resync then resync(self, rule, "complete") end
                 return false
             end
             if rule.hooks == "stop" then
                 w.serverStop = function(self)
                     if rule.skip(self) or not refused(self, rule) then return originals.serverStop(self) end
-                    if rule.resync then resync(self, rule) end
+                    if rule.resync then resync(self, rule, "serverStop") end
                 end
             end
             return w

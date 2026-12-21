@@ -2900,6 +2900,237 @@ end
             r"function ISSmashWindow:complete\(\)(?:(?!\nfunction )[\s\S])*?(?:isHittable|isInArea|DistTo|getVehicle\(\)\s*(?:~=|==))",
         ],
     },
+    # 42.23.0 加的六個動作：crash 同上是完成那一步的開頭
+    {
+        "name": "MDFX_VehicleActionGuard（放氣）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISDeflateTire.lua",
+        "crash": [
+            r"function ISDeflateTire:complete\(\)\s*if self\.vehicle then\s*"
+            r"if not self\.part or self\.part:getContainerContentType\(\) ~= \"Air\" then\s*print\('no such part Tire'\)\s*return false\s*end\s*"
+            r"self\.part:setContainerContentAmount\(self\.psiTarget, true, true\)",
+        ],
+        "depends": [
+            r"function ISDeflateTire:new\(character, part\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*"
+            r"o\.part = part\s*if part ~= nil then\s*o\.vehicle = part:getVehicle\(\)",
+            # 守衛也包 serverStop：中途停下時照進度寫入胎壓
+            r"function ISDeflateTire:serverStop\(\)[\s\S]{0,200}?self\.netAction:getProgress\(\)\s*self\.part:setContainerContentAmount\(math\.floor\(psi\), true, true\)",
+        ],
+        "exithint": [
+            r"function ISDeflateTire:(?:complete|serverStop)\(\)(?:(?!\nfunction )[\s\S])*?(?:isInArea|getInventoryItem|getVehicle\(\)\s*(?:~=|==))",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（加油機加油）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISRefuelFromGasPump.lua",
+        "crash": [
+            r"function ISRefuelFromGasPump:complete\(\)\s*if self\.vehicle then\s*if not self\.part then\s*print\('no such part ',self\.part\)\s*return false\s*end\s*"
+            r"self\.part:setContainerContentAmount\(self\.tankTarget\)",
+        ],
+        "depends": [
+            r"function ISRefuelFromGasPump:new\(character, part, fuelStation\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*"
+            r"o\.part = part\s*if part ~= nil then\s*o\.vehicle = part:getVehicle\(\)\s*end\s*o\.fuelStation = fuelStation;",
+            # 拒絕時加回扣量：開始與目標存量（getDuration）、客戶端照進度扣加油機的算法（update）
+            r"function ISRefuelFromGasPump:getDuration\(\)(?:(?!\nfunction )[\s\S])*?self\.pumpStart = self\.fuelStation:getPipedFuelAmount\(\);"
+            r"(?:(?!\nfunction )[\s\S])*?self\.pumpTarget = self\.pumpStart - ",
+            r"function ISRefuelFromGasPump:update\(\)(?:(?!\nfunction )[\s\S])*?"
+            r"local pumpUnits = self\.pumpStart \+ \(self\.pumpTarget - self\.pumpStart\) \* self:getJobDelta\(\)\s*"
+            r"pumpUnits = math\.ceil\(pumpUnits\)\s*self\.fuelStation:setPipedFuelAmount\(pumpUnits\);",
+            # serverStop 照進度寫加油機與油箱
+            r"function ISRefuelFromGasPump:serverStop\(\)\s*local pumpUnits = [^\n]*\s*self\.fuelStation:setPipedFuelAmount\(math\.ceil\(pumpUnits\)\);\s*"
+            r"local litres = [^\n]*\s*self\.part:setContainerContentAmount\(math\.floor\(litres\)\)",
+        ],
+        "exithint": [
+            r"function ISRefuelFromGasPump:(?:complete|serverStop)\(\)(?:(?!\nfunction )[\s\S])*?(?:isInArea|DistTo|haveElectricity|hasGridPower|getVehicle\(\)\s*(?:~=|==))",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（接線）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISHotwireVehicle.lua",
+        "crash": [
+            r"function ISHotwireVehicle:complete\(\)\s*self\.character:getVehicle\(\):tryHotwire\(self\.character:getPerkLevel\(Perks\.Electricity\)\);\s*return true",
+        ],
+        "depends": [
+            # 沒有零件與車的欄位：守衛看角色坐的車
+            r"function ISHotwireVehicle:new\(character\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*o\.stopOnWalk",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（移除燒毀車）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISRemoveBurntVehicle.lua",
+        "crash": [
+            r"function ISRemoveBurntVehicle:complete\(\)\s*if not self\.character or not predicateBlowTorch\(self\.character:getPrimaryHandItem\(\)\) then\s*"
+            r"print\('no blowtorch item'\)\s*return false\s*end\s*if self\.vehicle then",
+        ],
+        "depends": [
+            r"function ISRemoveBurntVehicle:new\(character, vehicle\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*"
+            r"if vehicle ~= nil and \(string\.match\(vehicle:getScript\(\):getName\(\), \"Burnt\"\)[\s\S]{0,120}?o\.vehicle = vehicle",
+            # 「車還在世界上」同原版的判法
+            r"return self\.vehicle and not self\.vehicle:isRemovedFromWorld\(\);",
+        ],
+        "exithint": [
+            r"function ISRemoveBurntVehicle:complete\(\)(?:(?!\nfunction )[\s\S])*?(?:WeldingMask|WELDING_MASK|isRemovedFromWorld|DistTo|isInArea)",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（開門）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISOpenVehicleDoor.lua",
+        "crash": [
+            r"function ISOpenVehicleDoor:complete\(\)\s*if self\.vehicle then\s*if not self\.part then[\s\S]{0,120}?"
+            r"if not self\.part:getDoor\(\) then\s*print\('part ' \.\. self\.part \.\. ' has no door'\)\s*return false\s*end\s*"
+            r"if not self\.part:getDoor\(\):isLocked\(\) then\s*self\.part:getDoor\(\):setOpen\(true\)",
+        ],
+        "depends": [
+            # 車與零件分開傳：守衛要查零件屬於這台車
+            r"function ISOpenVehicleDoor:new\(character, vehicle, part\)\s*local o = ISBaseTimedAction\.new\(self, character\)\s*o\.vehicle = vehicle\s*o\.part = part",
+        ],
+        "exithint": [
+            r"function ISOpenVehicleDoor:complete\(\)(?:(?!\nfunction )[\s\S])*?(?:isInArea|DistTo|getPartById|getVehicle\(\)\s*(?:~=|==))",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（修警示燈）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISRepairLightbar.lua",
+        "crash": [
+            r"function ISRepairLightbar:complete\(\)\s*if self\.item == nil then\s*return false\s*end\s*if self\.vehicle then\s*"
+            r"if not self\.part or self\.part:getId\(\) ~= \"lightbar\" then",
+        ],
+        "depends": [
+            r"function ISRepairLightbar:new\(character, part, item, maxTimeInit\)[\s\S]{0,120}?o\.part = part\s*if part ~= nil then\s*"
+            r"o\.vehicle = part:getVehicle\(\)\s*end\s*o\.item = item",
+            # 守衛要物品直接放在主背包：原版完成時只從主背包移除
+            r"local item = self\.character:getInventory\(\):Remove\(self\.item\);",
+        ],
+        "exithint": [
+            r"function ISRepairLightbar:complete\(\)(?:(?!\nfunction )[\s\S])*?(?:LIGHTBAR|SCREWDRIVER|getCondition\(\) >= 100 then\s*return|isInArea|DistTo)",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依據：六個動作的原版選單，零件選單）",
+        "file": "media/lua/client/Vehicles/ISUI/ISVehiclePartMenu.lua",
+        "depends": [
+            # :25-47：加油機在 GasTank 區中心那格 ±2 格內；守衛以車心＋半對角線＋7 量（相容在別的油箱區找加油機的 MOD）
+            r"function ISVehiclePartMenu\.getNearbyFuelPump\(vehicle\)\s*local part = vehicle:getPartById\(\"GasTank\"\)[\s\S]{0,300}?for dy=-2,2 do\s*for dx=-2,2 do",
+            # :234-247：加油機加油先下車、走到油箱口
+            r"function ISVehiclePartMenu\.onPumpGasoline\(playerObj, part\)\s*if playerObj:getVehicle\(\) then\s*ISVehicleMenu\.onExit\(playerObj\)\s*end[\s\S]{0,200}?"
+            r"ISPathFindAction:pathToVehicleArea\(playerObj, part:getVehicle\(\), part:getArea\(\)\)",
+            # :311-317：放氣先下車、走到輪胎
+            r"function ISVehiclePartMenu\.onDeflateTire\(playerObj, part\)\s*if playerObj:getVehicle\(\) then\s*ISVehicleMenu\.onExit\(playerObj\)\s*end\s*(?:--[^\n]*\s*)*"
+            r"ISTimedActionQueue\.add\(ISPathFindAction:pathToVehicleArea\(playerObj, part:getVehicle\(\), part:getArea\(\)\)\)\s*ISTimedActionQueue\.add\(ISDeflateTire:new\(playerObj, part\)\)",
+            # :180-193：拆裝前在零件那一區開另一區的門（例：車尾換消音器先開引擎蓋），開門所以只量到車心
+            r"if engineCover and not ISVehicleMechanics\.cheat then\s*ISTimedActionQueue\.add\(ISOpenVehicleDoor:new\(playerObj, part:getVehicle\(\), engineCover\)\)",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依據：消音器在車尾、拆裝要開引擎蓋）",
+        "file": "media/scripts/generated/vehicles/template_muffler.txt",
+        "depends": [
+            r"part Muffler\s*\{\s*mechanicArea = Under,\s*area = TruckBed,",
+            r"door = EngineDoor,",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依據：六個動作的原版選單，機械視窗）",
+        "file": "media/lua/client/Vehicles/ISUI/ISVehicleMechanics.lua",
+        "depends": [
+            # :20-22：機械視窗離車心超過 6 格自動關（修警示燈的距離）
+            r"function ISVehicleMechanics:update\(\)\s*if self\.vehicle and self\.chr:DistTo\(self\.vehicle:getX\(\), self\.vehicle:getY\(\)\) > 6 then\s*self:close\(\)",
+            # :309：放氣與打氣同一段（裝著輪胎的胎壓容器）
+            r'option = self\.context:addOption\(getText\("IGUI_DeflateTire"\), playerObj, ISVehiclePartMenu\.onDeflateTire, part\)',
+            # :343-344：修警示燈的條件
+            r'if part:getId\(\) == "lightbar" then\s*if part:getCondition\(\) < 100 and self\.chr:getInventory\(\):containsTag\(ItemTag\.LIGHTBAR\) and '
+            r"self\.chr:getPerkLevel\(Perks\.Mechanics\) >= part:getVehicle\(\):getScript\(\):getEngineRepairLevel\(\) and screwdriver then",
+            # :451-460：修警示燈只下車、物品搬進主背包，不走位
+            r"function ISVehicleMechanics\.onRepairLightbar\(playerObj, part\)\s*if playerObj:getVehicle\(\) then\s*ISVehicleMenu\.onExit\(playerObj\)\s*end\s*"
+            r"local item = playerObj:getInventory\(\):getFirstTag\(ItemTag\.LIGHTBAR\);\s*ISVehiclePartMenu\.toPlayerInventory\(playerObj, item\)\s*"
+            r"--ISTimedActionQueue\.add\(ISPathFindAction:pathToVehicleArea",
+            # :1567-1569：螺絲起子要沒壞
+            r"return player:getInventory\(\):getFirstTagEvalRecurse\(ItemTag\.SCREWDRIVER, predicateNotBroken\)",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依據：六個動作的原版選單，車輛選單）",
+        "file": "media/lua/client/Vehicles/ISUI/ISVehicleMenu.lua",
+        "depends": [
+            # :5-7：焊接面罩的判法
+            r'local function predicateWeldingMask\(item\)\s*return item:hasTag\(ItemTag\.WELDING_MASK\) or item:getType\(\) == "WeldingMask"',
+            # :109-117：接線要坐駕駛座、電子 ≥1 且機械 ≥2 或竊賊特質
+            r"if vehicle:isDriver\(playerObj\) and\s*not vehicle:isHotwired\(\) and[\s\S]{0,300}?"
+            r"if \(\(playerObj:getPerkLevel\(Perks\.Electricity\) >= 1 and playerObj:getPerkLevel\(Perks\.Mechanics\) >= 2\) or playerObj:hasTrait\(CharacterTrait\.BURGLAR\)\) then\s*"
+            r'menu:addSlice\(getText\("ContextMenu_VehicleHotwire"\)',
+            # :628：移除燒毀車要身上有面罩；:883-884：走到車心那格旁邊
+            r"if playerObj:getInventory\(\):containsEvalRecurse\(predicateWeldingMask\) then",
+            r"function ISVehicleMenu\.onRemoveBurntVehicle\(player, vehicle\)\s*if luautils\.walkAdj\(player, vehicle:getSquare\(\)\) then",
+            # :318-319：車外輪盤開的是 getUseablePart 那扇門
+            r"local doorPart = vehicle:getUseablePart\(playerObj\)\s*if doorPart and doorPart:getDoor\(\) and doorPart:getInventoryItem\(\) then",
+            # :1086-1094：加油機加油的選項
+            r"local fuelStation = ISVehiclePartMenu\.getNearbyFuelPump\(vehicle\)\s*if fuelStation then\s*local square = fuelStation:getSquare\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：六個動作用到的引擎函式）",
+        "class": "zombie.vehicles.BaseVehicle",
+        "depends": [
+            r"public boolean isDriver\(zombie\.characters\.IsoGameCharacter\);",
+            r"public boolean isRemovedFromWorld\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：加油機存量與還在不在格子上）",
+        "class": "zombie.iso.IsoObject",
+        "depends": [
+            r"public int getPipedFuelAmount\(\);",
+            r"public void setPipedFuelAmount\(int\);",
+            r"public int getObjectIndex\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：車身大小與維修等級）",
+        "class": "zombie.scripting.objects.VehicleScript",
+        "depends": [
+            r"public org\.joml\.Vector3f getExtents\(\);",
+            r"public int getEngineRepairLevel\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：門與車況）",
+        "class": "zombie.vehicles.VehiclePart",
+        "depends": [
+            r"public zombie\.vehicles\.VehicleDoor getDoor\(\);",
+            r"public int getCondition\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：容器照條件找物品）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [
+            r"public boolean containsEvalRecurse\(se\.krka\.kahlua\.vm\.LuaClosure\);",
+            r"public zombie\.inventory\.InventoryItem getFirstTagEvalRecurse\(zombie\.scripting\.objects\.ItemTag, se\.krka\.kahlua\.vm\.LuaClosure\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：物品標籤與損壞）",
+        "class": "zombie.inventory.InventoryItem",
+        "depends": [
+            r"public boolean hasTag\(zombie\.scripting\.objects\.ItemTag\);",
+            r"public boolean isBroken\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：面罩、警示燈、螺絲起子標籤）",
+        "class": "zombie.scripting.objects.ItemTag",
+        "depends": [
+            r"public static final zombie\.scripting\.objects\.ItemTag WELDING_MASK;",
+            r"public static final zombie\.scripting\.objects\.ItemTag LIGHTBAR;",
+            r"public static final zombie\.scripting\.objects\.ItemTag SCREWDRIVER;",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依賴：竊賊特質）",
+        "class": "zombie.scripting.objects.CharacterTrait",
+        "depends": [
+            r"public static final zombie\.scripting\.objects\.CharacterTrait BURGLAR;",
+        ],
+    },
     {
         "name": "MDFX_VehicleActionGuard（依據：原版零件選單的走位、取工具與條件）",
         "file": "media/lua/client/Vehicles/ISUI/ISVehiclePartMenu.lua",
