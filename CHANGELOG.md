@@ -1,5 +1,16 @@
 # Changelog
 
+## [42.23.0-0.31.0] - 2026-12-22
+
+### 變更
+
+- **強化伺服器端驗證：再加 6 個車輛動作照原版選單的條件檢查**：輪胎放氣、從加油機加油、接線、移除燒毀車、開車門、修警示燈，在多人伺服器上不符合原版選單條件時會被拒絕。伺服器更新 MOD 並重啟後生效，玩家不用另外做什麼；單人遊戲不變。
+    - 照原版選單操作和以前一樣。放氣、加油機加油、移除燒毀車、修警示燈要先下車；做到一半車被開走、人已經不在車旁時不做。
+    - 兩人同時修同一個警示燈，或同時拆同一台燒毀車時，後完成的那位會被拒絕；警示燈留在他身上。
+    - 其他 MOD 的車照常使用：Tesla 車卡開前蓋、AnyCar 配鑰匙與拆車、油罐拖車從加油機灌油都在多人伺服器上測過。
+
+  > 技術要點：`MDFX_VehicleActionGuard` 多包 `ISDeflateTire`、`ISRefuelFromGasPump`、`ISHotwireVehicle`、`ISRemoveBurntVehicle`、`ISOpenVehicleDoor`、`ISRepairLightbar`（只管警示燈零件），只在多人伺服器。每次拒絕在 `server-console.txt` 記一行 `MDFX_VehicleActionGuard refused …`，每個連線最多 20 行。其他 MOD 借用原版接線動作、帶著自己欄位時交給那個 MOD 檢查。
+
 ## [42.23.0-0.30.0] - 2026-12-15
 
 ### 修正

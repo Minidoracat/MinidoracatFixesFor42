@@ -1,16 +1,21 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.30.0[/h1]
-[i]2026-12-15[/i]
+[h1]Minidoracat Fixes for B42 42.23.0-0.31.0[/h1]
+[i]2026-12-22[/i]
 
 [b]English summary[/b]
 [list]
-[*] Vanilla race cars 12, 34 and 58 no longer trigger a radio error when they load and still come without a radio.
-[*] The driver and front passenger can use a radio fitted by a full repair or installed in multiplayer without having to leave and return.
-[*] In singleplayer, a radio installed by hand in a race car now picks up broadcasts right away.
-[*] In multiplayer, you're less likely to miss the first broadcast when someone else in your car turns on the radio, in both regular cars and race cars.
+[*] Multiplayer: improved server-side validation. Deflating tires, refueling from a gas pump, hotwiring, removing burnt vehicles, opening doors and repairing lightbars are refused when they do not meet the vanilla menu conditions.
+[*] Using the vanilla menu works as before. Get out of the vehicle to deflate tires, refuel from a pump, remove burnt vehicles or repair lightbars.
+[*] If two players repair the same lightbar or remove the same burnt vehicle, the one who finishes last is refused; a refused lightbar stays in their inventory.
+[*] Modded vehicles keep working: Tesla key card hood, AnyCar key making and dismantling, and filling tanker trailers from a pump were tested on a multiplayer server.
+[*] Server-side only: it works once the server updates the mod and restarts; players do not need to do anything. Single player is unchanged.
 [/list]
 
-[h3]🔧 修正[/h3]
+[h3]🔄 變更[/h3]
 [list]
-[*] [b]原版 12、34、58 號賽車的收音機[/b]：遇到賽車時不再報錯。全車修復補回的收音機，駕駛和副駕都能使用；單人手動裝機後能立即接收廣播；多人裝上收音機後，不用離開再回來就能開機換台。賽車出廠仍不附收音機。
-[*] [b]多人同車收聽廣播[/b]：駕駛或乘客打開收音機時，其他乘員比較不會漏聽第一則廣播。普通車和賽車都適用。
+[*] [b]強化伺服器端驗證：再加 6 個車輛動作照原版選單的條件檢查[/b]：輪胎放氣、從加油機加油、接線、移除燒毀車、開車門、修警示燈，在多人伺服器上不符合原版選單條件時會被拒絕。伺服器更新 MOD 並重啟後生效，玩家不用另外做什麼；單人遊戲不變。
+[list]
+[*] 照原版選單操作和以前一樣。放氣、加油機加油、移除燒毀車、修警示燈要先下車；做到一半車被開走、人已經不在車旁時不做。
+[*] 兩人同時修同一個警示燈，或同時拆同一台燒毀車時，後完成的那位會被拒絕；警示燈留在他身上。
+[*] 其他 MOD 的車照常使用：Tesla 車卡開前蓋、AnyCar 配鑰匙與拆車、油罐拖車從加油機灌油都在多人伺服器上測過。
+[/list]
 [/list]
