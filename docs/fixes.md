@@ -3645,7 +3645,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `client/Fixes/MDFX_FishingReelSync.lua`、`server/Fixes/MDFX_FishingReelSyncServer.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）；尚未發版。只在多人作用：多人客戶端回報、多人伺服器採用；單人不掛任何東西。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），`42.23.0-0.32.0` 起。只在多人作用：多人客戶端回報、多人伺服器採用；單人不掛任何東西。 |
 | 症狀 | 多人伺服器上，咬鉤時就算正在收線，也釣不到北美狗魚、鱷雀鱔、藍鯰、平頭鯰（`Fishing.fishes` 裡 `setPredator(true)` 的四種）。單人正常。 |
 | 根因 | 捕食性魚要 `self.isReel` 才進候選（`Fish.lua:98-102`），這個值是咬鉤時的「釣線張力 >= 0.1」（`Bobber.lua:132`，全原版唯一的呼叫點），多人時在伺服器上算。張力＝浮標距離減線長（`FishingRod.lua:198-209`）：伺服器的 `updateLine` 直接返回（`:114`），線長停在浮標落水時的距離（`:88`），浮標也不移動（`Bobber.lua:193-195`），所以張力一直約為 0。玩家端送給伺服器的釣魚封包只帶「開始遛魚」（`FishingAction.java:106-124`），不帶收線。 |
 | 修法 | 玩家端包 `Fishing.Bobber.update`，在原版單人判咬鉤的同一個位置（線已縮短、浮標還沒移動）讀自己的釣線張力；是否 >= 0.1 變了就送一則 `MinidoracatFixes.fishingLine`（`n` 遞增序號、`taut` 繃緊與否），繃緊時每 2 秒續報一次。伺服器包 `Fishing.Fish.new`：原版判定沒在收線、而這位玩家最近 5 秒內的最後一次回報是繃緊，才把 `isReel` 改成 true，其餘參數原樣。 |

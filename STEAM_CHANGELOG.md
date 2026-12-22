@@ -1,18 +1,17 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.31.1[/h1]
-[i]2026-12-22[/i]
+[h1]Minidoracat Fixes for B42 42.23.0-0.32.0[/h1]
+[i]2026-12-23[/i]
 
 [b]English summary[/b]
 [list]
-[*] If the backup of your mod options is empty or damaged, a new one is now started automatically from your current settings. You don't need to do anything.
-[*] Settings that are still readable in the damaged backup are used to bring back mods missing from your options file. The damaged file is kept as a separate copy.
-[*] One damaged setting no longer stops the backup: only that setting is skipped, and the settings of your other mods are still backed up.
+[*] Multiplayer: muskellunge, alligator gar, blue catfish and flathead catfish can now bite while you are reeling in, as in singleplayer. Before, you could never catch them in multiplayer.
+[*] Both the server and the players need this version, and the server must restart after updating.
+[*] While the line is slack, these four fish still don't bite. Fishing level, bait, waters and odds follow vanilla. Singleplayer is unchanged.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]MOD 設定的備份壞掉後會自己恢復[/b]：備份檔空白或損壞時，會用目前的設定重新開始備份，壞掉的那份另外存起來，不用手動處理。以前只要壞一行就整份停用、不再更新，下次設定被清空時救不回來。
+[*] [b]多人遊戲收線也釣不到北美狗魚、鱷雀鱔、藍鯰、平頭鯰[/b]：現在和單人遊戲一樣，咬鉤那一刻正在收線，就有機會釣到這四種捕食性魚。伺服器和玩家都要更新到這一版才有效，伺服器更新後要重新啟動；單人遊戲不變。
 [list]
-[*] 壞備份裡還完好的設定照樣拿來補回。
-[*] 某個 MOD 的一筆設定損壞時，只略過那一筆，其他 MOD 的設定照常備份。
+[*] 釣線沒收緊照樣釣不到這四種魚。釣魚等級、魚餌、水域的條件和機率都照原版。
 [/list]
 [/list]

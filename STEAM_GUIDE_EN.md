@@ -160,6 +160,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: as in singleplayer, you can catch them if you are pulling the line tight at the moment a fish bites. A bite in the instant you start reeling may not count yet because of network delay.
 [*] [b]How to fish for them[/b]: wait a little after casting, then reel in short pulls. Holding the button all the time brings the line in within about 5–6 seconds, usually before anything bites.
 [*] [b]Unchanged[/b]: while the line is slack they still don't bite. Fishing level, bait, waters and odds follow vanilla, and singleplayer is not affected.
+[*] [b]Who needs to update[/b]: both the server and the players need version 0.32.0 or later, and the server must restart after updating.
 [*] [b]With Vanilla Fishing Fix[/b]: while its sandbox option EnableFishSchools is on, reeling in scares the fish school away, so these fish stay very hard to catch. Turn it off to fish for them.
 [/list]
 === 🧰 Vehicles: sinking below the ground, doors and radios
