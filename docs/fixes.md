@@ -1648,6 +1648,15 @@ UI 預修在壞檔、空檔、讀不準時的回傳。
 | `wiped`（2026-10-23，＋MiniMap） | 同一個 fixture：主選單（`f:0`）印 `restored 8 records of 2 mod(s) missing from ModOptions.ini`，進場三個圖層都是開、檔案 8 行一筆一行、備份 8 行；設定視窗截圖三個開關都是開。20 個 CHECK，零例外 |
 | `wiped`（2026-10-23，多人，＋MiniMap） | 同一個 fixture。客戶端主選單只啟用測試探針——本 MOD 與 MiniMap 都要連上伺服器才載入，和玩家主選單沒啟用 MOD 的情況相同。連線後載入本 MOD、印 `restored 8 records of 2 mod(s) missing from ModOptions.ini`，進場三個圖層都是開、檔案與備份各 8 行；設定視窗截圖三個開關都是開。20 個 CHECK；客戶端例外只有測試探針缺 `AnimSets`／`actiongroups` 目錄的 `AdvancedAnimator` 17 個（每輪多人 E2E 都有） |
 
+壞備份（2026-12-22，42.23.0；UI `b7b75b9`、MiniMap `1232de2`）。每輪同一份起始檔：主檔只剩 2 行（1 行是未載入 MOD 的設定、1 行認不得），
+備份 9 行（MiniMap 6 筆、未載入 MOD 2 筆、壞行 `tickbox|BrokenE2E|z|fals`）：
+
+| 場次 | 結果 |
+|------|------|
+| `badbackup-old`（單人，舊版 `531d399`） | 印 `empty, unreadable or invalid backup`，不補回：殭屍／動物／載具三個圖層都是預設的關，存檔後備份仍是那 9 行壞檔。6 個 CHECK |
+| `badbackup`（單人，三次冷啟動） | 第一次補回 8 筆、壞檔另存（與起始備份 sha256 相同）、重建，三個圖層都開；關掉小地圖的載具標記（`VehicleDots`）後存檔，主檔 143 行、備份 142 行（只少認不得的那行）。把主檔清成 0 byte 再開：補回 142 筆，讀回 `VehicleDots` 仍是關、另外兩個仍是開。第三次沒有任何修復訊息，主檔、備份與第二次相同。每次 9 個 CHECK，零例外 |
+| `badbackup`（多人客戶端，一次） | 連上伺服器後同樣補回 8 筆、另存、重建，三個圖層都開，主檔 143 行、備份 142 行。9 個 CHECK；4 個例外都是測試探針沒有動畫資料夾 |
+
 ### 可退場條件
 
 官方把 `ModOptions.lua:287` 改成寫入時補換行，**且**主選單沒有 MOD 選項時不再以空內容覆寫（先 load 或不 save）。只修前者
