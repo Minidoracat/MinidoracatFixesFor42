@@ -3640,6 +3640,49 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
+## MDFX_FishingReelSync — 多人伺服器上收線也釣不到捕食性魚
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `client/Fixes/MDFX_FishingReelSync.lua`、`server/Fixes/MDFX_FishingReelSyncServer.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）；尚未發版。只在多人作用：多人客戶端回報、多人伺服器採用；單人不掛任何東西。 |
+| 症狀 | 多人伺服器上，咬鉤時就算正在收線，也釣不到北美狗魚、鱷雀鱔、藍鯰、平頭鯰（`Fishing.fishes` 裡 `setPredator(true)` 的四種）。單人正常。 |
+| 根因 | 捕食性魚要 `self.isReel` 才進候選（`Fish.lua:98-102`），這個值是咬鉤時的「釣線張力 >= 0.1」（`Bobber.lua:132`，全原版唯一的呼叫點），多人時在伺服器上算。張力＝浮標距離減線長（`FishingRod.lua:198-209`）：伺服器的 `updateLine` 直接返回（`:114`），線長停在浮標落水時的距離（`:88`），浮標也不移動（`Bobber.lua:193-195`），所以張力一直約為 0。玩家端送給伺服器的釣魚封包只帶「開始遛魚」（`FishingAction.java:106-124`），不帶收線。 |
+| 修法 | 玩家端包 `Fishing.Bobber.update`，在原版單人判咬鉤的同一個位置（線已縮短、浮標還沒移動）讀自己的釣線張力；是否 >= 0.1 變了就送一則 `MinidoracatFixes.fishingLine`（`n` 遞增序號、`taut` 繃緊與否），繃緊時每 2 秒續報一次。伺服器包 `Fishing.Fish.new`：原版判定沒在收線、而這位玩家最近 5 秒內的最後一次回報是繃緊，才把 `isReel` 改成 true，其餘參數原樣。 |
+| 伺服器的紀錄 | 以 onlineID 為鍵、比對角色物件：重新登入、重生從「放鬆、序號 0」開始。`ClientCommand` 封包可靠但不保證先後（`PacketTypes.java:518`，reliability 2），只收比上一筆新的序號。繃緊從伺服器收到起只算 5 秒（用不受系統時鐘調整影響的 `GameTime.getServerTimeMills`）：客戶端送指令超過伺服器選項 `MaxPacketsPerSecond`（預設每秒 300）會直接丟掉、不報錯（`PacketTypes.java:739-748`），放鬆那則沒送到、或收竿後沒有浮標可回報時，都靠它回到放鬆。指令的 player 由寄件者的連線解析（`GameServer.java:2184`），別人改不到你的狀態。 |
+| 和原版的差異 | 無新行為：和單人一樣看釣線有沒有繃緊（不是看收線鍵），沒繃緊照樣釣不到；等級、魚餌、水域、魚量與機率都由原版在伺服器上算。 |
+| 限制 | 回報要經過網路：剛開始收或剛放鬆的那一瞬間咬鉤，伺服器可能還照前一個狀態判定（差一次單程延遲）；放鬆那則沒送到時，要等伺服器最後一次收到繃緊的 5 秒後才回到放鬆。改過的客戶端可以謊報繃緊，效果只到「每次咬鉤都有資格抽捕食性魚」（作者 2026-12-22 同意）。伺服器的 `Logs/*_cmd.txt` 每則回報多一行（每收一次線 2 行，連續收線每 2 秒再加 1 行）；不想要可在 ini 的 `ClientCommandFilter` 加 `-MinidoracatFixes.fishingLine`。 |
+| 和其他釣魚 MOD | 不檢查 `Fishing.Fish.new` 是不是原版檔：Vanilla Fishing Fix 1.5.20（3780987954）與 Peixes BR Expansion 2.18（3784235810）都會包它，誰先包都有效。Vanilla Fishing Fix 的沙盒選項 `EnableFishSchools` 開著時，收線會驚走魚群（180 遊戲分鐘），這項修了也很難釣到，屬它自己的設計。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_fishing_reel_sync.lua [--mutants]`；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（`fixes-e2e` 的 `fishing-reel`，9950X3D，42.23.0，2026-12-22～23）：釣魚 10 級、力量 10 級，河邊，沙盒 `FishAbundance=5`；除「自然咬鉤」外都開釣魚作弊（約 2 秒咬鉤，選魚仍由原版抽）。餌 `Base.MinnowLure`；對照、自己開房和同裝釣魚 MOD 的兩輪用 `Base.BaitFish`。「判對」＝伺服器採用的收線判定和玩家端當下張力是否 >= 0.1 相同；收到岸的那條魚，伺服器背包裡也有。
+
+| 輪 | 條件 | 收線：捕食性魚／竿數 | 不收線：捕食性魚／竿數 | 判對／咬鉤 | 回報 收到／送出 | 撿起 |
+|---|---|---|---|---|---|---|
+| 對照 `fxfr-ctl-1222a` | 多人，不含本修復 | 0／20 | — | 0／20 | — | — |
+| `fxfr-mp-1222g` | 多人，拋 9 格 | 9／40；自然咬鉤 1／4 | 0／30 | 74／74 | 124／124 | 鱷雀鱔 17 公分 |
+| `fxfr-far-1222g` | 多人，拋 13 格、客戶端 30 FPS：咬鉤時張力移動前 0.131–0.140、移動後 0.065–0.073 | 9／30 | 0／10 | 40／40 | 60／60 | 鱷雀鱔 37 公分 |
+| `fxfr-br-1222g` | 多人，同裝 Peixes BR Expansion 2.18 | 26／40（含該 MOD 的捕食性魚） | 0／15 | 55／55 | 82／82 | 大海鰱 190 公分 |
+| `fxfr-vff-1222g` | 多人，同裝 Vanilla Fishing Fix 1.5.20（關魚群與拋竿小遊戲） | 6／40（27 竿是垃圾） | 0／15 | 55／55 | 96／96 | 鱷雀鱔 21 公分 |
+| `fxfr-ce-1222h` | 多人，拋 13 格，浮標一落水就一直收 | 2／30 | 0／5 | 35／35 | 99／99 | — |
+| `fxfr-host-1222h` | 自己開房（Host），拋 9 格 | 7／20 | 0／15 | 35／35 | 48／48 | 鱷雀鱔 102 公分 |
+| `fxfr-sp-1222g` | 單人，拋 13 格、30 FPS | 7／30 | 0／10 | 40／40 | 0／0 | 北美狗魚 92 公分 |
+
+- 同裝以外、用 `Base.MinnowLure` 的多人收線合計 104 竿 21 條（20.2%），原版權重的期望值是 2／9.6＝20.8%。
+- 沒測：兩位以上玩家同時釣魚、真實網路延遲與掉包（伺服器和客戶端在同一台機器）、手把。
+- 退場：官方讓伺服器選魚時拿得到同一竿的實際繃緊狀態（`Bobber.lua:132`、`FishingRod.lua:114` 或 `FishingAction` 改了），或取消捕食性魚的收線限制（`Fish.lua:98-102`、`fishing_properties.lua` 的 `setPredator`）；停用後兩支檔案保留當 regression 保險。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_FishingReelSync: a fish bit while player="<帳號>" was reeling in, but the server saw a slack line; …`——伺服器第一次改判時一行，每次開機一次。
+- `… stopped reporting after an internal error (vanilla behaviour from here on): <錯誤>.`——玩家端讀釣線或送出時出錯，這次連線不再回報，伺服器最後一次收到繃緊的 5 秒後回到原版判定。
+- `… could not look up the player's line (<錯誤>); …`——伺服器端查詢出錯，那次咬鉤照原版判定；每次開機一行。
+- `… NOT installed: vanilla … shape changed …`——兩端各自檢查，要回頭對版。
+
+---
+
 ## MDFX_MissingFloorTexture — 原版地下室與部分地圖的地板整片是黑的（42.22 貼圖包少了一批地板貼圖，修其中 14 張）
 
 | 項目 | 內容 |

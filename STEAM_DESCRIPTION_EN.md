@@ -26,6 +26,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] On servers with very long days, everyone is woken by cold while sleeping
 [*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
 [*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
+[*] In multiplayer, predator fish like the muskellunge never bite, even while you reel in
 [*] A pile of crop errors pops up right after you join a server
 [/list]
 

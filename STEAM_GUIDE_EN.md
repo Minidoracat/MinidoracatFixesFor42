@@ -126,7 +126,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Difference from vanilla[/b]: if a vehicle tramples a crop while someone is watering it and stays on it, the water level isn't wiped. The same goes for crop values an admin changed in the debug menu.
 [*] [b]Other mods[/b]: repeat reports no longer reach them. For example, a safehouse mod no longer logs a denial or sends a notice for them.
 [/list]
-=== 🧰 Multiplayer: hen houses, deaths, sleeping and rope climbing
+=== 🧰 Multiplayer: hen houses, deaths, sleeping, ropes and fishing
 [h3]A hen house shows as full when it isn't[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, a hen house still has room but says it is full when you put a chicken in, and the animal zone window counts too many chickens.
@@ -153,6 +153,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: you climb a sheet rope up one floor, and your game freezes for a few seconds while you hop the railing at the top. You take fall damage once you stand on the platform. A freeze of 7 seconds or more kills you.
 [*] [b]After the fix[/b]: however long your game freezes, standing on the platform won't hurt you because of it.
 [*] [b]A real fall[/b]: deals the same damage as in vanilla.
+[/list]
+[h3]Muskellunge, alligator gar, blue catfish and flathead catfish never bite, even while you reel in[/h3]
+[list]
+[*] [b]Symptom[/b]: these four predator fish only bite while you are reeling in. In multiplayer they never do, however you reel. Singleplayer works.
+[*] [b]After the fix[/b]: as in singleplayer, you can catch them if you are pulling the line tight at the moment a fish bites. A bite in the instant you start reeling may not count yet because of network delay.
+[*] [b]How to fish for them[/b]: wait a little after casting, then reel in short pulls. Holding the button all the time brings the line in within about 5–6 seconds, usually before anything bites.
+[*] [b]Unchanged[/b]: while the line is slack they still don't bite. Fishing level, bait, waters and odds follow vanilla, and singleplayer is not affected.
+[*] [b]With Vanilla Fishing Fix[/b]: while its sandbox option EnableFishSchools is on, reeling in scares the fish school away, so these fish stay very hard to catch. Turn it off to fish for them.
 [/list]
 === 🧰 Vehicles: sinking below the ground, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
@@ -312,6 +320,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Dragged-down deaths[/td][td]Server, players[/td][td]MDFX_DeathSync[/td][/tr]
 [tr][td]Everyone sleeping[/td][td]Server[/td][td]MDFX_SleepThermoGuard[/td][/tr]
 [tr][td]Hopping a railing[/td][td]Server[/td][td]MDFX_StaleFallGuard[/td][/tr]
+[tr][td]Predator fish[/td][td]Server, players[/td][td]MDFX_FishingReelSync[/td][/tr]
 [tr][td]Vehicle below the ground[/td][td]Players[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]Doors locking halfway[/td][td]Server[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]Race car radio[/td][td]Server, players, SP[/td][td]MDFX_RaceCarRadio[/td][/tr]
@@ -345,6 +354,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]far-future nextGrowing check disabled[/b]: most likely another mod changed the growing schedule. Stuck crops are then found only by their last watering time.
 [*] [b]MDFX_SleepThermoGuard disabled: something else …[/b]: another mod also adjusts the body temperature calculation, so this fix stays off until the next start.
 [*] [b]MDFX_VehicleRadioReception disabled[/b]: vanilla's own refresh schedule is used for this connection.
+[*] [b]MDFX_FishingReelSync: a fish bit while …[/b]: the fix acted for the first time. A fish bit while a player was reeling in, and the server counted it as reeling.
+[*] [b]MDFX_FishingReelSync stopped reporting, could not look up …[/b]: the state of the line couldn't be read, so vanilla's own check is used.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.
 [*] [b]MDFX_DeathSync ignored a death report[/b]: the character spawned less than 30 seconds ago, so it was skipped. It may be a late message from before a respawn, or a real death.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.

@@ -126,7 +126,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]和原版的差異[/b]：澆水澆到一半作物被車踩爛、車又還壓在上面時，水量不會被清空。管理員用除錯選單改的作物數值也一樣。
 [*] [b]和其他 MOD[/b]：重複的通知不再交給其他 MOD 處理，例如安全屋 MOD 不會再為它記錄拒絕或發通知。
 [/list]
-=== 🧰 多人遊戲：雞舍、死亡、睡覺與爬繩
+=== 🧰 多人遊戲：雞舍、死亡、睡覺、爬繩與釣魚
 [h3]雞舍誤報已滿[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲的雞舍明明還有空位，放雞進去卻顯示已滿，畜牧區介面也多算了雞隻。
@@ -153,6 +153,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]症狀[/b]：爬床單繩上一層、翻過頂端的欄杆時，遊戲剛好卡了幾秒，站上平台就被判定摔傷。卡 7 秒以上會直接摔死。
 [*] [b]修正後[/b]：遊戲卡住再久，站上平台都不會因此受傷。
 [*] [b]真的摔下去時[/b]：扣血和原版相同。
+[/list]
+[h3]收線也釣不到北美狗魚、鱷雀鱔、藍鯰、平頭鯰[/h3]
+[list]
+[*] [b]症狀[/b]：這四種捕食性魚要在咬鉤那一刻正在收線才釣得到。多人遊戲怎麼收線都釣不到，單人正常。
+[*] [b]修正後[/b]：和單人一樣，咬鉤那一刻釣線正被你收緊，就有機會釣到。剛開始收的瞬間就咬鉤，可能因為網路延遲還沒算到。
+[*] [b]怎麼釣[/b]：拋竿後等一下再收，收一段、停一段。一直按住收線，約 5～6 秒就把線收完，魚多半還沒咬。
+[*] [b]不變的[/b]：釣線沒收緊照樣釣不到。釣魚等級、魚餌、水域和機率都照原版，單人遊戲不受影響。
+[*] [b]和 Vanilla Fishing Fix[/b]：它的沙盒選項「魚群」（EnableFishSchools）開著時，收線會把魚群嚇跑，仍然很難釣到。想釣這四種魚就關掉它。
 [/list]
 === 🧰 車輛：掉到地面下、車門與收音機
 [h3]多人遊戲開車時，車掉到地面下[/h3]
@@ -312,6 +320,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]被拖倒死亡[/td][td]伺服器、玩家[/td][td]MDFX_DeathSync[/td][/tr]
 [tr][td]一起睡覺[/td][td]伺服器[/td][td]MDFX_SleepThermoGuard[/td][/tr]
 [tr][td]爬繩翻欄杆[/td][td]伺服器[/td][td]MDFX_StaleFallGuard[/td][/tr]
+[tr][td]釣捕食性魚[/td][td]伺服器、玩家[/td][td]MDFX_FishingReelSync[/td][/tr]
 [tr][td]車掉到地面下[/td][td]玩家[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]車門只鎖一半[/td][td]伺服器[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]賽車收音機[/td][td]伺服器、玩家、單人[/td][td]MDFX_RaceCarRadio[/td][/tr]
@@ -345,6 +354,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]far-future nextGrowing check disabled[/b]：多半是其他 MOD 改了作物的生長排程。恢復停住的作物時，只依最後澆水時間判斷。
 [*] [b]MDFX_SleepThermoGuard disabled: something else …[/b]：別的 MOD 也在調整體溫計算，這次開機不再介入。
 [*] [b]MDFX_VehicleRadioReception disabled[/b]：這次連線改回原版的更新方式。
+[*] [b]MDFX_FishingReelSync: a fish bit while …[/b]：修正第一次生效。玩家收線時有魚咬鉤，伺服器照正在收線處理。
+[*] [b]MDFX_FishingReelSync stopped reporting、could not look up …[/b]：讀不到釣線的狀態，改照原版判定。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
