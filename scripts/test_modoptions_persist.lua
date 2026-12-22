@@ -16,6 +16,8 @@
 --   * 官方先補上 :287 換行（模擬）時，未註冊行之後只多一個空行、不會越存越多
 --   * 備份：第一次 load 就建立；原版清空後下次 load 補回整個不見的 MOD（檔案裡還有的 MOD 以檔案為準、改了型別的
 --     舊行不復活）；load 過的 save 讓備份跟上；load 前的 save、讀不到檔案、讀檔拋錯都不洗掉備份；寫入被丟就寫回上一份
+--   * 備份壞掉（空檔、有壞行）：合法的行先補回主檔，壞檔另存並讀回比對，再從主檔重建；讀不準、存檔短寫照舊停手；
+--     每次開檔截斷與每次寫完都當成當機重開一次，主檔不變少、下次清空救得回來
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 
 local PZ_HOME = os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"
@@ -77,14 +79,26 @@ local function resetEnv()
         if prefix then fault.prefix = nil end
         dropNextWrite = false
         dropWrite[name] = nil
+        local cut = fault.cut == name -- 寫到最後少幾個字（磁碟滿）
+        if cut then fault.cut = nil end
+        local function snapshot(at)
+            if not io_stats.snapshots then return end
+            local copy = {}
+            for k, v in pairs(disk) do copy[k] = v end
+            io_stats.snapshots[#io_stats.snapshots + 1] = { at = name .. " " .. at, disk = copy }
+        end
         local buf = append and (disk[name] or "") or ""
         disk[name] = buf -- FileOutputStream(append=false) 一開就截斷
+        snapshot("open")
         return {
             write = function(_, s)
                 if fault.write == name then fault.write = nil; error("interrupted") end
                 if not drop and fault.drop ~= name and (not prefix or buf == "") then buf = buf .. s end
             end,
-            close = function() disk[name] = buf end,
+            close = function()
+                disk[name] = cut and buf:sub(1, -5) or buf
+                snapshot("close")
+            end,
         }
     end
     local function reader(name, create)
@@ -98,6 +112,10 @@ local function resetEnv()
             if not create then return nil end
             data = ""
             disk[name] = data
+        end
+        if fault.shortRead == name then -- 這一次提早回 EOF，下一次就正常
+            fault.shortRead = nil
+            data = data:sub(1, fault.shortBytes)
         end
         local pos = 1
         return {
@@ -660,14 +678,6 @@ local function runSuite(srcs, quiet)
         and printCount(BK .. " rewrite not verified; previous lines verified") == 1, disk[BK])
 
     section("[13] 無法辨認、讀取或驗證時保全現場")
-    for _, damaged in ipairs({ "", "garbage", FULL .. "tickbox|Z|x|fals", FULL .. GLUED_OTHER_FIRST,
-        FULL .. "textentry|Z|x|wordtickbox|MinidoracatAutoDrive|VoiceEnabled|true" }) do
-        resetEnv()
-        disk[MAIN], disk[BK], disk["legacy/" .. BK] = CLEAN, damaged, FULL
-        session(true); regAD(); PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
-        check("13 備份壞掉不還原半份、不越過新版、不覆寫", disk[BK] == damaged and disk[MAIN] == CLEAN
-            and printCount("invalid backup") == 1 and not io_stats.byName[BK])
-    end
     resetEnv()
     disk[MAIN], disk[BK], fault.read = CLEAN, FULL, BK
     session(true); regAD(); PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
@@ -690,7 +700,7 @@ local function runSuite(srcs, quiet)
         session(true)
         if value == "" then regOther() else PZAPI.ModOptions:create("OtherMod", "Other"):addTickBox("m", "m", false) end
         PZAPI.ModOptions:load()
-        check("13 複選空值或型別不合不讓原版載入", (disk[MAIN] or "") == "" and io_stats.writes == 0 and printCount("invalid backup") == 1)
+        check("13 複選空值或型別不合不讓原版載入", (disk[MAIN] or "") == "" and io_stats.writes == 0 and #prints == 0, prints[1])
     end
     resetEnv()
     disk[MAIN], fault.read = BASE, MAIN
@@ -773,8 +783,8 @@ local function runSuite(srcs, quiet)
     local adText = regAD(); PZAPI.ModOptions:load()
     adText:getOption("VoiceVolume"):setValue(13)
     PZAPI.ModOptions:save()
-    check("13 假表頭原文保留、存檔生效、備份拒絕歧義行有診斷", disk[MAIN]:find(free, 1, true) and hasLine(disk[MAIN], "slider|MinidoracatAutoDrive|VoiceVolume|13")
-        and printCount("unrecognised option") == 1 and not disk[BK])
+    check("13 假表頭原文保留、存檔生效、只有歧義行不進備份並有診斷", disk[MAIN]:find(free, 1, true) and hasLine(disk[MAIN], "slider|MinidoracatAutoDrive|VoiceVolume|13")
+        and printCount("unrecognised option") == 1 and hasLine(disk[BK], "slider|MinidoracatAutoDrive|VoiceVolume|13") and not disk[BK]:find("OtherMod", 1, true))
 
     section("[14] UI 補單筆前先救主檔，不啟用備份刷新")
     resetEnv()
@@ -902,6 +912,296 @@ local function runSuite(srcs, quiet)
         session(true)
         check("15 缺私有儲存 API 不裝", not PZAPI.ModOptions.MDFX_ModOptionsPersist and printCount("NOT installed") == 1)
     end
+
+    do
+        section("[16] 備份壞掉：另存壞檔、從主檔重建")
+        local DMG = "ModOptions_MDFX_backup_damaged.ini"
+        local GONE = "tickbox|GoneMod|g|true\r\ntickbox|Gone2|h|false\r\n"
+        -- 主檔被清空後重開，AutoDrive 的音量要回到 volume
+        local function wipedThenLoad(volume)
+            disk[MAIN] = ""
+            session(true); local o = regAD(); PZAPI.ModOptions:load()
+            return o:getOption("VoiceVolume"):getValue() == volume
+        end
+        for _, c in ipairs({
+            { "空檔", "", CLEAN }, { "認不得的字", "garbage", CLEAN },
+            { "一行值不合法", FULL .. "tickbox|Z|x|fals", FULL }, { "一行黏住", FULL .. GLUED_OTHER_FIRST, FULL },
+            { "一行有假表頭", FULL .. "textentry|Z|x|wordtickbox|MinidoracatAutoDrive|VoiceEnabled|true", FULL },
+            { "一行空的複選", "multipletickbox|Z|x|\r\n" .. FULL, FULL },
+        }) do
+            local name, damaged, expected = c[1], c[2], c[3]
+            local copy = damaged ~= "" and (damaged:gsub("\r\n$", "") .. "\r\n") or nil
+            resetEnv()
+            disk[MAIN], disk[BK], disk["legacy/" .. BK] = CLEAN, damaged, "tickbox|OldRoot|x|true\r\n" .. FULL
+            session(true); local o = regAD(); PZAPI.ModOptions:load()
+            check("16 " .. name .. "：合法的行補回、壞檔另存、重建備份，不讀舊位置",
+                disk[MAIN] == expected and disk[BK] == expected and disk[DMG] == copy, disk[BK])
+            check("16 " .. name .. "：log 一行", printCount(copy and "damaged backup saved as Zomboid/mod_storage/minidoracatfixesfor42/" .. DMG
+                or "backup was empty; starting a new backup") == 1 and printCount("not verified") == 0, prints[1])
+            o:getOption("VoiceVolume"):setValue(44)
+            PZAPI.ModOptions:save()
+            check("16 " .. name .. "：之後照常更新，主檔被清空救得回來", wipedThenLoad(44) and disk[BK] == disk[MAIN] and disk[DMG] == copy)
+        end
+
+        resetEnv()
+        local bad = FULL .. "multipletickbox|GoneMod|y|\r\n"
+        disk[MAIN], disk[BK] = "", bad
+        session(true); local both = regAD(); PZAPI.ModOptions:load()
+        check("16 主檔同時清空：合法的行先補回主檔再重建", both:getOption("VoiceVolume"):getValue() == 30
+            and disk[MAIN] == FULL and disk[BK] == FULL and disk[DMG] == bad, disk[MAIN])
+        resetEnv()
+        disk[BK] = bad
+        session(true); regAD(); PZAPI.ModOptions:load()
+        check("16 主檔不見：同樣補回再重建", disk[MAIN] == FULL and disk[BK] == FULL and disk[DMG] == bad)
+        resetEnv()
+        disk["legacy/" .. BK] = bad
+        session(true); regAD(); PZAPI.ModOptions:load()
+        check("16 還沒有新備份、舊位置那份有壞行：另存與重建都寫新位置，舊檔不動",
+            disk[MAIN] == FULL and disk[BK] == FULL and disk[DMG] == bad and disk["legacy/" .. BK] == bad)
+
+        resetEnv()
+        disk[MAIN] = bad
+        session(true); local f11 = regAD(); PZAPI.ModOptions:load()
+        check("16 主檔自己有壞行：只有那一行不進備份", disk[BK] == FULL and disk[MAIN] == bad and not disk[DMG]
+            and printCount("unrecognised option in ModOptions.ini left out of the backup") == 1, disk[BK])
+        f11:getOption("VoiceVolume"):setValue(41)
+        PZAPI.ModOptions:save()
+        check("16 主檔壞行在檔尾照樣存檔、備份跟上", hasLine(disk[MAIN], "multipletickbox|GoneMod|y|")
+            and hasLine(disk[BK], "slider|MinidoracatAutoDrive|VoiceVolume|41") and printCount("incomplete save") == 0, disk[BK])
+        check("16 主檔有壞行，之後被清空救得回來", wipedThenLoad(41))
+
+        resetEnv()
+        disk[MAIN], disk[BK] = "", "multipletickbox|OtherMod|t|true \r\n" .. FULL .. "keybind|OtherMod|k|57\r\n"
+        session(true); regAD(); local retyped = regOther(); PZAPI.ModOptions:load()
+        check("16 選項換了型別：略過那一行、補回其他行，不算壞檔", retyped:getOption("t").value == "default" and retyped:getOption("k").key == 57
+            and disk[MAIN] == FULL .. "keybind|OtherMod|k|57\r\n" and disk[BK] == disk[MAIN] and not disk[DMG]
+            and printCount("damaged") == 0, disk[MAIN])
+
+        resetEnv()
+        disk[MAIN], disk[BK] = "", "tickbox|OtherMod|s|true\r\nkeybind|OtherMod|k|57\r\n"
+        session(true)
+        local slider = PZAPI.ModOptions:create("OtherMod", "Other"):addSlider("s", "s", 0, 100, 1, 25)
+        PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
+        check("16 勾選換成滑桿：舊值不塞進滑桿", slider:getValue() == 25 and disk[MAIN] == "slider|OtherMod|s|25\r\nkeybind|OtherMod|k|57\r\n"
+            and disk[BK] == disk[MAIN] and not disk[DMG], disk[MAIN])
+
+        resetEnv()
+        disk[MAIN], disk[BK] = "", "combobox|MinidoracatMiniMap|ZombieDotSize|3\r\n"
+        session(true)
+        local migrated = PZAPI.ModOptions:create("MinidoracatMiniMap", "MiniMap"):addSlider("ZombieDotSize", "z", 0.5, 5, 0.1, 1.5)
+        PZAPI.ModOptions:load()
+        check("16 選單換成滑桿的舊行照樣補回，留給 MOD 遷移", migrated.selected == 3 and migrated:getValue() == 1.5
+            and hasLine(disk[MAIN], "combobox|MinidoracatMiniMap|ZombieDotSize|3"))
+
+        -- 主檔比備份新、還有備份沒有的 MOD：補回時主檔原有的照留
+        local OWN = "tickbox|OwnMod|o|true\r\nslider|MinidoracatAutoDrive|VoiceVolume|66\r\n"
+        resetEnv()
+        disk[MAIN], disk[BK] = OWN, bad
+        session(true); local own = regAD(); PZAPI.ModOptions:load()
+        check("16 主檔原有的設定照留，只補整個不見的 MOD", own:getOption("VoiceVolume"):getValue() == 66 and disk[MAIN] == OWN .. GONE
+            and disk[BK] == OWN .. GONE and disk[DMG] == bad, disk[MAIN])
+
+        resetEnv()
+        disk[MAIN], disk[BK] = FULL, ""
+        session(true); regAD(); PZAPI.ModOptions:load()
+        disk[BK] = "garbage"
+        PZAPI.ModOptions:load()
+        check("16 同一場先空後壞，另存位置照樣印出來", disk[DMG] == "garbage\r\n" and printCount("damaged backup saved") == 1)
+
+        resetEnv()
+        disk[MAIN], disk[BK], disk[DMG] = "", "garbage", "earlier\r\n"
+        session(true); local late = regAD(); PZAPI.ModOptions:load()
+        check("16 沒有可重建的內容就都不寫", io_stats.writes == 0 and disk[BK] == "garbage" and disk[DMG] == "earlier\r\n")
+        late:getOption("VoiceVolume"):setValue(42)
+        PZAPI.ModOptions:save()
+        check("16 第一次存檔才另存並重建，另存檔覆寫前一次", disk[DMG] == "garbage\r\n" and disk[BK] == disk[MAIN] and wipedThenLoad(42))
+        disk[BK] = ""
+        session(true); regAD(); PZAPI.ModOptions:load()
+        check("16 空檔不蓋掉上一次另存的壞檔", disk[DMG] == "garbage\r\n" and disk[BK] == disk[MAIN])
+
+        section("[16] 讀不準、存檔寫到一半：照舊停手")
+        -- 第一次讀提早結束：看起來像空檔、斷在一行中間、剛好停在完整的一行
+        for _, bytes in ipairs({ 0, 20, #FULL - 5, select(2, FULL:find("\r\n", 1, true)), #FULL - #"tickbox|Gone2|h|false\r\n" }) do
+            resetEnv()
+            disk[MAIN], disk[BK], fault.shortRead, fault.shortBytes = "", FULL, BK, bytes
+            session(true); regAD(); PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
+            check("16 備份兩次讀到不同內容（先讀到 " .. bytes .. " 位元組）不補、不另存、不重建", disk[BK] == FULL and not disk[DMG]
+                and not io_stats.byName[BK] and not disk[MAIN]:find("GoneMod", 1, true) and printCount("backup could not be read reliably") == 1)
+            check("16 下次讀得完整就照常補回", wipedThenLoad(30) and disk[MAIN] == FULL)
+        end
+        for _, kind in ipairs({ "拋錯", "讀到一半", "開不到" }) do
+            resetEnv()
+            disk[MAIN], disk[BK], fault = CLEAN, bad, kind == "讀到一半" and { interrupt = BK } or { read = BK, throw = kind == "拋錯" }
+            session(true); regAD(); PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
+            check("16 壞備份讀取" .. kind .. "：不另存也不重建", disk[BK] == bad and disk[MAIN] == CLEAN and not disk[DMG]
+                and not io_stats.byName[BK] and printCount("backup could not be read reliably") == 1)
+        end
+        resetEnv()
+        disk[MAIN] = FULL
+        session(true); regAD(); PZAPI.ModOptions:load()
+        fault.cut = MAIN -- 行數相符，最後一行剩 tickbox|Gone2|h|fal
+        PZAPI.ModOptions:save()
+        check("16 存檔斷在最後一行中間（行數相符）也算短寫，不更新備份", disk[MAIN] == FULL:sub(1, -5) and disk[BK] == FULL
+            and printCount("incomplete save") == 1, disk[MAIN]:sub(-12))
+        resetEnv()
+        local number = CLEAN .. "slider|GoneMod|n|1234\r\n"
+        disk[MAIN] = number
+        session(true); regAD(); PZAPI.ModOptions:load()
+        fault.cut = MAIN
+        PZAPI.ModOptions:save()
+        check("16 斷掉的值剛好還合法（1234 變 12）也不更新備份", hasLine(disk[MAIN] .. "\r\n", "slider|GoneMod|n|12") and disk[BK] == number
+            and printCount("incomplete save") == 1, disk[MAIN]:sub(-24))
+        -- 沒有未登記行時，最後一行是已登記的選項：七種型別完整寫完都不誤判，少了尾巴都停手
+        local kinds = {
+            textentry = function(o) o:addTextEntry("z", "z", "hello") end,
+            tickbox = function(o) o:addTickBox("z", "z", false) end,
+            multipletickbox = function(o)
+                local m = o:addMultipleTickBox("z", "z")
+                m:addTickBox("a", true); m:addTickBox("b", false)
+            end,
+            combobox = function(o)
+                local c = o:addComboBox("z", "z")
+                c:addItem("a", false); c:addItem("b", true)
+            end,
+            colorpicker = function(o) o:addColorPicker("z", "z", 0.25, 0.5, 0.75, 1) end,
+            keybind = function(o) o:addKeyBind("z", "z", 1234) end,
+            slider = function(o) o:addSlider("z", "z", 0, 9999, 1, 1234) end,
+        }
+        for kind, add in pairs(kinds) do
+            resetEnv()
+            session(true)
+            local o = PZAPI.ModOptions:create("OtherMod", "Other")
+            local first = o:addTickBox("a", "a", false)
+            add(o)
+            PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
+            local good = disk[BK]
+            check("16 尾行是 " .. kind .. "：完整寫完就更新備份", good == disk[MAIN] and select(2, good:gsub("\r\n", "")) == 2
+                and good:find("\r\n" .. kind .. "|OtherMod|z|", 1, true) and printCount("incomplete save") == 0, good)
+            first:setValue(true)
+            fault.cut = MAIN
+            PZAPI.ModOptions:save()
+            check("16 尾行是 " .. kind .. "：斷在中間就不更新備份", disk[MAIN]:find("tickbox|OtherMod|a|true", 1, true)
+                and disk[BK] == good and printCount("incomplete save") == 1, disk[BK])
+        end
+        resetEnv()
+        session(true)
+        local custom = PZAPI.ModOptions:create("OtherMod", "Other")
+        custom:addTickBox("a", "a", true)
+        table.insert(custom.data, { type = "foo", id = "z", value = 7, getValue = function() end })
+        PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
+        check("16 尾行是其他 MOD 自訂的型別：原版不寫值，不誤判", disk[MAIN]:find("foo|OtherMod|z|\r\n", 1, true)
+            and disk[BK] == "tickbox|OtherMod|a|true\r\n" and printCount("incomplete save") == 0, disk[BK])
+        resetEnv()
+        disk[MAIN], disk[BK] = "", "garbage"
+        session(true)
+        local pair = PZAPI.ModOptions:create("OtherMod", "Other")
+        pair:addTickBox("x", "x", true); pair:addTickBox("y", "y", false)
+        PZAPI.ModOptions:load()
+        fault.cut = MAIN
+        PZAPI.ModOptions:save()
+        check("16 壞備份遇到存檔寫到一半：不另存、不重建", disk[BK] == "garbage" and not disk[DMG] and printCount("incomplete save") == 1, disk[BK])
+        fault.cut = nil
+        PZAPI.ModOptions:save()
+        check("16 下一次存檔寫完整就重建", disk[BK] == disk[MAIN] and disk[DMG] == "garbage\r\n", disk[BK])
+
+        resetEnv()
+        session(true); local text = regAD()
+        text:addTextEntry("msg", "msg", ""):setValue("wordtickbox|Fake|b|true")
+        PZAPI.ModOptions:load()
+        text:getOption("VoiceVolume"):setValue(43)
+        PZAPI.ModOptions:save()
+        check("16 最後一筆是認不得的文字，完整寫完就不算短寫", hasLine(disk[MAIN], "textentry|MinidoracatAutoDrive|msg|wordtickbox|Fake|b|true")
+            and hasLine(disk[BK], "slider|MinidoracatAutoDrive|VoiceVolume|43") and not disk[BK]:find("Fake", 1, true)
+            and printCount("incomplete save") == 0, disk[BK])
+
+        resetEnv()
+        disk[MAIN], disk[BK], fault.shortLoad = FULL, bad, "always"
+        session(true); regAD(); PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
+        check("16 沒確認主檔載入完整就不另存也不重建", io_stats.writes == 0 and disk[BK] == bad and not disk[DMG]
+            and printCount("could not confirm all other options loaded") == 1)
+
+        -- 主檔只有一行壞行：載入時沒有可重建的內容，壞備份留到第一次存檔，而那次存檔短寫
+        resetEnv()
+        session(true); regAD(); PZAPI.ModOptions:save()
+        local first = disk[MAIN]:match("^[^\r\n]+\r\n")
+        resetEnv()
+        disk[MAIN], disk[BK] = "multipletickbox|MinidoracatAutoDrive|gone|\r\n", first .. "garbage\r\n"
+        session(true); regAD(); PZAPI.ModOptions:load()
+        fault.prefix = MAIN
+        PZAPI.ModOptions:save()
+        check("16 存檔短寫時不拿壞備份補主檔", disk[MAIN] == first and disk[BK] == first .. "garbage\r\n" and not disk[DMG]
+            and printCount("incomplete save") == 1, disk[MAIN])
+
+        section("[16] 另存或重建寫不進去")
+        for _, f in ipairs({ { drop = DMG }, { open = DMG }, { throwOpen = DMG }, { write = DMG } }) do
+            resetEnv()
+            disk[MAIN], disk[BK], fault = "", bad, f
+            session(true); local o = regAD(); PZAPI.ModOptions:load(); PZAPI.ModOptions:save()
+            check("16 壞檔沒有另存成功就不重建，主檔照樣補回", disk[BK] == bad and not io_stats.byName[BK]
+                and o:getOption("VoiceVolume"):getValue() == 30 and disk[MAIN] == FULL and printCount("damaged backup saved") == 0)
+            fault = {}
+            session(true); regAD(); PZAPI.ModOptions:load()
+            check("16 下次重試成功", disk[BK] == FULL and disk[DMG] == bad)
+        end
+        resetEnv()
+        disk[MAIN], disk[BK], fault.cut = FULL, bad, DMG
+        session(true); regAD(); PZAPI.ModOptions:load()
+        check("16 另存少了幾個字（行數相同）也不重建", disk[DMG] == bad:sub(1, -5) and disk[BK] == bad and not io_stats.byName[BK])
+        resetEnv()
+        disk[MAIN], disk[BK], dropWrite[BK] = "", bad, true
+        session(true); regAD(); PZAPI.ModOptions:load()
+        check("16 重建寫入被丟：寫回壞檔原文，下次再重建", disk[BK] == bad and disk[DMG] == bad and disk[MAIN] == FULL
+            and printCount(BK .. " rewrite not verified; previous lines verified") == 1)
+        check("16 重建失敗後下次照常", wipedThenLoad(30) and disk[BK] == FULL)
+
+        section("[16] 每次寫檔中途或寫完後當機")
+        for _, start in ipairs({
+            { "主檔清空＋壞備份", "", bad, FULL, 30, { MAIN, DMG, BK } }, { "主檔缺 MOD＋壞備份", CLEAN, bad, FULL, 30, { MAIN, DMG, BK } },
+            { "主檔有備份沒有的設定＋壞備份", OWN, bad, OWN .. GONE, 66, { MAIN, DMG, BK } },
+            { "主檔正常＋壞備份", FULL, bad, FULL, 30, { DMG, BK } }, { "主檔正常＋空備份", FULL, "", FULL, 30, { BK } },
+        }) do
+            resetEnv()
+            disk[MAIN], disk[BK] = start[2], start[3]
+            io_stats.snapshots = {}
+            session(true); regAD(); PZAPI.ModOptions:load()
+            local snaps, order, expected = io_stats.snapshots, {}, {}
+            for i, snap in ipairs(snaps) do order[i] = snap.at end
+            for _, name in ipairs(start[6]) do
+                expected[#expected + 1] = name .. " open"
+                expected[#expected + 1] = name .. " close"
+            end
+            check("16 " .. start[1] .. "：先主檔、再另存、最後重建", table.concat(order, ",") == table.concat(expected, ",") and disk[BK] == start[4],
+                table.concat(order, ","))
+            -- 已知限制：正在改寫主檔的那一刻當機，只有主檔才有的設定救不回（原版每次存檔也是這樣）
+            if start[2] == OWN then table.remove(snaps, 1) end
+            for _, snap in ipairs(snaps) do
+                resetEnv()
+                for k, v in pairs(snap.disk) do disk[k] = v end
+                session(true); regAD(); PZAPI.ModOptions:load()
+                check("16 " .. start[1] .. "，斷在 " .. snap.at .. "：重開後主檔不變少、備份重建",
+                    disk[MAIN] == start[4] and disk[BK] == start[4], disk[MAIN])
+                check("16 " .. start[1] .. "，斷在 " .. snap.at .. "：之後被清空救得回來", wipedThenLoad(start[5]) and disk[MAIN] == start[4])
+            end
+        end
+
+        section("[16] UI 預修遇到壞備份")
+        resetEnv()
+        disk[MAIN], disk[BK] = "", bad
+        freshVanilla()
+        check("16 先補合法的行再讓 UI 補單筆，不動備份", loadFix()() == true and disk[MAIN] == FULL and disk[BK] == bad and not disk[DMG])
+        resetEnv()
+        disk[MAIN], disk[BK] = "", ""
+        freshVanilla()
+        check("16 空備份沒有東西可等，放行 UI", loadFix()() == true and io_stats.writes == 0)
+        resetEnv()
+        disk[MAIN], disk[BK], fault.shortRead, fault.shortBytes = "", FULL, BK, 0
+        freshVanilla()
+        check("16 備份讀不準時不放行 UI", loadFix()() == false and io_stats.writes == 0)
+        resetEnv()
+        disk[MAIN], disk[BK], fault.shortRead, fault.shortBytes = "", FULL, BK, select(2, FULL:find("\r\n", 1, true))
+        freshVanilla()
+        check("16 備份第一次只讀到完整的前一行，也不放行 UI", loadFix()() == false and io_stats.writes == 0)
+    end
     return checks, failures
 end
 
@@ -938,13 +1238,47 @@ local MUTANTS = {
     { name = "save 後不更新備份", from = "if backupLines ~= nil then updateBackup(nil, lines) end", to = "" },
     { name = "未 load 也更新備份", from = "if backupLines ~= nil then updateBackup(nil, lines) end", to = "updateBackup(nil, lines)" },
     { name = "更新備份不包 pcall", from = "local ok, err = pcall(function()", to = "local ok, err = true, (function()",
-        extra = {from = "refreshBackup(lines, expected)\n    end)", to = "refreshBackup(lines, expected)\n    end)()"} },
+        extra = {from = "refreshBackup(lines, expected, tail)\n    end)", to = "refreshBackup(lines, expected, tail)\n    end)()"} },
     { name = "開不到 writer 也再開回復", from = "if not writer then return nil end", to = "if not writer then return false end" },
     { name = "回復失敗也印成功", from = "restored and \"previous lines verified\"", to = "true and \"previous lines verified\"" },
     { name = "讀修失敗後仍 save", from = "if unsafe or not ok or not lines then", to = "if not ok or not lines then" },
     { name = "pristine 讀不到仍 save", from = "if lines == nil then return nil end", to = "if lines == nil then return out end" },
     { name = "pristine 黏行非法也 save", from = "if records == false then return nil end", to = "" },
-    { name = "備份壞一行仍還原半份", from = "if not lineMod(lines[i]) then return nil end", to = "" },
+    { name = "有壞行不算壞檔", from = "if not lineMod(lines[i], false) then damaged = true end", to = "" },
+    { name = "換型別的行算壞檔", from = "if not lineMod(lines[i], false) then damaged = true end", to = "if not lineMod(lines[i], true) then damaged = true end" },
+    { name = "空檔不算壞檔", from = "local damaged = #lines == 0", to = "local damaged = false" },
+    { name = "壞檔不再讀一次確認", from = "local again = readBackup()", to = "local again = lines" },
+    { name = "壞備份照舊整份停用", from = "    return lines, damaged\nend", to = "    if damaged then return nil, false end\n    return lines, damaged\nend" },
+    { name = "壞檔不另存就重建", from = "if backupDamaged and #backupLines > 0 then", to = "if false then" },
+    { name = "另存失敗照樣重建", from = "if not rewrite(damagedWriter, readDamaged, backupLines, false, DAMAGED) then",
+        to = "if not rewrite(damagedWriter, readDamaged, backupLines, false, DAMAGED) and false then" },
+    { name = "空檔也另存", from = "if backupDamaged and #backupLines > 0 then", to = "if backupDamaged then" },
+    { name = "重建後仍當成壞檔", from = "backupLines, backupDamaged = keep, false", to = "backupLines = keep" },
+    { name = "主檔有壞行就整份不更新", from = " left out of the backup\")\n", to = " left out of the backup\")\n                    return\n" },
+    { name = "主檔壞行也進備份", from = "elseif string.find(line, \"|\", 1, true) then", to = "elseif string.find(line, \"|\", 1, true) then\n                keep[#keep + 1] = line" },
+    { name = "斷在最後一行中間不算短寫", from = "(tail and last ~= string.gsub(tail, \"[\\r\\n]+$\", \"\"))", to = "false" },
+    { name = "只在尾行認不得時才比對", from = "(tail and last ~= ", to = "(tail and not lineMod(last, true) and last ~= " },
+    { name = "尾行是已登記選項就不比對", from = "tail = other[#other] or (lastOpt and optionLine(lastID, lastOpt))", to = "tail = other[#other]" },
+    { name = "自訂型別也接上值", from = "    local value = \"\"\n", to = "    local value = tostring(opt.value)\n" },
+    { name = "複選尾行沒照原版留空格", from = "tostring(item.value) .. \" \" end", to = "tostring(item.value) end" },
+    { name = "選單尾行拿錯欄位", from = "value = tostring(opt.selected)", to = "value = tostring(opt.value)" },
+    { name = "顏色尾行少了透明度", from = " .. \" \" .. tostring(c.a)", to = "" },
+    { name = "按鍵尾行拿錯欄位", from = "value = tostring(tonumber(opt.key))", to = "value = tostring(opt.value)" },
+    { name = "只有舊複選看型別", from = "if usable and kind ~= \"combobox\"", to = "if usable and kind == \"multipletickbox\"" },
+    { name = "舊選單的遷移訊號也略過", from = "if usable and kind ~= \"combobox\"", to = "if usable" },
+    { name = "只有壞檔才再讀一次", from = "if not again or not sameLines(again, lines) then return nil, false end\n    local damaged",
+        to = "if not again or not sameLines(again, lines) then\n        for i = 1, #lines do if not lineMod(lines[i], false) then return nil, false end end\n        if #lines == 0 then return nil, false end\n    end\n    local damaged" },
+    { name = "補回時丟掉主檔原有內容", from = "        local mod = lineMod(backup[i], true)\n        if mod and not present[mod] then\n",
+        to = "        local mod = lineMod(backup[i], true)\n        if mod and not present[mod] then\n            if restored == 0 then out = {} end\n" },
+    { name = "另存只比行數", from = "if not rewrite(damagedWriter, readDamaged, backupLines, false, DAMAGED) then",
+        to = "if not rewrite(damagedWriter, function() local got = readDamaged() return got and #got == #backupLines and backupLines end, backupLines, false, DAMAGED) then" },
+    { name = "空檔與壞檔共用同一個提示", from = "warnOnce(\"empty\", ", to = "warnOnce(\"damaged\", " },
+    { name = "沒確認載入完整就重建", from = "    unsafe = false\n    backupLines, backupDamaged = previous, damaged\n    if backupLines ~= nil then updateBackup(lines, nil) end\n",
+        to = "    unsafe = false\n",
+        extra = { from = "    local ok, complete, gone = pcall(loadedTail, lines, false)\n",
+            to = "    backupLines, backupDamaged = previous, damaged\n    if backupLines ~= nil then updateBackup(lines, nil) end\n    local ok, complete, gone = pcall(loadedTail, lines, false)\n" } },
+    { name = "短寫時拿壞備份補主檔", from = "if not backupLines or backupDamaged or", to = "if not backupLines or" },
+    { name = "壞備份不讓 UI 補", from = "return ready and previous ~= nil", to = "return ready and previous ~= nil and not select(5, prepare())" },
     { name = "備份黏行直接補入", from = "and not findHeader(line, e + 1)", to = "" },
     { name = "備份不驗值", from = "and VALID[kind](string.sub(line, e + 1))", to = "" },
     { name = "複選空值也補", from = "return v ~= \"\" and (string.gsub", to = "return (string.gsub" },
@@ -952,11 +1286,10 @@ local MUTANTS = {
     { name = "Java 反射例外當成 EOF", from = "if select(\"#\", ...) == 0 then return false end", to = "" },
     { name = "已知前綴短寫不回復", from = "rewrite(mainWriter, readMain, backupLines, lines, FILE)", to = "" },
     { name = "前綴不符也抹掉新值", from = "if keep[i] ~= backupLines[i] then return end", to = "" },
-    { name = "空備份當缺檔", from = "if not lines or #lines == 0 then return nil end", to = "if not lines then return nil end" },
-    { name = "原版截斷也覆寫完整備份", from = "if expected and count ~= expected then", to = "if false then" },
+    { name = "原版截斷也覆寫完整備份", from = "if expected and (count ~= expected or", to = "if false and (count ~= expected or" },
     { name = "外部變更也洗掉", from = "local current = readBackup()", to = "local current = backupLines" },
     { name = "首次建立空檔後永久停用", from = "local failed = backupLines == false and readBackup()", to = "local failed = nil" },
-    { name = "把註解也備份", from = "if lineMod(line) then", to = "if true then" },
+    { name = "把註解也備份", from = "if lineMod(line, true) then", to = "if true then" },
     { name = "預修復失敗也說可寫", from = "return ready and previous ~= nil", to = "return true" },
     { name = "預修復漏檢備份中斷", from = "return ready and previous ~= nil", to = "return ready" },
     { name = "預修復時刷新備份", from = "local ready, _, _, previous = prepare()", to = "local ready, _, _, previous = prepare(); api:load()" },
@@ -967,7 +1300,7 @@ local MUTANTS = {
     { name = "主檔讀到私檔", from = "local list = main:lines()", to = "do return readLines(getFileReader(FILE, false)) end local list = main:lines()" },
     { name = "GameFile 短讀不複核", from = "local check = main:lines()", to = "local check = list" },
     { name = "備份沿用舊 writer", from = "return getModStorage():writer(BACKUP)", to = "return getFileWriter(BACKUP, true, false)" },
-    { name = "備份沿用舊 reader", from = "return readLines(storage:reader(BACKUP))", to = "return readLines(getFileReader(BACKUP, false))" },
+    { name = "備份沿用舊 reader", from = "return readLines(storage:reader(name))", to = "return readLines(getFileReader(name, false))" },
     { name = "主檔寫入私檔", from = "return main:writer()", to = "return getFileWriter(FILE, true, false)" },
     { name = "少了主檔 API 仍安裝",
       from = "or not main or type(main.lines) ~= \"function\" or type(main.writer) ~= \"function\" or type(main.exists) ~= \"function\"",
@@ -975,8 +1308,8 @@ local MUTANTS = {
     { name = "主檔少了 lines 仍安裝", from = "or not main or type(main.lines) ~= \"function\" or", to = "or not main or" },
     { name = "重載後舊選項照樣鎖存檔", from = "pcall(loadedTail, lines, gone)", to = "pcall(loadedTail, lines, false)" },
     { name = "少了私有 API 仍安裝", from = "    or type(getModStorage) ~= \"function\" then", to = "    then" },
-    { name = "備份不讀舊根", from = "local exists = storage:exists(BACKUP)", to = "local exists = false" },
-    { name = "私檔查詢失敗當不存在", from = "local exists = storage:exists(BACKUP)", to = "local exists = storage:exists(BACKUP) or false" },
+    { name = "備份不讀舊根", from = "local exists = storage:exists(name)", to = "local exists = false" },
+    { name = "私檔查詢失敗當不存在", from = "local exists = storage:exists(name)", to = "local exists = storage:exists(name) or false" },
     { name = "主檔查詢失敗當不存在", from = "local exists = main:exists()", to = "local exists = main:exists() or false" },
 }
 

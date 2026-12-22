@@ -390,7 +390,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Large stations with missing pieces[/b]: those that hold crafting equipment or fluids (the kind built from the build menu) aren't handled and still can't be destroyed.
 [*] [b]Black floors[/b]: only the 14 solid floors are replaced. Edge pieces over other floors, two tiles whose original color couldn't be found, wooden floor overlays and a few objects that mods create in code may stay black.
 [*] [b]Mod settings backup[/b]: it exists only after the settings were read successfully once. It restores whole missing mods, not individual settings.
-[*] [b]If a backup is empty or damaged[/b]: quit the game first, save copies of both the new and the old backup and compare them. Don't just delete the new one, or old values can come back.
+[*] [b]If the backup is empty or damaged[/b]: a new one is started from your current settings, with nothing for you to do. The damaged file is kept in the same folder as ModOptions_MDFX_backup_damaged.ini (an empty one isn't). Don't just delete the backup, or old values can come back.
 [*] [b]To reset everything[/b]: quit the game, then move Zomboid/Lua/ModOptions.ini and ModOptions_MDFX_backup.ini from both the new and the old location somewhere else.
 [*] [b]If you also use Minidoracat UI[/b]: also move the ModOptions_*.ini files out of Zomboid/Lua/MinidoracatUI/ and Zomboid/mod_storage/minidoracatuifor42/MinidoracatUI/. Don't move the whole folders.
 [/list]

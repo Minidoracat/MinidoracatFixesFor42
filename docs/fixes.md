@@ -1468,7 +1468,7 @@ marker），某一個形狀變了只影響它自己。
 | 檔案 | `client/Fixes/MDFX_ModOptionsPersist.lua` |
 | 影響版本 | Build 42.21.0 至 42.23.0；42.23 變更檔案入口，兩個原版缺陷仍在（本 MOD 42.23.0-0.29.1 起只支援 42.23.0 以上） |
 | 端 | 純客戶端（選項檔在每位玩家自己的 `Zomboid/Lua/ModOptions.ini`；dedicated server 對 `client/` 只算 checksum） |
-| 狀態 | **現役**（42.21.0-0.12.0 起；備份補回整個不見的 MOD 42.21.0-0.15.1 起） |
+| 狀態 | **現役**（42.21.0-0.12.0 起；備份補回整個不見的 MOD 42.21.0-0.15.1 起；備份壞掉時另存並重建，42.23.0-0.31.0 之後的下一版起） |
 | 官方回報 | [#103593](https://theindiestone.com/forums/topic/103593-x/)（2026-12-01 開串） |
 
 ### 症狀
@@ -1519,19 +1519,27 @@ AutoDrive 全部 19 個選項、CleanUI、Economy、NoticeBoard、MirageWardrobe
    combobox→slider，`.selected` 遷移訊號）不會復活。**這個 Lua 環境還沒 load 過的 save 不更新備份**（已註冊選項在記憶體裡
    可能還是預設值）；save 之後讀不到檔案、讀到空的也不更新。主選單沒有啟用本 MOD 時觸發 3 照樣發生，由下次有本 MOD 的 load
    補回——之前只能要求玩家在主選單也啟用本 MOD。
+5. **備份壞掉時另存並重建**（使用者 2026-12-22 選定）：備份是空檔、或有任何一行認不得，就算壞檔。依序做：壞檔裡合法的行照第 4 點
+   補回主檔缺的整個 MOD → 確認主檔載入完整 → 把壞檔內容逐行另存成同資料夾的 `ModOptions_MDFX_backup_damaged.ini` 並讀回比對 →
+   從主檔重建備份。另存檔固定一個檔名、覆寫前一次；空檔沒有內容，不另存，也不蓋掉前一次另存的。另存沒有驗過就不重建。
+   重建的來源只有主檔，不拿 42.22 舊位置的備份來合併。
+   **照舊停手**（不補、不另存、不重建，下次再試）：讀取拋錯、兩次讀到不同內容、主檔沒確認載入完整、存檔寫到一半（行數不符，
+   或最後一行和原版該寫的原文不同，`false` 斷成 `fal`、`1234` 斷成 `12` 都算）。
+   主檔自己有一行認不得時，只有那一行不進備份，其他照常更新。備份的行格式合法、但該 MOD 已把那個選項改成別的型別時，
+   只略過那一行，不算壞檔；舊選單（combobox）例外，照樣補回，MOD 靠它遷移成新型別。
 
 **檔案位置**：遊戲共用的主檔是 `Zomboid/Lua/ModOptions.ini`，42.23 原版 `ModOptions.lua:260,296` 用 `GameFile.MOD_OPTIONS` 存取；
 本補丁拆行、還原、驗寫、尚未 load 就 save、存後更新備份都只走這個入口，少了 `GameFile.MOD_OPTIONS` 或 `getModStorage` 就不安裝。
 `mod_storage/` 內同名的 `ModOptions.ini` 不是遊戲主檔，不讀寫、不拿來合併。Fixes 備份用 `getModStorage()` 寫
 `Zomboid/mod_storage/minidoracatfixesfor42/ModOptions_MDFX_backup.ini`；42.22 時代的 `Zomboid/Lua/ModOptions_MDFX_backup.ini`
 在新檔不存在時由引擎回讀（`ModStorage.java:217-233`），
-讀到不會搬檔；內容改變才整份寫入新位置並驗證，舊檔留作核對，不雙寫。新備份已有檔案但空白、無法讀取或有不完整的記錄，整份停用、不覆蓋；
-先退出遊戲，保存主檔和兩處備份，核對後再以完整可信的副本回復。不要直接刪新檔逼它讀舊檔。
-唯一可重試的是本次執行剛從無到有建立的空備份：下次儲存時確認仍是空的才重試。已存在的空檔不適用。
+讀到不會搬檔；內容改變才整份寫入新位置並驗證，舊檔留作核對，不雙寫。新備份空白或有壞行時照修法第 5 點重建；讀不到或讀不準時不覆蓋、
+下次再試。不要直接刪新檔逼它讀舊檔。本次執行剛從無到有建立、卻沒寫進內容的空備份，下次儲存時確認仍是空的就重試。
 
 更新後的 Minidoracat UI 在補單一選項前，可選用已啟用的 Fixes 預先拆黏行與補回整個消失的 MOD，成功才重讀主檔。
 這一步不呼叫原版 load、不變更記憶體選項，也不啟用存後備份；避免較舊的 UI 備份先蓋掉仍能從主檔救出的值。
-若確定沒有 Fixes 備份，UI 仍可補單項；若備份存在卻讀不全，UI 就先不補，避免下一次讀取時誤以為該 MOD 的設定沒有消失。
+若確定沒有 Fixes 備份，UI 仍可補單項；若備份存在卻讀不準，UI 就先不補，避免下一次讀取時誤以為該 MOD 的設定沒有消失。
+備份確定壞掉時，這一步先把合法的行補回主檔，再讓 UI 用自己的備份補其餘的；另存與重建留給之後完整的 load。
 
 **黏行切分規則**：每筆以 save 會寫的七種型別（`:264-281`：`textentry`／`tickbox`／`multipletickbox`／`slider`／
 `combobox`／`colorpicker`／`keybind`）加 `|modid|optid|` 起頭，從左往右每次取最左邊的起頭——`multipletickbox` 的起頭
@@ -1539,7 +1547,7 @@ AutoDrive 全部 19 個選項、CleanUI、Economy、NoticeBoard、MirageWardrobe
 `textentry` 就當成一行自由文字，不讓它擋住其他選項的儲存；其他情形整檔不改
 （印一行 `glued line N has an unrecognised record`）：tickbox `true`／`false`、slider／combobox／keybind 是數字
 （含 Kahlua 的科學記號字串 `1.0E-4`）、multipletickbox 是一串「`true `／`false `」（結尾有空格）、colorpicker 四個數字
-以空格分隔、textentry 不限。複選備份若是空值或已改成別的選項型別，不套用到原版，以免載入時讀取不存在的子選項。行首不是起頭的行原樣保留。
+以空格分隔、textentry 不限。備份裡的複選清單若是空值，算壞行，不補進主檔，以免原版載入時讀取不存在的子選項。行首不是起頭的行原樣保留。
 
 **正常存讀**：沒有黏行、沒有要補的 MOD 時 load 不改寫 `ModOptions.ini`（另讀主檔與備份，備份內容不同才寫備份）；
 OtherOptions 是空的時 save 與原版位元組相同；有未註冊行時只差每行補上 `\r\n`（這就是修正）。OtherOptions 裡的空字串不傳給
@@ -1562,7 +1570,10 @@ load，那時本 MOD 已裝好。
 
 診斷（一 session 一次，前綴 `[MinidoracatFixes] MDFX_ModOptionsPersist`）：`split N glued records into one per line`、
 `restored N records of M mod(s) missing from ModOptions.ini (backup ModOptions_MDFX_backup.ini)`、
-`glued line N has an unrecognised record; file left unchanged`、`rewrite not verified`（區分 `previous lines verified` 與 `no verified rollback`）。
+`glued line N has an unrecognised record; file left unchanged`、`rewrite not verified`（區分 `previous lines verified` 與 `no verified rollback`）、
+`damaged backup saved as Zomboid/mod_storage/minidoracatfixesfor42/ModOptions_MDFX_backup_damaged.ini; starting a new backup from ModOptions.ini`
+（空檔印 `backup was empty; starting a new backup from ModOptions.ini`）、`backup could not be read reliably; not restoring or replacing it`、
+`unrecognised option in ModOptions.ini left out of the backup`。
 讀修主檔失敗或無法準備未註冊的行時停止儲存，不讓原版截斷檔案；重讀成功後才恢復。更新備份失敗不影響已修好主檔的再次載入。
 原版 load 本身若少讀了檔尾的未註冊行，會再經原包裝鏈載入一次。第一次就不見、重載後仍不見的行若屬於已載入 MOD 的舊選項
 （例如 EquipmentUI 遷移後刪掉自己的 `EQUIPMENT_UI_SCALE_INDEX`），當成那個 MOD 自己刪的、照常允許儲存（第一次讀得到、重載才不見的照樣算漏讀）；
@@ -1571,6 +1582,16 @@ load，那時本 MOD 已裝好。
 
 ### 已知限制
 
+- **壞掉的那幾行救不回**：重建只保住主檔現有的設定和壞檔裡還合法的行。備份是空檔、主檔又同時被清空時，那一次仍會回到預設
+  （有接 UI 備份的 MOD 除外），之後照常備份；這時 42.22 的舊備份也不會自動拿來用。
+- **正在改寫主檔的那一刻當機**：拆行或補回要整份改寫主檔，writer 一開檔就截斷。剛好在那一刻當機，備份裡沒有、只有主檔才有的設定會不見
+  （原版每次存檔也有同樣的風險）。主檔寫完並讀回驗證之後，另存壞檔與重建備份都不再碰主檔。
+- **原版讀不了的複選行不處理**：主檔有一行空的複選清單，或那個 MOD 已把複選改成別的型別，而且 MOD 正在載入時，原版 load 會先拋錯
+  （`ModOptions.lua:305-308`），整個 load 中斷。補回時 MOD 還沒載入就看不出型別已經改了，補回的舊複選行也會這樣，和主檔沒被清空時的結果相同。
+- **備份讀不準的那一場若存過設定，以那次存的為準**：那一場不補回，被清空的 MOD 停在預設值；這時存檔就會把預設值寫進主檔，
+  下次進遊戲備份也跟著更新。沒有存檔的話，下次讀得到就照常補回。
+- **重開之後看不出上一次存檔有沒有寫完**：存檔寫到一半又直接關掉遊戲時，下次以主檔為準。斷掉的值已不合法（`fal`）就不進備份；
+  剛好還合法（`1234` 只剩 `12`）就照那個值載入，備份也跟著更新。
 - **沒有備份時救不回**：備份在更新到有備份的版本後，第一次經過本補丁的 load 才建立；在那之前被原版清空、或黏行第一筆屬已註冊
   選項而被原版丟掉後又存過一次的那些筆，檔案與備份裡都沒有了。
 - **只補整個不見的 MOD**：清空後先進了沒有本 MOD、但有那個 MOD 的存檔或伺服器，又在那裡存過設定，那個 MOD 就以那次存的值為準
@@ -1581,7 +1602,7 @@ load，那時本 MOD 已裝好。
 - **全部重設**：退出遊戲，另存並移走主檔與上述兩處 Fixes 備份。有使用 UI 時也移走 `Zomboid/Lua/MinidoracatUI/`
   和 `Zomboid/mod_storage/minidoracatuifor42/MinidoracatUI/` 下的 `ModOptions_*.ini`，不移動其他資料。
 - **讀取限制**：42.23 `GameFile.java:42-57` 遇到 I/O 例外會記錄後回傳已讀部分。合法的前幾行或空結果可能無法與完整檔案區分；
-  兩次讀取不一致就停止，但若兩次都只讀到一樣的部分，仍無法分辨。原版 save 後若行數不符不更新備份；只在確定本次少寫、
+  兩次讀取不一致就停止，但若兩次都只讀到一樣的部分，仍無法分辨。原版 save 後若行數或最後一行不符就不更新備份；只在確定本次少寫、
   主檔逐行等於備份開頭且再次讀取沒變時才補回。看到讀寫錯誤應先退出並另存主檔和兩處備份，不要反覆套用。
 - **比本 MOD 先載入、在檔案載入時就 load 並把值記進變數的 MOD**：補回的那一場仍照預設，下次進遊戲才跟上（選項值本身已補回）。
   家族的 VehicleManager（`showButton`）、PackThrow（`showDock`）是這種寫法；正式服它們排在本 MOD 之後、不受影響。這兩個 MOD 的下一版
@@ -1608,6 +1629,10 @@ load 包裝照抄、在本補丁內層／外層 × 舊行獨立／黏住／在�
 驗證未註冊行之後只多一個空行、連存三次不會越存越多。備份：第一次 load 就建立且不改寫檔案、load 過的 save 讓備份跟上、原版
 清空（對照組）後下次 load 補回三個值與每一筆並印一行診斷、檔案裡還有 AutoDrive 時只補整個不見的兩個 MOD 且備份跟上、改了型別的
 舊行不復活、load 前的 save 不更新備份、save 後讀不到檔案或讀檔拋錯都不洗掉備份（後者 save 不外洩）、備份寫入被丟時寫回上一份。
+壞備份：空檔與五種壞行都另存、重建，之後主檔清空救得回最新值；主檔同時清空時先補回合法的行；主檔有壞行、選項換了型別各自只略過
+那一行；讀取拋錯、兩次讀到不同內容（含第一次剛好停在完整一行）、主檔沒載完整、存檔短寫（尾行是未註冊行或七種已註冊型別，含斷掉的值仍合法）都不動；另存失敗就不重建、
+重建失敗寫回壞檔原文；五種起始狀態在每次開檔截斷與每次寫完的當下當機重開，主檔都不變少、備份都重建（已知限制的「改寫主檔那一刻」除外）；
+UI 預修在壞檔、空檔、讀不準時的回傳。
 
 **mutation 驗證**（`lua scripts/test_modoptions_persist.lua --mutants`）：檢查拆行、只補整個 MOD、讀寫失敗保全、預修復、
 首次還原與 save 後更新，另測同名私檔反值、只有舊根、兩根相反、現根空白或損毀、改值後兩次重新載入。

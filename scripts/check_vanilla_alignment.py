@@ -735,15 +735,16 @@ FIXES = [
             r"PZAPI\.ModOptions\.Dict\[t\[2\]\]\.dict\[t\[3\]\]\.selected = tonumber\(t\[4\]\)",
         ],
         "formula": [
-            # 黏行切分用的七種型別與值的寫法（:264-281）；多了型別或改了格式，切分規則要跟著改
+            # 七種型別與值的寫法（:264-281）；多了型別或改了格式，黏行切分與存後核對尾行（optionLine）都要跟著改，
+            # 否則每次存檔都被當成寫到一半、備份不再更新
             r'local data = option\.type \.\. "\|" \.\. options\.modOptionsID \.\. "\|" \.\. option\.id \.\. "\|"',
             r'if option\.type == "textentry" or option\.type == "tickbox" or option\.type == "slider" then',
             r'elseif option\.type == "multipletickbox" then\s*for _, v in ipairs\(option\.values\) do\s*'
             r'data = data \.\. tostring\(v\.value\) \.\. " "',
-            r'elseif option\.type == "combobox" then',
+            r'elseif option\.type == "combobox" then\s*data = data \.\. tostring\(option\.selected\)',
             r'elseif option\.type == "colorpicker" then\s*data = data \.\. tostring\(option\.color\.r\) \.\. " " \.\. '
             r'tostring\(option\.color\.g\) \.\. " " \.\. tostring\(option\.color\.b\) \.\. " " \.\. tostring\(option\.color\.a\)',
-            r'elseif option\.type == "keybind" then',
+            r'elseif option\.type == "keybind" then(?:(?!elseif)[\s\S])*?data = data \.\. tostring\(tonumber\(option\.key\)\)',
         ],
         "exithint": [
             # 官方若在寫回 OtherOptions 時補換行

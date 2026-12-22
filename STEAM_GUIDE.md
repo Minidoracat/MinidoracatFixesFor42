@@ -390,7 +390,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]缺片的大型設施[/b]：裝有製作設備或液體的（建造選單蓋的那類）不處理，照樣敲不掉。
 [*] [b]黑地板[/b]：只換 14 種整片的地板。地板邊緣的過渡片、找不到原本顏色的兩張、木地板的疊層片，以及 MOD 用程式另外建出來的少數物件仍可能是黑的。
 [*] [b]MOD 設定的備份[/b]：第一次成功讀到設定後才有。只補整個不見的 MOD，不補個別選項。
-[*] [b]備份空白或損壞時[/b]：先退出遊戲，另存新舊兩份備份並核對內容。別直接刪掉新檔，否則舊值會再出現。
+[*] [b]備份空白或損壞時[/b]：自動用目前的設定重新開始備份，不用手動處理。壞掉的那份另存在同一個資料夾，檔名是 ModOptions_MDFX_backup_damaged.ini（空白的不另存）。別直接刪掉備份檔，否則舊值可能再出現。
 [*] [b]要全部重設時[/b]：先退出遊戲，把 Zomboid/Lua/ModOptions.ini 和新舊兩個位置的 ModOptions_MDFX_backup.ini 移到別處。
 [*] [b]也使用 Minidoracat UI 時[/b]：一併移走 Zomboid/Lua/MinidoracatUI/ 與 Zomboid/mod_storage/minidoracatuifor42/MinidoracatUI/ 內的 ModOptions_*.ini。不要移走整個資料夾。
 [/list]
