@@ -1,73 +1,68 @@
-[h1]🔧 Minidoracat Fixes[/h1]
-[h3]By Minidoracat[/h3]
+[b]Fixes bugs in the vanilla game and leaves balance and gameplay alone[/b]
+Mod settings gone after a restart, crops that suddenly stop growing: vanilla bugs like these get fixed here.
 
-[hr][/hr]
+Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
+⚠️ Before removing it, read the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817840467]full guide[/url] and clear trampled and harvested crops. Otherwise, after removal, the farming menu may not be able to clear some of them, and those plots can't be plowed.
 
-A collection of fixes for vanilla Build 42 bugs: vanilla bugs only, each fix retired once the game fixes it officially, no balance changes.
-
-[h2]📦 Requirements[/h2]
+[h2]✨ What it fixes[/h2]
+[h3]What players notice[/h3]
 [list]
-[*] Supported version: Build 42.23.0+
-[*] Singleplayer and multiplayer; in MP the server enables it. The reload, battery-charger, window and race car radio fixes run on the server and in each player's game, the death-sync fix only in multiplayer (on the server and in each player's game), the mod-settings fix only in each player's game (settings wiped by Apply in a main menu without this mod come back from a backup the next time you load in), the hen-house, vehicle-below-ground and shared car radio reception fixes only in each player's game in multiplayer, the join-errors, outside-the-basement and black-floor fixes in each player's game; all others run server-side only
-[*] [b]Add/remove mid-save:[/b] safe to add; before removing it, read the guide: some trampled/harvested crops moved out of the save can no longer be handled with the farming menu
+[*] With a bandolier on and a flashlight in hand, you can't load rounds into a magazine
+[*] With a shoulder holster or chest rig but no bandolier, revolvers and shotguns can't be loaded
+[*] In multiplayer, combining two partly used items of the same type drains one without topping up the other
+[*] A recipe uses up a bag, and the items inside vanish with it
+[*] A bag you placed on the ground still shows on your back
+[*] Mod settings reset after a restart, or all vanish at once
+[*] The farming save gets wiped and crops stop growing
+[*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)
+[*] Milking gives nothing and the action hangs
+[*] New windows can't go back on a north or south wall
+[*] A boulder with missing pieces can't be broken with a sledgehammer
+[*] Stepping onto the stairs from the side drops you outside the basement walls
+[*] Basement floors are pitch black
+[*] Race car radios don't work, and passengers miss the first broadcast
+[*] Your car drops below the ground while driving and the screen goes black
+[*] After zombies drag you down and you die, the screen stays black, you can't respawn and your body is gone
+[*] On servers with very long days, everyone is woken by cold while sleeping
+[*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
+[*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
+[*] A pile of crop errors pops up right after you join a server
 [/list]
 
-[h2]🐛 Currently included[/h2]
+[h3]What server owners need[/h3]
 [list]
-[*] Some animal corpses can never be butchered
-[*] Reloading does nothing with a non-firearm in hand and an ammo strap worn
-[*] Revolvers and shotguns won't reload while wearing a shoulder holster, chest rig or ALICE belt (42.22)
-[*] Server error when a petted animal just died or despawned
-[*] Milking produces nothing
-[*] Liquid vanishes when pouring into another container
-[*] Server error when changing clothes or placing furniture and the item is already gone
-[*] Vehicle doors only lock halfway
-[*] The server keeps re-sending unchanged crop data near farmland
-[*] The farming save grows too large, gets wiped, and crops stop growing
-[*] With many crops (trampled ones included), the farming check every 10 in-game minutes stalls the game or server for a moment (about 40% shorter in our tests, not gone)
-[*] Watering an animal the server no longer knows makes the server error nonstop and the action never ends
-[*] Leashing, tying to a tree, loading into a trailer or hand-feeding an animal the server no longer knows makes the server error
-[*] In multiplayer, the server keeps collecting eggs after the nest box is empty (errors and free Husbandry XP)
-[*] Mod settings reset to defaults after a restart, or all vanish at once
-[*] Multiplayer: kicked back to the main menu when walking, driving or teleporting away from a hen house
-[*] Multiplayer: a burst of crop-related errors right after joining a server
-[*] Multiplayer: a vehicle parked on or beside crops makes players' games keep telling the server the crops were trampled, slowing the server down (Server is too busy)
-[*] Idle car battery chargers near a generator make the server and players recompute power use every frame, slowing things down
-[*] Multiplayer: after being dragged down by zombies, the screen stays black, respawning doesn't work and the body is gone
-[*] Multiplayer: your vehicle drops below the ground while driving: black screen, the car stays stuck underground after you get out, even after relogging
-[*] Windows from the four new Build 42 sets can't be put back on a north or south wall after you pick them up
-[*] After you place a worn bag or clothing item on the ground, it still shows on your character and its hotbar slots stay until you relog (in single player, until you reload your save)
-[*] Large objects with missing pieces (for example a boulder that only half spawned) can't be destroyed with a sledgehammer
-[*] In a house where the wall beside a staircase was knocked down, stepping onto the stairs from the side drops you outside the basement walls: no way back, even after relogging
-[*] A recipe that uses up a bag still holding items (for example garbage bags when building a rain collector barrel, or ripping a sack with Rip Sack) makes the items inside disappear
-[*] On multiplayer servers with very long days (12 hours or longer, real-time days included), everyone sleeping at once gets woken by cold within minutes: hypothermia shows up even indoors at a normal temperature, and nobody sleeps the night through
-[*] In multiplayer, if your game freezes for a few seconds while you hop over the railing at the top of a sheet rope, you take fall damage once you are on the platform; a freeze of 7 seconds or more kills you outright
-[*] Pitch-black floors in some vanilla basements and parts of some maps (42.22; drawn with a similar existing texture instead)
-[*] Vanilla race cars 12, 34 and 58: a radio error on load, and no front-seat radio controls after a full repair or a multiplayer radio installation; in singleplayer, a newly installed radio misses broadcasts until the car reloads
-[*] In multiplayer, you may miss the first broadcast when someone else in your vehicle turns on the radio
-[*] Stronger server-side validation: in multiplayer only admins can use the health cheat (an admin feature)
-[*] Stronger server-side validation: in multiplayer, sledgehammer destruction follows the vanilla rules (accounts with build cheat permission are exempt)
-[*] Stronger server-side validation: in multiplayer, Take Engine Parts and Repair Engine are checked against the conditions of the vanilla mechanics menu
-[*] Stronger server-side validation: in multiplayer, installing and uninstalling vehicle parts, adding and siphoning fuel, refueling from a gas pump, inflating and deflating tires, hotwiring, removing burnt vehicles, repairing lightbars, opening car doors, car windows and locking the doors are checked against the conditions of the vanilla menus
-[/list]
-📖 [b]Cause, handling, scope and removal notes for every fix:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817840467]Fixes Mod Guide: Fix List & Details[/url]
-
-[h2]🔗 More Minidoracat mods[/h2]
-All my mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Mods for B42 collection[/url] — pick what you need.
-Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
-
-[h2]💬 Feedback & community[/h2]
-[list]
-[*] [url=https://github.com/Minidoracat/MinidoracatFixesFor42/issues]GitHub Issues[/url]
-[*] [url=https://discord.gg/Gur2V67]Discord[/url]
+[*] A vehicle parked on crops slows the server down (Server is too busy)
+[*] Server errors when an animal or egg is already gone during petting, watering, leashing or egg collecting
+[*] Server errors when butchering an animal corpse with incomplete data (no more errors, but still no meat)
+[*] Server errors when the clothing or furniture item is already gone
+[*] Some vehicles lock only half their doors (now no door is touched)
+[*] Idle battery chargers slow down the server and players
+[*] The server re-sends unchanged crop data when players cross farmland
+[*] Stronger server-side validation: only accounts with the permission can use the health cheat
+[*] Stronger server-side validation: sledgehammer destruction, engine work and vehicle actions follow the vanilla conditions
 [/list]
 
-[h2]☕ Support the author[/h2]
-If this helped, a 👍 on this page and a ⭐ on GitHub help other players find it.
-The mod is free and always will be, with the source public on GitHub. If you enjoy it, consider buying me a coffee - tips go straight into servers and mod development.
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatFixesFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
+[h2]🚀 Getting started[/h2]
+[olist]
+[*] [b]Subscribe:[/b] this one mod is all you need, with nothing to set up
+[*] [b]New game:[/b] main menu > MODS > enable it
+[*] [b]Existing save:[/b] LOAD > pick the save > MORE... > Choose Mods... > enable it
+[*] [b]Server:[/b] in the ini, add MinidoracatFixesFor42 to Mods= and 3790443858 to WorkshopItems=
+[/olist]
 
-[b]#fix #bugfix #vanilla #butchering #reload #farming #Minidoracat[/b]
+[h2]❓ Common questions[/h2]
+[b]Do I need CleanUI first?[/b] No, this mod has no requirements.
+[b]Does it change the balance?[/b] No. It mainly fixes vanilla bugs, and adds no items or UI.
+[b]Do I have to install it myself for multiplayer?[/b] No. The server enables it, and players download it when they connect.
+[b]What if the game fixes a bug itself?[/b] Every fix is rechecked after a game update, and those the game fixed are removed from here.
+
+[h2]➕ Also included[/h2]
+The guide covers the symptom of each bug, what happens after the fix, and known limitations.
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817840467]Full guide: fix list, log messages, before you remove it[/url]
+
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]All Minidoracat mods[/url] | [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Mod collection of the author's server[/url] (hosted in Taiwan, pure PVE)
+💬 [url=https://github.com/Minidoracat/MinidoracatFixesFor42/issues]Report a problem (GitHub)[/url] | [url=https://discord.gg/Gur2V67]Discord[/url]
+☕ If it helps, please leave a 👍 on this page. The mod is always free; you can also [url=https://ko-fi.com/minidoracat]buy me a coffee[/url].
 
 Workshop ID: 3790443858
 Mod ID: MinidoracatFixesFor42
