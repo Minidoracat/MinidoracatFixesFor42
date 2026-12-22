@@ -3488,6 +3488,140 @@ end
             + r"// Method zombie/vehicles/VehiclePart.getLuaFunction:" + N + r"// Method callLuaVoid:",
         ],
     },
+    # ── MDFX_FishingReelSync：多人伺服器咬鉤時不知道玩家正在收線，捕食性魚永遠釣不到 ─────────────
+    {
+        "name": "MDFX_FishingReelSync（缺陷：伺服器用自己的釣線張力決定「正在收線」；伺服器的浮標不動）",
+        "file": "media/lua/shared/Fishing/Bobber.lua",
+        "crash": [
+            # :119-132：只有伺服器與單人判咬鉤，在 update 一開始、浮標移動之前判；玩家端在同一個位置讀張力。
+            # 全原版唯一呼叫 Fish:new 的地方
+            LuaShape("""function Bobber:update()
+                local playerX = self.player:getX()
+                local playerY = self.player:getY()
+                local bobberX = self:getX()
+                local bobberY = self:getY()
+                local distToPlayer = IsoUtils.DistanceTo(playerX, playerY, bobberX, bobberY)
+                if not isClient() then
+                    if self.attractTimer > 0 and self.fish == nil then
+                        self.attractTimer = self.attractTimer - getGameTime():getMultiplier()
+                        if self.attractTimer <= 0 then
+                            if self:attractFish() then
+                                self.fish = Fishing.Fish:new(self.player, self.lure, self.fishingRod:getTension() >= 0.1, self:getX(), self:getY())"""),
+            # :193-196：update 的結尾，只有本機玩家的浮標會動
+            LuaShape("""if self.player:isLocalPlayer() then
+                    self:move(tensionForceX * 0.025 + fishForceX * 2.5, tensionForceY * 0.025 + fishForceY * 2.5)
+                end
+            end"""),
+            # :285-294：伺服器收到玩家端的釣魚參數只改 catchFishStarted
+            LuaShape("""if isServer() and data.UpdateBobberParameters then
+                    if not bobber then
+                        print("Can't find bobber")
+                        return
+                    end
+                    bobber.catchFishStarted = data.CatchFishStarted;
+                end
+            end"""),
+        ],
+        "depends": [
+            # :14-15：玩家端從浮標物件讀玩家與釣竿
+            LuaShape("o.player = player o.fishingRod = fishingRod"),
+        ],
+    },
+    {
+        "name": "MDFX_FishingReelSync（缺陷：伺服器不更新釣線，線長停在浮標落水時的距離）",
+        "file": "media/lua/shared/Fishing/FishingRod.lua",
+        "crash": [
+            # :113-115
+            LuaShape("""function FishingRod:updateLine()
+                if isServer() then return true end
+                self:updateLineMoveCoeff()"""),
+            # :198-209：張力只看這一端的浮標與線長；官方若讓伺服器拿到玩家的線況，多半會改這裡
+            LuaShape("""function FishingRod:getTension()
+                local rodEndX, rodEndY = self:getRodEndXY()
+                local distToBobber = IsoUtils.DistanceTo(rodEndX, rodEndY, self.bobber:getX(), self.bobber:getY())
+                if self.lineLen > distToBobber then
+                    local diff = distToBobber - self.lineLen
+                    if diff < -1 then return -1 end
+                    return diff
+                else
+                    return distToBobber - self.lineLen
+                end
+            end"""),
+        ],
+        "depends": [
+            # :83-88：落水時換一個新的浮標物件，線長＝當時距離，張力 0
+            LuaShape("""self.bobber = Fishing.Bobber:new(self.player, self, self.spawnBobberX, self.spawnBobberY)
+                local rodEndX, rodEndY = self:getRodEndXY()
+                self.lineLen = IsoUtils.DistanceTo(rodEndX, rodEndY, self.bobber:getX(), self.bobber:getY())"""),
+            # :104-105：先更新線長，再更新浮標
+            LuaShape("if self:updateLine() then self.bobber:update() else"),
+        ],
+    },
+    {
+        "name": "MDFX_FishingReelSync（缺陷：捕食性魚要正在收線才進候選；依賴：Fish:new 的參數）",
+        "file": "media/lua/shared/Fishing/Fish.lua",
+        "crash": [
+            # :96-102；轉紅＝官方可能取消了收線限制，評估退場
+            LuaShape("""for _, fishConfig in ipairs(Fishing.fishes) do
+                local canCatch = fishConfig.maxWeight <= skillSizeLimit
+                if fishConfig.isPredator then
+                    if not self.isReel then
+                        canCatch = false
+                    end
+                end
+                if canCatch then"""),
+        ],
+        "depends": [
+            r"function Fish:new\(character, lure, isReel, x, y\)",
+            LuaShape("o.isReel = isReel o.lure = lure"),
+        ],
+    },
+    {
+        "name": "MDFX_FishingReelSync（依賴：伺服器上不會倒退的時間）",
+        "class": "zombie.GameTime",
+        "depends": [
+            # GameTime.java:159-176：伺服器分支直接回 System.nanoTime，再換成毫秒
+            r"public static long getServerTime\(\);" + N + r"// Field zombie/network/GameServer\.server:Z\s+\d+: ifeq\s+\d+\s+"
+            r"\d+: invokestatic\s+#\d+\s+// Method java/lang/System\.nanoTime:\(\)J\s+\d+: lreturn",
+            r"public static long getServerTimeMills\(\);\s+Code:\s+\d+: getstatic\s+#\d+\s+// Field java/util/concurrent/TimeUnit\.NANOSECONDS:"
+            r"\S+\s+\d+: invokestatic\s+#\d+\s+// Method getServerTime:\(\)J\s+\d+: invokevirtual\s+#\d+\s+"
+            r"// Method java/util/concurrent/TimeUnit\.toMillis:\(J\)J\s+\d+: lreturn",
+        ],
+    },
+    {
+        "name": "MDFX_FishingReelSync（缺陷：四種魚標成捕食性魚）",
+        "file": "media/lua/shared/Fishing/fishing_properties.lua",
+        "crash": [
+            # :123-125、522、566、589、612；四種都不再是捕食性魚就退場
+            LuaShape("function Fishing.FishConfig:setPredator(isPredator) self.isPredator = isPredator end"),
+        ] + [LuaShape(f"{fish}:setPredator(true)") for fish in ("BlueCatfish", "FlatheadCatfish", "Muskellunge", "AligatorGar")],
+    },
+    {
+        "name": "MDFX_FishingReelSync（缺陷：釣魚封包從玩家端只帶「開始遛魚」，不帶收線或線長）",
+        "class": "zombie.core.FishingAction",
+        "crash": [
+            # FishingAction.java:106-124：玩家端的 update 只讀 bobber.catchFishStarted
+            r"public void update\(\);" + N + r"// Field zombie/network/GameClient\.client:Z" + N + r"// String catchFishStarted" + N
+            + r"// Field flagUpdateBobberParameters:B",
+            r"\A(?![\s\S]*// String (?:getTension|lineLen|isReel|tension)\b)",
+            # write()：逐項列出整支方法用到的欄位與呼叫，多寫任何一項都對不上
+            r"public void write\(zombie\.core\.network\.ByteBufferWriter\);" + "".join(
+                r"(?:(?!//)[\s\S])*// (?:Interface)?" + ref + r"[^\n]*\n" for ref in (  # 收在換行：少了 \n，對不上時會指數回溯卡死
+                    r"Method zombie/core/Action\.write:", r"Field contentFlag:B", r"Method \S+\.putByte:",
+                    r"Field contentFlag:B", r"Field flagStartFishing:B", r"Field fishingRodId:I", r"Method \S+\.putInt:",
+                    r"Field position:", r"Method zombie/network/fields/Square\.write:",
+                    r"Field contentFlag:B", r"Field flagUpdateFish:B", r"Method saveFish:",
+                    r"Field contentFlag:B", r"Field flagUpdateBobberParameters:B", r"Field catchFishStarted:Z", r"Method \S+\.putInt:",
+                    r"Field zombie/debug/DebugType\.Action:")),
+        ],
+    },
+    {
+        "name": "MDFX_FishingReelSync（依賴：指令的 player 由寄件者連線解析）",
+        "class": "zombie.network.GameServer",
+        "depends": [
+            r"static void receiveClientCommand\([^)]*\);" + N + r"// Method getPlayerFromConnection:" + N + r"// String OnClientCommand",
+        ],
+    },
     {
         "name": "MDFX_MissingFloorTexture（貼圖包）",
         "pack": True,
@@ -3679,7 +3813,7 @@ def main():
 
         guarded = "guarded" in fix
         for pat in fix.get("guarded" if guarded else "crash", ()):
-            m = pat.search(content) if guarded else re.search(pat, content)
+            m = pat.search(content) if isinstance(pat, LuaShape) else re.search(pat, content)
             if guarded and m:
                 print(f"  OK       原版防護仍在（:{line_of(content, m)}）— 待實機確認是否退場")
             elif guarded:
