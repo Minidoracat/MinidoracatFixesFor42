@@ -16,7 +16,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Before removing it[/b]: read "Before removing this mod".
 [*] [b]Where each fix runs and what to search for in the log[/b]: see "Where fixes run & logs".
 [/list]
-=== 🧰 Animals: butchering, petting, milking, watering, leashing, eggs
+=== 🧰 Animals: butchering, petting, milking, watering, leashing, eggs, trailers
 [h3]Butchering an animal corpse with incomplete data causes an error[/h3]
 [list]
 [*] [b]Symptom[/b]: the full butchering action plays, you get no meat, the corpse stays and the log gets an error. Retrying the same corpse always fails. Most of them come from animal mods.
@@ -49,6 +49,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: in multiplayer, if the nest empties while you collect (someone else took the eggs, a chick hatched), the server logs an IndexOutOfBoundsException and still gives Animal Care XP, but no egg.
 [*] [b]After the fix[/b]: once the nest is empty the action ends, with no egg and no XP. With eggs in the nest it works as in vanilla.
+[/list]
+[h3]Animals can't be unloaded while the back of the trailer is over water[/h3]
+[list]
+[*] [b]After the fix[/b]: animals can't be placed on water, so the tile behind the trailer is checked before you unload or grab one. If it is water, the animals stay in the trailer and "The door is blocked. (Water)" appears above your head.
+[*] [b]To unload[/b]: drive until the back of the trailer is over land. Everywhere else works as in vanilla.
+[*] [b]Who needs to update[/b]: in multiplayer it takes effect once the server has updated and restarted. If players update too, it is blocked as soon as the action starts.
 [/list]
 === 🧰 Items: reloading, combining, clothing, bags and recipes
 [h3]Reloading does nothing[/h3]
@@ -336,6 +342,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Watering[/td][td]Server[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
 [tr][td]Leashing, tying, trailer, hand-feeding[/td][td]Server[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
+[tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]Reloading[/td][td]Server, players, SP[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]Changing clothes[/td][td]Server[/td][td]MDFX_ClothingExtraGuard[/td][/tr]
@@ -392,6 +399,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_FishingReelSync stopped reporting, could not look up …[/b]: the state of the line couldn't be read, so vanilla's own check is used.
 [*] [b]MDFX_LiteratureCooldown: … was read again within the sandbox cooldown[/b]: the fix acted for the first time. Someone re-read the same title within the cooldown, and this time it had no effect.
 [*] [b]MDFX_LiteratureCooldown could not check the player's reading record[/b]: the record couldn't be read, so the effect was given as in vanilla.
+[*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
+[*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.
 [*] [b]MDFX_DeathSync ignored a death report[/b]: the character spawned less than 30 seconds ago, so it was skipped. It may be a late message from before a respawn, or a real death.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
