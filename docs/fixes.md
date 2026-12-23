@@ -2496,7 +2496,7 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 | 影響版本 | Build 42.23.0（原版 `media/lua/shared/Logs/ISLogSystem.lua`；反編譯快照 `42.23.0-20261214`） |
 | 端 | 多人伺服器（dedicated server 與合作主機的伺服器程序；`isServer()` 閘門，客戶端與單人不作用） |
 | 類型 | 強化伺服器端驗證：限制客戶端送來的紀錄寫到哪個檔、寫多少 |
-| 狀態 | **現役**（尚未發版） |
+| 狀態 | **現役**（`42.23.0-0.35.0` 起） |
 
 > 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節只寫在本機知識庫，
 > 這裡只記修法、驗證與退場條件。
@@ -3885,7 +3885,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `shared/Fixes/MDFX_TrailerAnimalWaterGuard.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），`[Unreleased]`。單人、多人伺服器與多人客戶端都載入。多人遊戲在伺服器更新並重新啟動後生效；玩家也更新的話，一開始動作就會擋下。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），`42.23.0-0.35.0` 起。單人、多人伺服器與多人客戶端都載入。多人遊戲在伺服器更新並重新啟動後生效；玩家也更新的話，一開始動作就會擋下。 |
 | 症狀 | 水上放不了動物，載動物的拖車車尾出口在水上時，沒辦法把動物正常卸下。 |
 | 根因 | 卸下和抓到手上都是同一個動作 `ISRemoveAnimalFromTrailer`。它的 `isValid`（`ISRemoveAnimalFromTrailer.lua:5-7`）、`complete`（`:31-32`）和引擎的 `removeAnimalFromTrailer`（`BaseVehicle.java:10772-10806`）都沒有先看車尾出口那一格放不放得了動物。 |
 | 修法 | 包這個動作的兩支函式，在動物離開拖車之前先看出口那一格；是水就不做。`isValid`（玩家端與單人，動作開始前與進行中每幀）回 false，頭上顯示一次原因；`complete`（伺服器與單人）回 false、不呼叫原函式。伺服器不跑 Lua 的 `isValid`（`NetTimedAction.java:117-120`），所以要自己再看一次；回 false 走原版的拒絕（`ActionManager.java:73-102`），玩家端取消動作，原因由原版的 `HaloTextHelper` 送給那位玩家（`HaloTextHelper.java:151-170`）。 |
