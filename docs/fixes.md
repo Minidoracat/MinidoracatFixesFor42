@@ -3688,7 +3688,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `server/Fixes/MDFX_LiteratureCooldown.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），尚未發版。只在多人伺服器作用（`isServer()`）；單人與多人客戶端不掛。伺服器更新並重啟後生效，玩家照平常連線（Workshop 自動下載新版）。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），`42.23.0-0.33.0` 起。只在多人伺服器作用（`isServer()`）；單人與多人客戶端不掛。伺服器更新並重啟後生效，玩家照平常連線（Workshop 自動下載新版）。 |
 | 症狀 | 沙盒選項 `LiteratureCooldown`（介面名稱「文學作品冷卻天數」，1–365；原版預設組：末日 45、爆發 30、復興與絕滅 90）在多人遊戲沒有作用：同一本小說、雜誌、漫畫可以一直重讀，每次都有完整的情緒效果。單人正常。 |
 | 根因 | 讀過沒有只在 `ISReadABook:perform` 查，結果寫在動作表的 `self.isLiteratureRead`（`ISReadABook.lua:203-207`）；`complete` 看到它成立才不給效果（`:342`）。單人同一個動作先跑 `perform` 再跑 `complete`（`IsoGameCharacter.java:9206-9210`）；多人伺服器自己另建一個動作，只跑 `complete`（`NetTimedAction.java:132-136`），那個值一直是 nil。伺服器有自己的閱讀紀錄（`complete` 的 `:357-359` 會寫，隨角色存檔），只是給效果前沒有查。 |
 | 修法 | 包 `ISReadABook.complete`：`self.isLiteratureRead` 是 nil、物品有書名（`literatureTitle`）、伺服器的紀錄說這個書名還在冷卻內（`isLiteratureRead`，`IsoGameCharacter.java:15115-15124`）時，先設成 true，再原樣呼叫原函式。值已經是 true 或 false（其他 MOD 先決定了）時不動。 |
