@@ -43,12 +43,13 @@ local CHAR_BURST, CHARS_PER_HOUR = pair("CHAR_BURST, CHARS_PER_HOUR")
 local LINE_CHARS = limit("LINE_CHARS")
 local VANILLA_PATH = "C:\\Game\\media\\lua\\shared\\Logs\\ISLogSystem.lua"
 
+local realPcall = pcall
 local W -- 這一輪的假世界
 
 local function reset(srcs, opts)
     opts = opts or {}
     S.reset({ server = opts.server })
-    W = { now = 5000000, files = {}, loggers = {}, opens = {}, callbacks = {}, path = opts.path or VANILLA_PATH }
+    W = { now = 5000000, files = {}, loggers = {}, opens = {}, callbacks = {}, badCalls = 0, path = opts.path or VANILLA_PATH }
     Events.OnClientCommand = {
         Add = function(fn) W.callbacks[#W.callbacks + 1] = fn end,
         Remove = function(fn)
@@ -61,7 +62,7 @@ local function reset(srcs, opts)
     isClient = function() return not S.onServer end
     getCurrentUserSteamID = function() return "0" end
     getFilenameOfClosure = function(fn)
-        assert(type(fn) == "function", "expected a closure")
+        if type(fn) ~= "function" then W.badCalls = W.badCalls + 1 error("expected a closure") end
         return fn == W.vanilla and W.path or "C:/Zomboid/mods/Other/42/media/lua/shared/Other.lua"
     end
     writeLog = function(name, text)
@@ -79,6 +80,10 @@ local function reset(srcs, opts)
         for line in (text .. "\n"):gmatch("(.-)\r?\n") do f.lines[#f.lines + 1] = line end
         f.size = f.size + 28 + #text * 3 -- 最壞情況：每個字 3 個位元組
         if f.size >= 10001 * 1024 then W.files[file], W.opens[file] = { size = 0, lines = {} }, W.opens[file] + 1 end
+    end
+    pcall = function(fn, ...) -- 引擎會把 pcall 接住的錯也記進錯誤清單，所以連試都不該試
+        if type(fn) ~= "function" then W.badCalls = W.badCalls + 1 end
+        return realPcall(fn, ...)
     end
     MDFX_ClientLogGuard, ISLogSystem = nil, nil
     assert(load(srcs.vanilla, "=ISLogSystem.lua"))()
@@ -147,7 +152,9 @@ local function runSuite(srcs, quiet)
     reset(srcs, { path = "C:/Game/media/lua/shared/Other/Other.lua" })
     check("不是原版檔定義的：NOT installed", S.printed("NOT installed") and W.callbacks[1] == W.vanilla)
     reset(srcs, { before = function() ISLogSystem = nil end })
-    check("原版表不見：NOT installed、不丟錯", S.printed("NOT installed"))
+    check("原版表不見：NOT installed、不丟錯", S.printed("NOT installed") and W.badCalls == 0, W.badCalls)
+    reset(srcs, { before = function() getFilenameOfClosure = nil end })
+    check("引擎查不到函式出處：NOT installed、不丟錯", S.printed("NOT installed") and W.callbacks[1] == W.vanilla and W.badCalls == 0, W.badCalls)
     reset(srcs, { before = function() Events.OnClientCommand.Remove = nil end })
     check("引擎沒有 Remove：NOT installed", S.printed("NOT installed") and #W.callbacks == 1)
 
@@ -217,6 +224,9 @@ local function runSuite(srcs, quiet)
     for i = 1, LINE_BURST do send(a, "PerkLog", "x") end
     send(a, "Late", "x")
     check("沒寫成的那行不佔新檔名", MDFX_ClientLogGuard.files == 0 and fileCount() == 1)
+    W.now = W.now + 60000
+    for i = 1, NAMES_EACH + 1 do send(a, "After" .. i, "x") end
+    check("行數補回來後，自己的新檔名額都還在", MDFX_ClientLogGuard.files == NAMES_EACH, MDFX_ClientLogGuard.files)
 
     -- ── 內容 ──
     reset(srcs)
@@ -230,13 +240,13 @@ local function runSuite(srcs, quiet)
     check("結尾的換行不算長度", lines("ClientActionLog")[1] == string.rep("x", TEXT_MAX) and MDFX_ClientLogGuard.cut == 0)
     send(a, "PerkLog", string.rep("x", TEXT_MAX + 5))
     check("過長的截斷並註明", #lines("PerkLog")[4] == TEXT_MAX and lines("PerkLog")[4]:find("^x+ %[truncated%]$") and MDFX_ClientLogGuard.cut == 1)
-    local byte = string.byte -- 遊戲的字串一格是一個 UTF-16 單位，表情符號占兩格；這裡用 \237 代表前半格
-    string.byte = function(s, i) local c = byte(s, i) return c == 237 and 0xD83D or c end
-    send(a, "PerkLog", string.rep("x", TEXT_MAX - 13) .. "\237" .. string.rep("x", 13))
-    send(a, "PerkLog", string.rep("x", TEXT_MAX - 14) .. "\237" .. string.rep("x", 14))
+    local byte = string.byte -- 遊戲的字串一格是一個 UTF-16 單位，表情符號占兩格；這裡用 \237、\238 代表前後半格
+    string.byte = function(s, i) local c = byte(s, i) return c == 237 and 0xD83D or c == 238 and 0xDE42 or c end
+    send(a, "PerkLog", string.rep("x", TEXT_MAX - 13) .. "\237\238" .. string.rep("x", 12))
+    send(a, "PerkLog", string.rep("x", TEXT_MAX - 14) .. "\237\238" .. string.rep("x", 13))
     string.byte = byte
     check("截斷不把表情符號切成一半", not lines("PerkLog")[5]:find("\237") and #lines("PerkLog")[5] == TEXT_MAX - 1
-        and lines("PerkLog")[6]:find("\237x %[truncated%]$"))
+        and lines("PerkLog")[6]:find("\237\238 %[truncated%]$"))
     local clean = #lines("PerkLog")
     for _, args in ipairs({ { loggerName = "PerkLog" }, { logText = "x" }, { loggerName = "PerkLog", logText = 5 }, { loggerName = {}, logText = "x" },
         { loggerName = "PerkLog", logText = "" }, { loggerName = "PerkLog", logText = "\n" }, {} }) do
@@ -306,6 +316,20 @@ local function runSuite(srcs, quiet)
         and MDFX_ClientLogGuard.files == 0 and MDFX_ClientLogGuard.cut == 0, denials())
     for _ = 1, 20 do send(a, "PerkLog", "x") end
     check("字數不夠時不扣行數", #lines("PerkLog") == LINE_BURST and S.printed("denied too many lines"), #lines("PerkLog"))
+    W.now = W.now + 60000
+    for i = 1, NAMES_EACH + 1 do send(a, "After" .. i, "x") end
+    check("字數補回來後，自己的新檔名額都還在", MDFX_ClientLogGuard.files == NAMES_EACH, MDFX_ClientLogGuard.files)
+
+    reset(srcs)
+    for _ = 1, fits do send(a, "PerkLog", long) end
+    send(a, "PerkLog", string.rep("x", CHAR_BURST - fits * (TEXT_MAX + LINE_CHARS) - LINE_CHARS)) -- 剛好用完
+    local wait = math.ceil((1 + LINE_CHARS) * 3600000 / CHARS_PER_HOUR) -- 補回一行一個字要幾毫秒
+    W.now = W.now + wait - 1
+    send(a, "PerkLog", "x")
+    local early = #lines("PerkLog")
+    W.now = W.now + 1
+    send(a, "PerkLog", "x")
+    check("字數分幾次回補也一樣", early == fits + 1 and #lines("PerkLog") == fits + 2, early .. "/" .. #lines("PerkLog"))
 
     reset(srcs)
     send(b, "PerkLog", "genuine")
@@ -360,6 +384,8 @@ local MUTANTS = {
     { name = "欄位不換", from = "ISLogSystem.OnClientCommand = dispatch", to = "" },
     { name = "不排除 MOD 蓋掉的原版檔", from = ' or string.find(file, "/mods/", 1, true)', to = "" },
     { name = "不看是不是原版檔", from = "or string.sub(file, -#VANILLA_LUA) ~= VANILLA_LUA", to = "" },
+    { name = "不看引擎有沒有函式出處", from = 'type(getFilenameOfClosure) == "function" and ', to = "" },
+    { name = "不看原版那支是不是函式", from = ' and type(vanilla) == "function" then', to = " then" },
     { name = "不查引擎有沒有 Remove", from = "event.Remove and GameTime", to = "GameTime" },
     { name = "不查引擎的時鐘", from = "GameTime and GameTime.getServerTimeMills) or", to = "true) or" },
     { name = "指令不限", from = "if command == WRITE then", to = "if true then" },
@@ -405,10 +431,14 @@ local MUTANTS = {
         to = "if a.chars < cost then if target == nil then a.names, G.files = a.names + 1, G.files + 1 end return" },
     { name = "行數不夠也佔新檔名", from = 'if a.lines < MINUTE then return',
         to = "if a.lines < MINUTE then if target == nil then a.names, G.files = a.names + 1, G.files + 1 end return" },
+    { name = "字數不夠只扣自己的名額", from = 'if a.chars < cost then return', to = "if a.chars < cost then if target == nil then a.names = a.names + 1 end return" },
+    { name = "行數不夠只扣自己的名額", from = 'if a.lines < MINUTE then return', to = "if a.lines < MINUTE then if target == nil then a.names = a.names + 1 end return" },
     { name = "字數不夠也算截斷", from = 'if a.chars < cost then return', to = "if a.chars < cost then if long then G.cut = G.cut + 1 end return" },
     { name = "字數不夠也扣行數", from = 'if a.chars < cost then return', to = "if a.chars < cost then a.lines = a.lines - MINUTE return" },
     { name = "先截斷再去結尾換行", from = 'if string.sub(text, -1) == "\\n" then', to = 'if #text <= TEXT_MAX and string.sub(text, -1) == "\\n" then' },
     { name = "沒有檔名時記 false", from = "args.loggerName or nil", to = "args.loggerName" },
+    { name = "後半格也退一格", from = "last <= 56319", to = "last <= 57343" },
+    { name = "字數每次取整", from = "passed * CHARS_PER_HOUR", to = "math.floor(passed * CHARS_PER_HOUR / HOUR) * HOUR" },
     { name = "截斷時切開表情符號", from = "keep = keep - 1", to = "" },
     { name = "一律另建參數表", from = "if target == name and text == args.logText then return args end", to = "" },
     { name = "改過的也交原表", from = "if target == name and text == args.logText then return args end", to = "do return args end" },

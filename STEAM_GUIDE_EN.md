@@ -307,7 +307,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [list]
 [*] [b]Action and skill logs[/b]: ClientActionLog and PerkLog in the Logs folder are written as before. Their content comes from the player's game, so don't use it as the only evidence.
 [*] [b]The server's own log files[/b]: don't take lines sent by players, admins included.
-[*] [b]Log files a mod names itself[/b]: when sent from the player's side, the file name starts with FromClient_. Names can only use English letters, digits, spaces and _ - . up to 64 characters; others aren't written. Files written by server-side mods don't change.
+[*] [b]Log files a mod names itself[/b]: when sent from the player's side, the file name starts with FromClient_. Names can only use English letters, digits, spaces and _ - . up to 64 characters, and can't end with a dot or a space; others aren't written. Files written by server-side mods don't change.
 [*] [b]New files[/b]: up to 3 per account and 20 for the whole server each time it starts. These don't come back until the server restarts.
 [*] [b]Lines and characters[/b]: each account gets 600 lines at once, with 600 more every minute, and 500,000 characters, with 100,000 more every hour. Lines over the limit aren't written until some of it comes back.
 [*] [b]Up to 4,096 characters per line[/b]: longer lines are cut and marked.

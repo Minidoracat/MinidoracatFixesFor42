@@ -2544,12 +2544,12 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 
 - 內容由客戶端產生，伺服器沒辦法核對，不能當唯一證據。
 - 用量用完時 `ClientActionLog`、`PerkLog` 也不寫，等回補。用量是每個帳號各自算，不是整個檔案的上限；新檔案的名額不回補，重啟伺服器才重算。
-- SteamID 在伺服器的 Lua 裡是近似值，號碼相差 16 以內的帳號會共用一份額度。沒有 SteamID 時，下一個用同一個連線槽的人接著用剩下的額度。
+- SteamID 在伺服器的 Lua 裡是近似值，號碼相近的帳號可能共用一份額度。沒有 SteamID 時，下一個用同一個連線槽的人接著用剩下的額度。
 - 別的 MOD 蓋掉原版 `ISLogSystem.lua` 或先換掉 `ISLogSystem.OnClientCommand` 時不安裝；別的 MOD 自己登記的 `OnClientCommand` 不經過這裡。
 
 ### 驗證
 
-`lua scripts/test_client_log_guard.lua` — 63 項，全綠；載入本機遊戲的原版 `ISLogSystem.lua`，判定看最後寫進檔案的內容。**mutation 驗證**（`--mutants`）：64 個全部抓到。
+`lua scripts/test_client_log_guard.lua` — 67 項，全綠；載入本機遊戲的原版 `ISLogSystem.lua`，判定看最後寫進檔案的內容。**mutation 驗證**（`--mutants`）：70 個全部抓到。
 
 `python scripts/check_vanilla_alignment.py` 登記原版的收檔函式與登記方式、兩個紀錄的送出端、寫檔入口、檔案大小與 `Events.X.Remove`。
 
