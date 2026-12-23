@@ -31,6 +31,8 @@ exit code：0 = 全部對齊；1 = 有 CHANGED / MISSING（需要人工處理）
 exithint 只提示不影響 exit code。
 """
 
+import functools
+import hashlib
 import os
 import re
 import shutil
@@ -43,6 +45,10 @@ DEFAULT_PZ_HOME = r"D:/SteamLibrary/steamapps/common/ProjectZomboid"
 
 # 停在同一個方法區塊內的任意內容（javap -c 的方法之間隔一個空行、方法宣告縮兩格）
 N = r"(?:(?!\n  \S)[\s\S])*?"
+
+# 全檔恰好一次 Events.OnClientCommand.Add（MDFX_Guard.screenCommands 要求恰好一支）
+ONE_DISPATCHER = (r"\A(?:(?!Events\.OnClientCommand\.Add)[\s\S])*Events\.OnClientCommand\.Add\([\w.]+\)"
+                  r"(?:(?!Events\.OnClientCommand\.Add)[\s\S])*\Z")
 
 # GosPrune 由後往前走 GOS 清單：整個類別沒有插入到中間、覆寫、交換或重排的寫法
 NO_LIST_REORDER = (
@@ -89,6 +95,52 @@ assert not _SHAPE.search("function f(a)\n\tif nota then return false end\n\tfor 
 assert not _SHAPE.search("function f(a)\n\tif not a then return false end --[[x]] if b then return false end --[[y]]\n\tfor i=1,n do end\nend"), "LuaShape: 夾在兩段區塊註解之間的新程式要找不到"
 assert not _SHAPE.search("--[[\n" + _FN + "\n]]\nlocal x = '--'"), "LuaShape: 整支函式被註解包住要找不到"
 assert _SHAPE.search('local s = "abc\\\n--[["\n' + _FN + "\n--[[ note ]]"), "LuaShape: 反斜線接換行的字串裡的 --[[ 不算註解"
+
+
+@functools.lru_cache(maxsize=4)
+def code_only(content):
+    """註解與字串換成等長的空白（換行留著），位置與行號不變。"""
+    return LUA_LEX.sub(lambda m: re.sub(r"[^\n]", " ", m.group()) if re.match(r"--|[\"']|\[=*\[", m.group()) else m.group(), content)
+
+
+class SameBody(LuaShape):
+    """一支原版函式的本體指紋：header（正規式）到行首的 end，切 token 後取 SHA-1 前 12 碼。空白與註解可以不同，其餘任何改動、
+    沒有這支函式或有兩支都找不到。"""
+
+    def __init__(self, header, digest):
+        self.header, self.digest, self.got = header, digest, "還沒比對"
+
+    def search(self, content):
+        code = code_only(content)
+        count = len(re.findall(self.header, code))
+        m = re.search(self.header + r"[\s\S]*?\nend\b", code)
+        if count != 1 or not m:
+            self.got = f"宣告 {count} 次"
+            return None
+        self.got = hashlib.sha1("\0".join(t for t, _ in lua_tokens(content[m.start():m.end()])).encode()).hexdigest()[:12]
+        return m if self.got == self.digest else None
+
+    def __str__(self):
+        return f"SameBody({self.header}) 登記 {self.digest}，現在 {self.got}"
+
+
+_BODY = SameBody(r"\nfunction f\(a\)", "d296b64e08f5")
+assert _BODY.search("\n" + _FN.replace("\tif", "\t-- note\n\t\tif")), "SameBody: 只改空白與註解要一樣"
+assert not SameBody(_BODY.header, _BODY.digest).search("\n" + _FN.replace("return false", "return true")), "SameBody: 改一個字要不一樣"
+assert not _BODY.search("--[[\n" + _FN + "\n]]\n"), "SameBody: 整支被註解包住要找不到"
+assert not _BODY.search("--[[\n" + _FN + "\n]]\n" + _FN.replace("return false", "return true")), "SameBody: 註解裡的舊版不能蓋過改過的現役版"
+assert not _BODY.search("\n" + _FN + "\n" + _FN.split("\n")[0] + " end\n"), "SameBody: 後面又用一行重新宣告要找不到"
+assert _BODY.search("\nlocal s = [[\n" + _FN + "\n]]\n" + _FN), "SameBody: 字串裡的同名函式不算"
+_X, _Y = SameBody(r"\nfunction g\(\)", ""), SameBody(r"\nfunction g\(\)", "")
+_X.search('\nfunction g()\n\treturn "x"\nend')
+_Y.search('\nfunction g()\n\treturn "y"\nend')
+assert _X.got != _Y.got, "SameBody: 只改字串內容也要不一樣"
+
+
+# MDFX_ServerCommandGuard（強化伺服器端驗證）：每條原版指令一個本體指紋。轉紅＝官方改了那一條，重審那條規則的退場條件
+def commands(pattern, digests):
+    return [SameBody(pattern % re.escape(name), digest) for name, digest in digests.items()]
+
 
 # 兩個高度相比（大錘退場提示用）：一個 getZ() 與另一個 getZ() 之間是比較或相減，右邊可包一層函式；括號內與運算子前後可有空白、換行
 Z_COMPARE = r"getZ\(\s*\)\s*\)?\s*(?:~=|==|-|[<>]=?)\s*(?:[\w.]+\(\s*)?[\w.]+[:.]getZ\(\s*\)"
@@ -1371,6 +1423,151 @@ FIXES = [
             r"// String Add\s+\d+: aload_0\s+\d+: getfield\s+#\d+\s+// Field add:Lzombie/Lua/Event\$Add;\s+"
             r"\d+: invokeinterface\s+#\d+,\s+3\s+// InterfaceMethod se/krka/kahlua/vm/KahluaTable\.rawset:",
         ],
+    },
+    # ── MDFX_ServerCommandGuard：強化伺服器端驗證（細節見本機知識庫 server-commands.md）─────────────
+    {
+        "name": "MDFX_ServerCommandGuard（ClientCommands.lua）",
+        "file": "media/lua/server/ClientCommands.lua",
+        "crash": commands(r"\nCommands\.%s\s*=\s*function\(player,\s*args\)", {
+            "player.onDropHeavyItem": "a7cf2ed4f36a", "player.onVehicleSleep": "d5f0806e914f", "deadBody.addBody": "821213694314",
+            "object.addFluidDebug": "d97576410009", "object.updateOverlaySprite": "1a9d87a37550", "object.setWaterAmount": "0b22683377af",
+            "object.addWaterContainer": "3c3f647b2305", "object.removeFluidContainer": "a711e09601a1", "object.plumbObject": "a5f327b18d7c",
+            "object.removeBush": "178f3e702bd3", "object.shovelGround": "348abb8918ce", "object.emptyTrash": "bdcc13996de4",
+            "object.openCloseCurtain": "3ea2cecbd204", "object.rotate": "f6c41ed8cad0", "object.triggerRemote": "9c2480153edc",
+            "fireplace.setFuel": "a03b20e2be31", "bbq.setFuel": "999c73480ad0", "hutch.dirt": "6fed50835c1f",
+            "hutch.nestBoxDirt": "92d982ce0af8", "event.thunder": "9fc88063676a", "stove.setOvenParamsAndToggle": "9265ee38418a",
+            "animal.rename": "6997a446cfa1", "erosion.disableForSquare": "7a8934e337e3",
+        }),
+        "depends": [ONE_DISPATCHER],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（VehicleCommands.lua）",
+        "file": "media/lua/server/Vehicles/VehicleCommands.lua",
+        "crash": commands(r"\nfunction Commands\.%s\(player,\s*args\)", {
+            "setHSV": "cd275bde857d", "setBloodIntensity": "7cc3f21af312", "putKeyOnDoor": "0a4029e9eb2d",
+            "attachTrailer": "e89d3722e5fd", "detachTrailer": "baa0c0eddb0b", "configHeadlight": "4e064ac45d37",
+            "setSkinIndex": "e69e469f6fe3", "damageWindow": "e652f378bcf8", "detachTrailerSpontaneous": "c537ffbd8ad1",
+            "removeKeyFromDoor": "5c2771cacee1",
+        }),
+        "depends": [
+            ONE_DISPATCHER,
+            r"VehicleCommands\.OnClientCommand\s*=\s*function\(module,\s*command,\s*player,\s*args\)\s*"
+            r"if\s+module\s*==\s*'vehicle'\s+and\s+Commands\[command\]\s+then(?:(?!\nend\b)[\s\S])*?Commands\[command\]\(player,\s*args\)",
+        ],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（camping_tent.lua）",
+        "file": "media/lua/server/Camping/camping_tent.lua",
+        "crash": commands(r"\nlocal function %s\(module,\s*command,\s*player,\s*args\)", {
+            "OnClientCommand": "2fd36fd68745",
+        }),
+        "depends": [ONE_DISPATCHER],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（forageServer.lua）",
+        "file": "media/lua/server/Foraging/forageServer.lua",
+        "crash": commands(r"\n%s\s*=\s*function\(_module,\s*_command,\s*_plObj,\s*_packet,\s*_clientID\)", {
+            "forageServer.OnClientCommand": "743d9b1db6ca",
+        }),
+        "depends": [ONE_DISPATCHER],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（農作指令）",
+        "file": "media/lua/server/Farming/farmingCommands.lua",
+        "crash": commands(r"\nfunction Commands\.%s\(player,\s*args\)", {
+            "cheat": "3ef5651a3d6a", "water": "8ba8688b594c", "destroy": "7ee0c14e86c5",
+            "kill": "0c7da96f0a87", "removePlant": "36759e88e9b8", "plow": "017db6b75d86",
+            "harvest": "62d38c15a026", "seed": "200e04de0793", "fertilize": "0885eada41a0",
+            "cureFlies": "9b5072adbfdf", "cureMildew": "809066cbc86e", "cureAphids": "53d9bb158ac9",
+            "cureSlugs": "4c2cd979f169",
+        }),
+        "depends": [r"\nSFarmingSystemCommands\s*=\s*Commands\b"],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（陷阱指令）",
+        "file": "media/lua/server/Traps/trappingCommands.lua",
+        "crash": commands(r"\nfunction Commands\.%s\(player,\s*args\)", {
+            "remove": "c90772e1d0a8", "removeAnimal": "75fe1ca3d4eb", "addBait": "cedc9442ad77",
+            "removeBait": "ce640db89e17", "destroy": "2cea7d834d55",
+        }),
+        "depends": [r"\nSTrapSystemCommands\s*=\s*Commands\b"],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（營火指令）",
+        "file": "media/lua/server/Camping/SCampfireSystemCommands.lua",
+        "crash": commands(r"\nfunction %s\(command,\s*player,\s*args\)", {
+            "SCampfireSystemCommand": "0f3b37d74785",
+        }),
+        "depends": [r"command == '%s'" % c for c in ("addFuel", "lightFire", "putOutCampfire", "removeCampfire", "setFuel")],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（飼料槽指令）",
+        "file": "media/lua/server/FeedingTrough/SFeedingTroughSystemCommands.lua",
+        "crash": commands(r"\nfunction %s\(command,\s*player,\s*args\)", {
+            "SFeedingTroughSystemCommand": "1babb5b8cbbd",
+        }),
+        "depends": [r"command == '%s'" % c for c in ("addFeed", "addWater")],
+    },
+    {
+        # 每次都重新查全域表：OnGameBoot 才換欄位也吃得到；伺服器自己呼叫時 player 是 nil
+        "name": "MDFX_ServerCommandGuard（依賴：農作系統的分派）",
+        "file": "media/lua/server/Farming/SFarmingSystem.lua",
+        "depends": [
+            LuaShape("function SFarmingSystem:OnClientCommand(command, playerObj, args) SFarmingSystemCommands[command](playerObj, args) end"),
+            r"SFarmingSystemCommands\.destroy\(nil,\s*args\)",
+        ],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（依賴：陷阱系統的分派）",
+        "file": "media/lua/server/Traps/STrapSystem.lua",
+        "depends": [LuaShape("function STrapSystem:OnClientCommand(command, playerObj, args) STrapSystemCommands[command](playerObj, args) end")],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（依賴：營火系統的分派）",
+        "file": "media/lua/server/Camping/SCampfireSystem.lua",
+        "depends": [LuaShape("function SCampfireSystem:OnClientCommand(command, playerObj, args) SCampfireSystemCommand(command, playerObj, args) end")],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（依賴：飼料槽系統的分派）",
+        "file": "media/lua/server/FeedingTrough/SFeedingTroughSystem.lua",
+        "depends": [LuaShape("function SFeedingTroughSystem:OnClientCommand(command, playerObj, args) "
+                             "SFeedingTroughSystemCommand(command, playerObj, args) end")],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（依賴：同一條連線的角色編號＝連線槽×4＋玩家索引）",
+        "class": "zombie.network.packets.connection.ConnectCoopPacket",
+        "depends": [
+            # ConnectCoopPacket.java:121
+            r"iload\s+\d+\s+\d+: iconst_4\s+\d+: imul\s+\d+: aload_0\s+\d+: getfield\s+#\d+\s+// Field playerIndex:B\s+\d+: iadd\s+\d+: i2s",
+        ],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard、MDFX_HealthCheatPermission（依賴：玩家連上時角色照連線設定）",
+        "class": "zombie.network.GameServer",
+        "depends": [
+            # receivePlayerConnect（GameServer.java:2761）：權限看 IsoPlayer.getRole，兩份資料要相同，管理員才不會失去權限
+            r"public static boolean receivePlayerConnect\(" + N + r"IConnection\.getRole:\(\)Lzombie/characters/Role;\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method zombie/characters/IsoPlayer\.setRole:\(Lzombie/characters/Role;\)V",
+        ],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（依賴：量車身距離與拖掛）",
+        "class": "zombie.vehicles.BaseVehicle",
+        "depends": [
+            r"public float getClosestPointOnExtents\(float, float, org\.joml\.Vector2f\);",
+            r"public zombie\.vehicles\.BaseVehicle getVehicleTowing\(\);",
+            r"public zombie\.vehicles\.BaseVehicle getVehicleTowedBy\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（依賴：車邊的樓層）",
+        "class": "zombie.iso.IsoMovingObject",
+        "depends": [r"public zombie\.iso\.IsoGridSquare getMovingSquare\(\);"],
+    },
+    {
+        "name": "MDFX_ServerCommandGuard（依賴：動物的位置）",
+        "class": "zombie.characters.animals.IsoAnimal",
+        "depends": [r"public zombie\.iso\.objects\.IsoHutch getHutch\(\);", r"public boolean isExistInTheWorld\(\);"],
     },
     {
         "name": "MDFX_VehicleSinkGuard（成因：update 不把掉到地板下的車放回）",

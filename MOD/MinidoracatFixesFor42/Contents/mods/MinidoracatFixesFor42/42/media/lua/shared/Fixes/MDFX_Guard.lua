@@ -1,7 +1,7 @@
 --[[
 MDFX_Guard — server 端 vanilla 守衛的共用骨架
 
-本檔不修任何東西，只把 server 端守衛重複的五件事收成一處：
+本檔不修任何東西，只把 server 端守衛重複的六件事收成一處：
 
 1. **`isServer()` 閘門**——這些爆點只存在於 dedicated server 的封包重建路徑，
    client／單人不安裝（`server/` 目錄在單人也會載入，所以閘門要自己判）。
@@ -14,9 +14,11 @@ MDFX_Guard — server 端 vanilla 守衛的共用骨架
    （chain，兩邊行為都保留），沒被換的照用原本的 original。比本補丁更晚的替換不在保證範圍。
 4. **一 session 一次的診斷**——正式服的爆點頻率是每天數十次量級，逐次寫 log
    等於自製日誌洪水（家族 Log 坑見 pitfalls.md）。
-5. **拒絕 log 與車輛距離的小函式**——`steamText`、`clip`、`refusalLog`（每個連線的拒絕行額度）
+5. **權限、拒絕 log 與車輛距離的小函式**——`hasCapability`（玩家的角色有沒有某個權限）、`steamText`、`clip`、`refusalLog`（每個連線的拒絕行額度）
    與 `areaReach`／`vehicleReach`（到車輛某一區、到車心的距離與門檻）。訊息字串留在各守衛自己組：已發布的 log 是
    分析 repo 的搜尋目標，搬家不能改字。
+6. **攔原版檔的 OnClientCommand 分派器**——`screenCommands`：全 MOD 只在這裡暫換一次
+   `Events.OnClientCommand.Add`（兩處各換各的，換回的順序會互蓋）。
 
 放 `shared/` 是因為 PZ 的載入順序是 shared → client → server，server 端的
 守衛檔一定拿得到它。本檔在 client／單人也會載入，但只是定義函式、不做事。
@@ -41,6 +43,13 @@ function MDFX_Guard.warnOnce(key, message)
     return true
 end
 
+-- 玩家的角色有沒有這個權限（Capability.X）。伺服器在玩家連上與改權限時寫進角色（GameServer.java:2761、3567）；讀不到角色當沒有。
+-- 權限一律用這支，不用 checkPermissions
+function MDFX_Guard.hasCapability(player, capability)
+    local role = player:getRole()
+    return role ~= nil and role:hasCapability(capability) == true
+end
+
 -- SteamID 是 long，轉成 Lua 會捨入（16 的倍數），從 1e14 起 tostring 是科學記號：拆兩半拼出十進位
 function MDFX_Guard.steamText(player)
     local v = player:getSteamID()
@@ -50,9 +59,11 @@ function MDFX_Guard.steamText(player)
     return (hi > 0 and tostring(hi) .. string.rep("0", 9 - #lo) or "") .. lo
 end
 
--- log 用：控制字元與引號換成 ?，截到 n 字。少傳的參數在 Kahlua 是殘值、不是 nil，所以不用預設值：32 字用 clip
+-- log 用：截到 n 字，控制字元與引號換成 ?。表不展開（Kahlua 的 tostring 會走完整張表，KahluaUtil.java:248-269）。
+-- 少傳的參數在 Kahlua 是殘值、不是 nil，所以不用預設值：32 字用 clip
 function MDFX_Guard.clipTo(v, n)
-    return (string.sub((string.gsub(tostring(v), "[%c\"]", "?")), 1, n))
+    if type(v) == "table" then return "<table>" end
+    return (string.gsub(string.sub(tostring(v), 1, n), "[%c\"]", "?"))
 end
 
 function MDFX_Guard.clip(v)
@@ -103,6 +114,74 @@ end
 function MDFX_Guard.vehicleReach(vehicle, x, y, range)
     local ext = vehicle:getScript():getExtents()
     return hypot(x - vehicle:getX(), y - vehicle:getY()), hypot(ext:x(), ext:z()) / 2 + range
+end
+
+-- 攔原版 server/ 檔登記的 OnClientCommand 分派器。原版把指令表放在檔內 local，拿不到單一指令，只能包整支分派器：
+-- 專用伺服器先載入全部 shared/ 再載入 server/（GameServer.java:1469-1471），所以守衛在 shared/ 載入時暫換
+-- Events.OnClientCommand.Add（Events.X 是一般 Lua 表，Event.java:78-83），以 getFilenameOfClosure（LuaManager.java:7345-7347）
+-- 認出原版檔（路徑不含 /mods/）傳進來的函式，換成包裝再交給引擎；其他函式原樣轉交。OnGameBoot 換回 Add。
+--   file    原版檔在 media/lua/server/ 底下的相對路徑
+--   screen  (module, command, player, args)：回 true 才交給原版。同一支檔登記多個時依序問，有一個不放行就停。自己包 pcall
+--   ready   (seen)：OnGameBoot 時呼叫，seen＝這支檔登記了幾支分派器
+-- 每支檔分開算：恰好登記一支才啟用，否則那支檔的包裝原樣轉交、其他檔照常。只在伺服器呼叫；用到的引擎函式由呼叫端先驗。
+local hooks, engineAdd = {}, nil
+
+local function hookFor(fn)
+    local ok, file = pcall(getFilenameOfClosure, fn)
+    if not ok or type(file) ~= "string" then return nil end
+    local path = string.lower((string.gsub(file, "\\", "/")))
+    if string.find(path, "/mods/", 1, true) then return nil end
+    for i = 1, #hooks do
+        if string.sub(path, -#hooks[i].file) == hooks[i].file then return hooks[i] end
+    end
+    return nil
+end
+
+local function wrapDispatcher(hook, vanilla)
+    return function(module, command, player, args)
+        if hook.active then
+            for i = 1, #hook.screens do
+                if not hook.screens[i](module, command, player, args) then return end
+            end
+        end
+        -- 第 5 個參數明傳 nil：forageServer 的分派器宣告了 5 個（forageServer.lua:56），少傳的在 Kahlua 是殘值
+        return vanilla(module, command, player, args, nil)
+    end
+end
+
+function MDFX_Guard.screenCommands(file, screen, ready)
+    if engineAdd == nil then
+        local event = Events.OnClientCommand
+        engineAdd = event.Add
+        local function add(fn)
+            local hook = type(fn) == "function" and hookFor(fn)
+            if hook then
+                hook.seen = hook.seen + 1
+                fn = wrapDispatcher(hook, fn)
+            end
+            return engineAdd(fn)
+        end
+        event.Add = add
+        Events.OnGameBoot.Add(function()
+            if event.Add == add then event.Add = engineAdd end
+            for i = 1, #hooks do
+                local hook = hooks[i]
+                hook.active = hook.seen == 1
+                for j = 1, #hook.ready do hook.ready[j](hook.seen) end
+            end
+        end)
+    end
+    file = "/media/lua/server/" .. string.lower(file)
+    local hook
+    for i = 1, #hooks do
+        if hooks[i].file == file then hook = hooks[i] end
+    end
+    if hook == nil then
+        hook = { file = file, seen = 0, active = false, screens = {}, ready = {} }
+        hooks[#hooks + 1] = hook
+    end
+    hook.screens[#hook.screens + 1] = screen
+    hook.ready[#hook.ready + 1] = ready
 end
 
 -- 只在 dedicated server 執行 install：立即跑一次，並在 OnGameBoot 復查一次。

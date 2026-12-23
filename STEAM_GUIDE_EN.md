@@ -282,6 +282,17 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Mechanics-cheat permission[/b]: accounts with it install and uninstall parts as the vanilla menu allows them.
 [*] [b]Other mods[/b]: modded vehicles' own install and uninstall requirements still apply. Modded fuel tankers that use the vanilla add fuel and siphon fuel actions are checked like a gas tank.
 [/list]
+[h3]Other vanilla commands follow the vanilla menu conditions[/h3]
+[list]
+[*] [b]Admin and debug tools[/b]: need the matching admin permission. Admins use them as before; for other staff roles, some debug options may show up in the menu but only work with that permission.
+[*] [b]Things you can only do to yourself[/b]: the sender must be that player.
+[*] [b]Things at hand[/b]: stoves and microwaves, emptying a trash can and watering need you within 8 tiles on the same floor.
+[*] [b]Things beside a vehicle[/b]: hitching trailers and adjusting headlights need you in that vehicle or within 10 tiles of it. Long trailers still hitch from the driver's seat.
+[*] [b]Things that can happen farther away[/b]: shooting out a car window, vehicles or zombies trampling crops and renaming an animal need you within 120 tiles east-west and 120 tiles north-south.
+[*] [b]Emptying a trash can[/b]: the server must have TrashDeleteAll on, as for the vanilla button.
+[*] [b]Old commands vanilla 42.23 no longer uses[/b]: only for admin permissions that can add items.
+[*] [b]Other mods[/b]: a mod that uses those old vanilla commands for regular players is refused. Mods' own commands are not affected.
+[/list]
 === ⚙️ Where fixes run & logs
 [h3]How to check the log[/h3]
 [list]
@@ -291,7 +302,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]One line every time, up to 20 each[/b]: watering, leashing and the other animal actions, multiplayer deaths, placed bags, vehicles below the ground, outside the basement walls.
 [*] [b]Multiplayer deaths[/b]: processed and ignored ones get 20 lines each.
 [*] [b]Outside the basement walls[/b]: rescues in a row, less than 5 seconds apart, count as one.
-[*] [b]The four server-side validation fixes[/b]: one line per refusal, up to 20 per connection. Taking engine parts, repairing the engine, door locks and the other vehicle actions are counted separately.
+[*] [b]The five server-side validation fixes[/b]: one line per refusal, up to 20 per connection. Taking engine parts, repairing the engine, door locks and the other vehicle actions are counted separately.
 [*] [b]Once a limit is reached[/b]: the fix keeps working, it just stops logging. On a server that runs for a long time, some counts start over.
 [*] [b]Combining items[/b]: one line per pair of items, up to 8 pairs.
 [*] [b]Bags used up by a recipe[/b]: one line per recipe, up to 20 recipes.
@@ -336,6 +347,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Sledgehammer destruction[/td][td]Server[/td][td]MDFX_SledgehammerGuard refused[/td][/tr]
 [tr][td]Engine[/td][td]Server[/td][td]MDFX_TakeEnginePartsGuard refused[/td][/tr]
 [tr][td]Vehicle actions[/td][td]Server[/td][td]MDFX_VehicleActionGuard refused, or MDFX_LockDoorsGuard refused for door locks[/td][/tr]
+[tr][td]Other vanilla commands[/td][td]Server[/td][td]MDFX_ServerCommandGuard denied[/td][/tr]
 [/table]
 === ⚙️ What the log messages mean
 [h3]Please report these[/h3]
@@ -367,8 +379,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Identify players by SteamID[/b]: the name comes from the client.
 [*] [b]The SteamID in these lines is approximate[/b]: the server's Lua can't read the full number.
 [*] [b]Exact number for the health cheat[/b]: the *_cmd.txt line from the same second in the server's Logs folder.
-[*] [b]Exact number for the sledgehammer, engine and vehicle actions[/b]: the player's fully connected line in *_user.txt.
+[*] [b]Exact number for the sledgehammer, engine, vehicle actions and other vanilla commands[/b]: the player's fully connected line in *_user.txt.
 [*] [b]A health cheat denied line isn't always a cheater[/b]: an admin using it on split-screen player 2–4, or a player's game answering after more than 30 seconds, is logged as denied too. Check *_cmd.txt for an admin's player.onHealthCheat shortly before.
+[*] [b]One or two too far lines for other vanilla commands aren't always a cheater[/b]: they also appear right after a teleport, when you walk away as your own zombie after dying, or when you walk away with the rename window open.
 [/list]
 === ⚠️ Known limitations
 [h3]Animals and crops[/h3]
