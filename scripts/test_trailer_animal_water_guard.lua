@@ -7,7 +7,7 @@
 --   * 對照組（不載補丁）：出口是水，原版照樣把動物從車上拿掉
 --   * 出口是水：卸下、抓取、死掉的動物都不離開車子、不送封包、complete 回 false；isValid 回 false
 --   * 出口不是水、格子沒載入、車是 nil：和原版一樣
---   * 原因只在動作的 isValid 顯示一次；complete 不顯示字；診斷一次開機一行
+--   * 原因每個動作只顯示一次（isValid 或 complete 先擋到的那次）；診斷一次開機一行
 --   * 動作進行中出口變成水：下一次 isValid 就擋下；移回陸地後新的動作照常卸下
 --   * 看出口拋錯：印一次、照原版；原函式的錯與回傳值原樣外洩
 --   * 重複載入不疊 wrapper；後載 MOD 換掉其中一支後 OnGameBoot 復查；形狀不符印 NOT installed；除 marker 外不動既有成員
@@ -146,8 +146,9 @@ local function runSuite(srcs, quiet)
             local ok, ret = pcall(a.complete, a)
             check("1 " .. c[1] .. "：complete 回 false、動物還在車上、沒放到地上、沒進背包、沒送封包",
                 ok and ret == false and #v.animals == 1 and W.placed == 0 and W.sent == 0 and #p.bag == 0 and p.primary == nil, ret)
-            check("1 " .. c[1] .. "：complete 不顯示字", #W.halo == 0)
-            check("1 " .. c[1] .. "：isValid 回 false", a:isValid() == false)
+            check("1 " .. c[1] .. "：complete 顯示一次原因、給動作的人看",
+                #W.halo == 1 and W.halo[1].p == p and W.halo[1].text == "<IGUI_PlayerText_DoorBlocked> (<Fluid_Name_Water>)")
+            check("1 " .. c[1] .. "：isValid 回 false、不再顯示", a:isValid() == false and #W.halo == 1)
             check("1 " .. c[1] .. "：看的是 AnimalEntry", #v.asked == 2 and v.asked[1] == "AnimalEntry" and v.asked[2] == "AnimalEntry")
         end
     end
@@ -294,16 +295,16 @@ local MUTANTS = {
     { "看出口不包 pcall", "pcall(readExit, vehicle)", "true, readExit(vehicle)" },
     { "看出口出錯當成水", "        return false\n    end\n    return water", "        return true\n    end\n    return water" },
     { "看出口出錯不印", 'MDFX_Guard.warnOnce(NAME .. ":check", ', '(function() end)(NAME .. ":check", ' },
-    { "不印診斷", "MDFX_Guard.warnOnce(NAME, NAME", "(function() end)(NAME, NAME" },
+    { "不印診斷", "MDFX_Guard.warnOnce(NAME, NAME", "local _ = (function() end)(NAME, NAME" },
     { "isValid 不擋", "if not result or not exitIsWater(self.vehicle) then return result end", "if true then return result end" },
     { "isValid 不管原函式說不行", "if not result or not exitIsWater(self.vehicle) then return result end", "if not exitIsWater(self.vehicle) then return result end" },
     { "isValid 不傳回原函式的值", "if not result or not exitIsWater(self.vehicle) then return result end", "if not result or not exitIsWater(self.vehicle) then return result and true end" },
-    { "字每次都顯示", "            self.mdfxWaterShown = true\n", "" },
-    { "不顯示字", "HaloTextHelper.addBadText(self.character,", "local _ = (function() end)(self.character," },
-    { "擋下卻回 true（isValid）", "        end\n        return false\n    end\nend\n\nlocal function wrapComplete", "        end\n        return true\n    end\nend\n\nlocal function wrapComplete" },
+    { "字每次都顯示", "    action.mdfxWaterShown = true\n", "" },
+    { "不顯示字", "HaloTextHelper.addBadText(action.character,", "local _ = (function() end)(action.character," },
+    { "擋下卻回 true（第一次）", '.. ")")\n    return false\n', '.. ")")\n    return true\n' },
+    { "擋下卻回 true（再問一次）", "if action.mdfxWaterShown then return false end", "if action.mdfxWaterShown then return true end" },
     { "complete 不擋", "if not exitIsWater(self.vehicle) then return original(self) end", "if true then return original(self) end" },
-    { "擋下卻回 true（complete）", "        logKept(self.vehicle)\n        return false\n", "        logKept(self.vehicle)\n        return true\n" },
-    { "complete 不印", "        logKept(self.vehicle)\n        return false\n", "        return false\n" },
+    { "complete 擋下但不說原因", "return original(self) end\n        return refuse(self)", "return original(self) end\n        return false" },
     { "吞掉原函式的錯", "then return original(self) end", "then local _, r = pcall(original, self) return r end" },
     { "形狀檢查漏 isValid", 'type(cls.isValid) ~= "function" or ', "" },
     { "形狀檢查漏 complete", ' or type(cls.complete) ~= "function"', "" },
