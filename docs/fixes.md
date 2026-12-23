@@ -2326,21 +2326,23 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
   傳進來的函式（路徑不含 `/mods/`；別的 MOD 蓋掉這個檔時不包），換成包裝再交給引擎；其他函式原樣轉交。`OnGameBoot` 換回 `Add`，原版檔恰好登記一支才啟用，
   否則印 `NOT installed`、包裝照原版轉交。沿用 `MinidoracatServerPatchFor42` 的 `MSP_SemiTruckRestoreThrottle` 攔截註冊的做法。
 - **包裝只看 `player` 模組的兩個指令**，其餘（含別的模組的同名指令）原樣交給原版，參數表不換：
-  - `onHealthCheat`：原版會轉送時（`args.id` 是在線玩家、寄件者有 `UseHealthCheat`，與 `:476` 同一條件）先給目標記一張轉送票
-    （部位、action、時間），再照原版處理。
-  - `onHealthCheatCurrentPlayer`：寄件者有 `UseHealthCheat` 就照原版。沒有時只放行管理員轉給他的那一筆：`args.id` 是寄件者自己、部位與 action 和票上的相同、
-    轉送後 `TICKET_MS`（30 秒）內。票只用一次，寄件者有權限時也照樣用掉（之後被撤權也不能拿來重放）。其餘拒絕，不改任何人。
+  - 寄件者的角色有 `UseHealthCheat` 就照原版，`onHealthCheat` 另外給目標記一張轉送票（部位、action、時間）。沒有就拒絕，不改任何人
+    （`onHealthCheat` 也由本補丁拒絕並記一行，從 `42.23.0-0.32.0` 之後開始；之前沒有權限的照原版處理）。
+  - 例外：沒有權限的人送 `onHealthCheatCurrentPlayer` 時，放行管理員轉給他的那一筆：`args.id` 是寄件者自己、部位與 action 和票上的相同、
+    轉送後 `TICKET_MS`（30 秒）內。票只用一次，寄件者有權限時也照樣用掉（之後被撤權也不能拿來重放）。
   - 參數不合法一律拒絕、不丟錯，有權限也一樣：`args` 不是表、`args.id` 不是在線玩家的 onlineID（查到的玩家 `getOnlineID()` 要等於 `args.id`）、
     `bodyPartIndex` 不是 0～部位數-1 的整數。
-- **自己的檢查包在 `pcall` 裡**：檢查本身出錯時，`onHealthCheatCurrentPlayer` 拒絕、`onHealthCheat` 照原版，各印一次。原版自己的錯原樣外洩（`onHealthCheat` 的壞參數照原版丟錯）。
+- **自己的檢查包在 `pcall` 裡**：檢查本身出錯時拒絕，各印一次。原版自己的錯原樣外洩。
 - **診斷**：每次拒絕一行
   `[MinidoracatFixes] MDFX_HealthCheatPermission denied onHealthCheatCurrentPlayer (no UseHealthCheat): player="<名稱>" onlineID=<n> steamid~<數字> target=<args.id> action=<action> part=<部位>.`
+  （`onHealthCheat` 的寫 `denied onHealthCheat`）
   （壞參數是 `bad … (<原因>)`），每個連線（Steam 伺服器是 SteamID 加 onlineID，否則是 onlineID 加名稱）每 session 最多 `LOG_LIMIT`（20）行，超過印一次提示、照樣拒絕。不照「一 session 一次」：每一行都是一次被擋下的請求，分析 repo 拿它抓外掛。
   名稱由客戶端提供，不能當身分，認人看 `steamid~` 或 `_cmd.txt`；SteamID 是捨入值、相鄰的帳號會相同，onlineID 斷線後會給下一個人，所以額度兩個一起看。
   名稱與參數輸出前去掉控制字元與引號、最多 32 字，不能偽造 log 行。
   `steamid~` 是 `getSteamID()` 的 long 轉成 Lua double 後的值（`KahluaNumberConverter.java:106、113`），SteamID64 會被捨入到 16 的倍數；
   精確值看同一秒 `Logs/*_cmd.txt` 那一行（開頭是連線的 SteamID，`GameServer.java:2290-2305`）。非 Steam 伺服器寫 `none`。
-- 形狀不符（`Events.OnClientCommand`／`OnGameBoot`、`getFilenameOfClosure`、`checkPermissions`、`getPlayerByOnlineID`、`getTimestampMs`、`Capability.UseHealthCheat` 不存在）
+- 攔截登記與權限檢查從 `42.23.0-0.32.0` 之後搬到共用的 `MDFX_Guard`（`screenCommands`、`hasCapability`），和 `MDFX_ServerCommandGuard` 共用；權限看玩家的角色（`player:getRole():hasCapability`）。
+- 形狀不符（`Events.OnClientCommand`／`OnGameBoot`、`getFilenameOfClosure`、`getPlayerByOnlineID`、`getTimestampMs`、`Capability.UseHealthCheat` 不存在）
   印 `NOT installed`、不換 `Add`。
 
 ### 與原版的差異
@@ -2359,22 +2361,22 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
   每次最多 20 行。拒絕不受影響。
 - 攔不到原版的登記時印 `NOT installed`、照原版：別的 MOD 整份蓋掉原版 `ClientCommands.lua`、別的 MOD 在本檔載入前就 `require` 原版檔、
   晚於本檔的 `shared/` 檔換掉 `Events.OnClientCommand.Add` 又不轉交給換掉前的函式。伺服器中途重載 Lua 後沒有再觸發 `OnGameBoot` 時不啟用。
-- 只處理健康作弊；同檔其他伺服器指令不在本修復範圍。
+- 只處理健康作弊；其他原版指令見 `MDFX_ServerCommandGuard`。
 
 ### 驗證
 
-`lua scripts/test_health_cheat_permission.lua` — 82 項，全綠。假 Java 端照快照形狀模擬 `Events.X.Add`、`getFilenameOfClosure`、`checkPermissions`、
-`getPlayerByOnlineID` 的數字轉換、`ArrayList.get` 的丟錯，與原版分派器（`onHealthCheat` 有權限才轉送）。
+`lua scripts/test_health_cheat_permission.lua` — 99 項，全綠。假 Java 端照快照形狀模擬 `Events.X.Add`、`getFilenameOfClosure`、角色與連線的權限、
+`getPlayerByOnlineID` 的數字轉換、`ArrayList.get` 的丟錯，與原版分派器（`onHealthCheat` 照 42.21 轉送的形狀）。
 涵蓋：只包原版檔那一支（同目錄的原版 `VehicleCommands`、別的 MOD 的登記、MOD 蓋掉的 `ClientCommands.lua` 都原樣轉交）、`OnGameBoot` 換回 `Add`；
-一般帳號改別人、改自己都拒絕並記一行；管理員對自己、對別人照原版；13 種壞參數拒絕、不丟錯、原版不被呼叫；
+一般帳號改別人、改自己都拒絕並記一行；管理員對自己、對別人照原版；13 種壞參數兩個指令都拒絕、不丟錯、原版不被呼叫；
 轉送：目標回送的那一筆放行一次、重放拒絕，部位不同、action 不同、拿票改別人、別人拿這張票都拒絕而且不消耗票，兩次轉送兩筆都放行、第三筆拒絕，
-一般帳號送 `onHealthCheat` 不記票，剛好 30 秒放行、超過 1 ms 或時鐘倒退拒絕，有權限的目標回送也用掉票、撤權後重放拒絕；
-其他指令與別的模組的同名指令原樣交給原版（同一張參數表）、原版的錯原樣外洩；自己的檢查出錯時作弊指令拒絕、轉送照原版，各印一次；
+一般帳號送 `onHealthCheat` 拒絕、不記票，手上有票也一樣，剛好 30 秒放行、超過 1 ms 或時鐘倒退拒絕，有權限的目標回送也用掉票、撤權後重放拒絕；
+其他指令與別的模組的同名指令原樣交給原版（同一張參數表）、原版的錯原樣外洩；自己的檢查出錯時兩個指令都拒絕，各印一次；
 同一個連線 25 次拒絕印 20 行加一次上限提示、換名不換額度、捨入後 SteamID 相同的另一個連線與非 Steam 伺服器接手同一個 onlineID 的人照樣記，SteamID 以完整十進位輸出（不是科學記號），
 參數與名稱去掉換行與引號、截到 32 字（拒絕行與上限提示都是）；
 `OnGameBoot` 之前照原版；原版檔登記 0 支、2 支印 `NOT installed` 並照原版；客戶端／單人什麼都不動；缺 `getFilenameOfClosure` 印 `NOT installed`、不換 `Add`；重複載入不疊。
 
-**mutation 驗證**（`--mutants`，38 個全部抓到）：每道防線各一個（權限、票的 id／部位／action／期限／時鐘倒退／消耗／有權限也用掉、轉送記票要看權限、
+**mutation 驗證**（`--mutants`，43 個全部抓到）：每道防線各一個（權限、票的 id／部位／action／期限／時鐘倒退／消耗／有權限也用掉、兩個指令都要權限、只有轉送記票、
 參數的表／數字／onlineID 複核／整數／上下限、計數、log 上限與額度的連線身分、參數與名稱的清理與截長、SteamID 文字化、`pcall` 與失敗時的放行方向、
 啟用時機、原版登記數、`/mods/` 與檔名比對、換回 `Add`、形狀檢查、重複載入防護）。
 
@@ -2402,9 +2404,89 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 
 ### 可退場條件
 
-官方讓 `onHealthCheatCurrentPlayer` 自己驗證權限與參數，而且管理員對別人作弊的轉送路徑仍可用（42.22 的狀態見上一節）。
+官方讓 `onHealthCheat` 與 `onHealthCheatCurrentPlayer` 自己驗證權限與參數（42.22 的狀態見上一節）。
 `check_vanilla_alignment.py` 的前提條目轉 CHANGED 或退場提示出現時，
 重跑 E2E `health-cheat` 拿掉修正檔的那一輪：一般帳號改不了別人、管理員三項照樣過、壞參數不丟錯，就移出本檔。
+
+## MDFX_ServerCommandGuard — 強化多人伺服器對原版客戶端指令的驗證
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `shared/Fixes/MDFX_ServerCommandGuard.lua`（共用的攔截與權限檢查在 `shared/Fixes/MDFX_Guard.lua`） |
+| 影響版本 | Build 42.23.0（原版 `media/lua/server/` 的指令處理器；反編譯快照 `42.23.0-20261214`） |
+| 端 | 多人伺服器（dedicated server 與合作主機的伺服器程序；放 `shared/` 只為了比原版 `server/` 先載入，客戶端與單人不作用） |
+| 類型 | 強化伺服器端驗證：執行原版客戶端指令前，照原版介面的條件再檢查一次 |
+| 狀態 | **現役**（尚未發版） |
+
+> 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節只寫在本機知識庫，
+> 這裡只記修法、驗證與退場條件。逐條規則看程式裡的 `DISPATCHERS`、`COMMAND_TABLES` 與 `COMMAND_FUNCTIONS`。
+
+### 根因
+
+原版多人伺服器對部分客戶端指令的驗證不完整。
+
+### 修法
+
+- **四類檢查**：
+  - 本人：指令裡的角色必須是送指令的人。
+  - 權限：管理員與除錯功能看那項功能對應的管理權限；42.23 原版已經沒有任何地方送出的舊指令要 `AddItem`。
+  - 距離：手邊（格子中心 8 格內、同一層樓）、車邊（坐在那台車上，或離車身 10 格內、同一層樓）、載入範圍（兩軸各 120 格內、不看樓層）。
+    載入範圍算同一條連線的任一角色（分割畫面）。手邊的座標只收整數（原版送的都是），量到的才是引擎會動到的那一格。有原版維修作弊權限的帳號不受車邊的距離限制，有農作作弊權限的帳號不受澆水的距離限制（座標照樣要是整數，否則原因寫 `bad square`）。
+  - 狀態：清空垃圾桶照伺服器選項 `TrashDeleteAll`；脫鉤的車要真的有拖掛；遙控器要配對過。
+- **120 格的依據**：客戶端靜止時載入到約 80 格，車速 150 km/h 時正前方約 110 格（`IsoChunkMap.java:99-112`、`:867-880`）。這是寬鬆門檻，不是引擎的硬上限。
+- **掛點**：
+  - 四支原版檔（`ClientCommands.lua`、`Vehicles/VehicleCommands.lua`、`Camping/camping_tent.lua`、`Foraging/forageServer.lua`）的 `OnClientCommand` 分派器，
+    由 `MDFX_Guard.screenCommands` 在載入時攔下登記、換成包裝（做法同 `MDFX_HealthCheatPermission`，兩支修復共用同一次攔截）。每支檔各自恰好登記一支才啟用。
+  - 農作、陷阱、營火、飼料槽走全域物件系統、不經過 `OnClientCommand`：`OnGameBoot` 時包 `SFarmingSystemCommands`、`STrapSystemCommands` 的欄位，
+    與全域函式 `SCampfireSystemCommand`、`SFeedingTroughSystemCommand`。
+- **沒有列的指令原樣交給原版，通過的指令也是同一張參數表**；目標不存在（車、動物查不到）照原版。
+- **自己的檢查出錯**：本人與權限的拒絕，其餘照原版；每條規則各印一次。寫拒絕 log 出錯時照樣拒絕。原版自己的錯原樣外洩。
+- **車的樓層**看 `getMovingSquare()`：伺服器收到車的物理封包到下一次更新之間，`getZ()` 是公尺（`VehiclePhysicsPacket.java:146-160`）。
+- **爐子**：拒絕時另把參數的座標改成不存在的第 99 層。引擎把同一張參數表傳給每個監聽，排在後面、以為原版已經執行過的監聽（安全屋 MOD 會把爐子切回去）才不會動到一座沒被切換過的爐子。
+- **診斷**：每次拒絕一行
+  `[MinidoracatFixes] MDFX_ServerCommandGuard denied <模組>.<指令> (<原因>): player="<名稱>" onlineID=<n> steamid~<數字> at=<x>,<y>,<z> target: <參數裡的目標>.`
+  每個連線每 session 最多 20 行，超過印一次提示、照樣拒絕。名稱與參數的清理、額度的算法同 `MDFX_HealthCheatPermission`。
+  沒有拖掛的車收到脫鉤只是不執行、不記：原版自己就會送（接拖車做到一半取消）。
+- 裝好時印 `MDFX_ServerCommandGuard installed on 8 of 8 vanilla command handlers.`；形狀不符的那一支印 `NOT installed for …`、照原版，其餘照常。
+
+### 與原版的差異
+
+- 不符合上面條件的請求被拒絕、什麼都不做。一般操作的結果和原版相同，管理員的選單也是；其他管理職位的部分除錯選項即使在選單上看得到，也要有對應的管理權限才會生效。
+- 原版已經沒有送出端的舊指令，一般帳號不能再用。其他 MOD 借用原版農作、陷阱、營火、飼料槽、覓食或帳篷的舊指令替一般玩家做事時會被拒絕。
+- 使用者 2026-12-23 同意（卡 #527）。
+
+### 已知限制
+
+- 距離用伺服器當下知道的角色位置：死亡後畫面跟著屍變的自己走遠、剛傳送的瞬間，或開著動物改名視窗走超過 120 格時，那一次會被拒絕。
+- 攔不到原版的登記時印 `NOT installed`、那支檔照原版：別的 MOD 整份蓋掉原版檔，或在本檔載入前就 `require` 原版檔。
+- 參數的數值上限不檢查，照原版。
+- 分割畫面時在線上改權限，原版只更新指令點名的那位玩家的角色（`GameServer.java:3547-3570`）；同一台電腦的其他幾位要重新連線，`MDFX_HealthCheatPermission` 與本修復才看得到新權限。
+
+### 驗證
+
+`lua scripts/test_server_command_guard.lua` — 499 項，全綠。假 Java 端與原版分派器照 42.23.0 的形狀模擬，不載原版檔；原版本身的形狀由下面的 alignment 管。
+每條規則都驗：不符合的拒絕、原版沒有被呼叫；符合的照原版、同一張參數表；門檻的兩側（8／8.1 格、10／10.1 格、120／120.01 格）、樓層、分割畫面的第 1 與第 4 個角色、
+非數字、小數、無限大與 NaN 的座標、找不到的車與動物、檢查本身或寫 log 出錯時的方向、log 額度、形狀不符時照原版、和 `MDFX_HealthCheatPermission` 一起載入。每次送出都確認沒有預期外的錯誤、原版最多執行一次、收到的是原來那個指令、角色與參數表。
+
+**mutation 驗證**（`--mutants`，先確認基準全綠，141 個全部抓到）：每條規則、每個門檻、每個放行方向、掛點與形狀檢查各一個。
+
+`python scripts/check_vanilla_alignment.py` 登記每條指令的本體指紋（切 token 後的雜湊：官方改了哪一條就轉紅，重審那條規則）、四支分派器與系統呼叫的形狀、用到的引擎方法。送出端沒有登記，只有送出端改動時不會轉紅，遊戲更新時要人工重看。
+
+**實機**（2026-12-23，9950X3D，遊戲 42.23.0，家族 E2E `server-guard`：一個管理員、一個一般帳號，同裝 Tesla 與安全屋 MOD；`cg527z-server-guard-1223-141111-f2095c`，兩邊 `RESULT PASS`，52＋207 項檢查）：
+
+| 情境 | 結果 |
+|------|------|
+| 一般帳號在約 7900 格外逐條送 60 筆 | 60 筆各使拒絕計數加 1，伺服器上的測試物件都沒變，Lua 錯誤 0；這條連線全程恰 20 行拒絕 log 加一次上限提示 |
+| 四種內建角色各走同一組 12 個管理與除錯動作（多數呼叫原版選單的函式） | 管理員 12 個都沒被拒絕；協管 11 個沒被拒絕、1 個缺對應權限被拒；gm 與一般帳號只有權限不足的被拒。有追蹤狀態的物件都符合預期 |
+| 爐子 | 旁邊（8 格內）照常開；約 34 格外被拒、爐子不變。圈成安全屋後：遠處被拒、安全屋沒有還原動作；旁邊由安全屋還原 |
+| 一般操作 | 站二樓對 12.5 格外街上的車窗造成傷害、24 隻殭屍踩田（81 株踩爛 12 株）、調車燈、澆水、替雞舍與拖車裡的動物改名、脫鉤再掛上、53 呎拖車從駕駛座掛上與脫開：拒絕 0 次、都生效 |
+
+`SERVER STARTED` 之後伺服器零例外，沒有 `NOT installed`。同一版的 `health-cheat`（A 8 項、B 9 項）與 `farming-destroy`（8 項）PASS。原版對照組（`--define mode=control`）跑完同一套流程。
+
+### 可退場條件
+
+官方逐條補上寄件者、權限、距離或狀態檢查；補一條、拿掉一條，全部補完就移出本檔。遊戲更新後 `check_vanilla_alignment.py` 的指令指紋轉 CHANGED 時，
+用 `server-guard --define mode=control` 對照原版。
 
 ## MDFX_VehicleSinkGuard — 多人遊戲開車時車掉到地板下（畫面全黑、車陷在地下、重登也一樣）
 

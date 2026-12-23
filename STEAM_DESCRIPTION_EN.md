@@ -42,6 +42,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] The server re-sends unchanged crop data when players cross farmland
 [*] Stronger server-side validation: only accounts with the permission can use the health cheat
 [*] Stronger server-side validation: sledgehammer destruction, engine work and vehicle actions follow the vanilla conditions
+[*] Stronger server-side validation: admin tools, trailers, stoves and other vanilla commands follow the vanilla menu conditions
 [/list]
 
 [h2]🚀 Getting started[/h2]

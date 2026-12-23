@@ -3,7 +3,8 @@
 --
 -- Java 端用 Lua 照 42.21.0 的形狀模擬：
 --   * Events.X.Add 是一般表上的函式（Event.java:78-83），引擎依序呼叫登記的函式
---   * getFilenameOfClosure 回函式來源檔（LuaManager.java:7345-7347）；checkPermissions 看寄件者角色（:3054-3063）
+--   * getFilenameOfClosure 回函式來源檔（LuaManager.java:7345-7347）
+--   * 權限有兩份：角色（p.cap，getRole 讀它）與原版自己用的 checkPermissions；p.otherSource 讓兩邊不一致，補丁只看角色
 --   * getPlayerByOnlineID 的數字轉換（LuaManager.java:3940-3946）
 --   * ArrayList.get：非數字丟錯、先轉 int、超出範圍丟 IndexOutOfBounds
 --   * 原版分派器（ClientCommands.lua:1296-1305）的形狀：兩個健康作弊指令依 args 處理（:474-627，這裡只模擬 bite 的切換）
@@ -12,7 +13,7 @@
 --   * 沒有 UseHealthCheat：不能改別人也不能改自己，每次記一行（名稱、onlineID、SteamID、目標、action、部位），額度以連線計（SteamID|onlineID，非 Steam 用 onlineID|名稱）
 --   * 有權限照原版；壞參數（不是表、找不到玩家、onlineID 不精確、部位不是範圍內整數）一律拒絕、不丟錯
 --   * 管理員對別人作弊的轉送：目標客戶端回送的那一筆放行一次，部位、action、自己的 id 都要相符，TICKET_MS 內
---   * 其他指令原樣交給原版；原版的錯誤原樣外洩；自己的檢查出錯時作弊指令拒絕、轉送照原版
+--   * 兩個指令都要權限、都驗參數；其他指令原樣交給原版；原版的錯誤原樣外洩；自己的檢查出錯時拒絕
 --   * log 每個連線上限 LOG_LIMIT，內容去掉控制字元與引號、截長
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 
@@ -68,6 +69,12 @@ local function newPlayer(name, id, cap, steam)
     function p:getOnlineID() return self.id end
     function p:getSteamID() return self.steam end
     function p:getBodyDamage() return body end
+    function p:getRole()
+        return { hasCapability = function(_, capability)
+            assert(capability == "UseHealthCheat")
+            return self.cap == true
+        end }
+    end
     return p
 end
 
@@ -92,7 +99,7 @@ local function resetEnv(opts)
     Capability = { UseHealthCheat = "UseHealthCheat" }
     checkPermissions = function(player, capability)
         assert(capability == "UseHealthCheat")
-        return player.cap == true
+        return player.otherSource == true or player.cap == true
     end
     getPlayerByOnlineID = function(id)
         return env.players[toShort(intValue(id))]
@@ -184,7 +191,7 @@ local function lastPrint()
     return env.prints[#env.prints] or ""
 end
 
-local G = function() return MDFX_HealthCheatPermission or {} end
+local G = function() return MDFX_HealthCheatPermission or { denied = -999, bad = -999, relayed = -999 } end
 
 -- ── 測試套件（--mutants 以突變後的原始碼重跑同一套）──────────────────
 local function runSuite(src, quiet)
@@ -272,12 +279,15 @@ local function runSuite(src, quiet)
     local applied0, bad0 = #env.applied, G().bad
     for i, case in ipairs(BAD) do
         errs = cheat(A, case[2])
-        check("壞參數：" .. case[1], #errs == 0 and #env.applied == applied0 and G().bad == bad0 + i,
+        check("壞參數：" .. case[1], #errs == 0 and #env.applied == applied0 and G().bad == bad0 + i * 2 - 1,
+            table.concat(errs, " | ") .. " bad=" .. tostring(G().bad))
+        errs = deliver("player", "onHealthCheat", A, case[2])
+        check("onHealthCheat 壞參數：" .. case[1], #errs == 0 and #env.relays == 0 and G().bad == bad0 + i * 2,
             table.concat(errs, " | ") .. " bad=" .. tostring(G().bad))
     end
     check("A 的部位都沒動", A.parts[0].bitten == false and A.parts[1].bitten == false)
-    check("壞參數記 bad，log 帶原因", lastPrint():find("bad onHealthCheatCurrentPlayer", 1, true) ~= nil
-        and lastPrint():find("body part index out of range", 1, true) ~= nil, lastPrint())
+    check("壞參數記 bad，log 帶原因", printCount("bad onHealthCheatCurrentPlayer (body part index out of range)") > 0
+        and printCount("bad onHealthCheat (body part index out of range)") > 0)
 
     section("管理員對別人作弊：目標客戶端回送的那一筆放行一次")
     resetEnv()
@@ -312,12 +322,10 @@ local function runSuite(src, quiet)
     check("第三筆拒絕", G().denied == 6)
 
     deliver("player", "onHealthCheat", B, { id = C.id, action = "bite", bodyPartIndex = 7 })
-    check("一般帳號送 onHealthCheat：原版不轉送", #env.relays == 4)
+    check("一般帳號送 onHealthCheat：拒絕、記一行", #env.relays == 4 and G().denied == 7
+        and lastPrint():find("denied onHealthCheat (no UseHealthCheat)", 1, true) ~= nil, lastPrint())
     cheat(C, { id = C.id, action = "bite", bodyPartIndex = 7 })
-    check("沒有票：拒絕", C.parts[7].bitten == false and G().denied == 7)
-    deliver("player", "onHealthCheat", A, { id = 30000, action = "bite", bodyPartIndex = 7 })
-    errs = deliver("player", "onHealthCheat", A, nil)
-    check("onHealthCheat 壞參數照原版（原版的錯原樣外洩）", #errs == 1 and #env.relays == 4, table.concat(errs, " | "))
+    check("沒有票：拒絕", C.parts[7].bitten == false and G().denied == 8)
 
     section("票的期限：TICKET_MS 內可用，超過拒絕")
     deliver("player", "onHealthCheat", A, { id = B.id, action = "bite", bodyPartIndex = 8 })
@@ -327,11 +335,11 @@ local function runSuite(src, quiet)
     deliver("player", "onHealthCheat", A, { id = B.id, action = "bite", bodyPartIndex = 9 })
     env.now = env.now + 30001
     cheat(B, { id = B.id, action = "bite", bodyPartIndex = 9 })
-    check("超過 TICKET_MS：拒絕", B.parts[9].bitten == false and G().denied == 8)
+    check("超過 TICKET_MS：拒絕", B.parts[9].bitten == false and G().denied == 9)
     deliver("player", "onHealthCheat", A, { id = B.id, action = "bite", bodyPartIndex = 10 })
     env.now = env.now - 1
     cheat(B, { id = B.id, action = "bite", bodyPartIndex = 10 })
-    check("時鐘倒退：拒絕", B.parts[10].bitten == false and G().denied == 9)
+    check("時鐘倒退：拒絕", B.parts[10].bitten == false and G().denied == 10)
 
     section("目標有權限時也用掉票：撤權後不能拿殘留的票重放")
     local D = addPlayer(newPlayer("admin2", 11, true, 0))
@@ -341,7 +349,28 @@ local function runSuite(src, quiet)
     check("有權限的目標不算轉送放行", G().relayed == 5)
     D.cap = false
     cheat(D, { id = D.id, action = "bite", bodyPartIndex = 11 })
-    check("撤權後重放同一筆：拒絕", D.parts[11].bitten == true and G().denied == 10, "denied=" .. tostring(G().denied))
+    check("撤權後重放同一筆：拒絕", D.parts[11].bitten == true and G().denied == 11, "denied=" .. tostring(G().denied))
+
+    deliver("player", "onHealthCheat", A, { id = B.id, action = "bite", bodyPartIndex = 12 })
+    local relayed = #env.relays
+    deliver("player", "onHealthCheat", B, { id = B.id, action = "bite", bodyPartIndex = 12 })
+    check("拿到票的一般帳號送 onHealthCheat：照樣拒絕", #env.relays == relayed and G().denied == 12, "denied=" .. tostring(G().denied))
+
+    section("權限只看角色")
+    resetEnv()
+    install(src)
+    players()
+    B.otherSource, A.otherSource = true, true
+    cheat(B, { id = A.id, action = "bite", bodyPartIndex = 0 })
+    check("角色沒有權限：拒絕", A.parts[0].bitten == false and #env.applied == 0 and G().denied == 1)
+    deliver("player", "onHealthCheat", B, { id = C.id, action = "bite", bodyPartIndex = 1 })
+    cheat(C, { id = C.id, action = "bite", bodyPartIndex = 1 })
+    check("角色沒有權限的人送 onHealthCheat：不交給原版、不記票", #env.relays == 0 and C.parts[1].bitten == false and G().denied == 3)
+    cheat(A, { id = A.id, action = "bite", bodyPartIndex = 2 })
+    check("角色有權限：照原版", A.parts[2].bitten == true and G().denied == 3)
+    A.getRole = function() return nil end
+    cheat(A, { id = A.id, action = "bite", bodyPartIndex = 3 })
+    check("讀不到角色：拒絕，不算檢查出錯", A.parts[3].bitten == false and G().denied == 4 and printCount("failed (") == 0)
 
     section("其他指令與原版的錯誤")
     resetEnv()
@@ -356,14 +385,15 @@ local function runSuite(src, quiet)
     errs = deliver("boom", "x", A, {})
     check("原版自己的錯原樣外洩", #errs == 1 and errs[1]:find("vanilla boom", 1, true) ~= nil, table.concat(errs, " | "))
 
-    section("自己的檢查出錯：作弊指令拒絕、轉送照原版，各印一次")
-    checkPermissions = function() error("perm boom") end
+    section("自己的檢查出錯：兩個指令都拒絕，各印一次")
+    A.getRole = function() error("perm boom") end
     errs = cheat(A, { id = A.id, action = "bite", bodyPartIndex = 0 })
     check("作弊指令拒絕、不丟錯", #errs == 0 and #env.applied == 0, table.concat(errs, " | "))
     cheat(A, { id = A.id, action = "bite", bodyPartIndex = 0 })
     check("只印一次", printCount("check for onHealthCheatCurrentPlayer failed") == 1)
+    local relays = #env.relays
     errs = deliver("player", "onHealthCheat", A, { id = B.id, action = "bite", bodyPartIndex = 0 })
-    check("轉送照原版（原版的錯原樣外洩）", #errs == 1 and printCount("check for onHealthCheat failed") == 1,
+    check("onHealthCheat 也拒絕、不丟錯", #errs == 0 and #env.relays == relays and printCount("check for onHealthCheat failed") == 1,
         table.concat(errs, " | "))
 
     section("log：每個連線上限 LOG_LIMIT，去掉控制字元")
@@ -444,16 +474,20 @@ local MUTANTS = {
     { name = "不載入修正", whole = true },
     { name = "不看 isServer", from = "if not (type(isServer) == \"function\" and isServer()) then return end", to = "" },
     { name = "不檢查權限", from = "local allowed = permitted(player)", to = "local allowed = true" },
-    { name = "票不檢查 args.id 是自己", from = "local relayed = args.id == player:getOnlineID() and takeTicket", to = "local relayed = takeTicket" },
-    { name = "有權限時不用掉票", from = "local relayed = args.id == player:getOnlineID() and takeTicket(player, args)\n    local allowed = permitted(player)",
-        to = "local allowed = permitted(player)\n    local relayed = not allowed and args.id == player:getOnlineID() and takeTicket(player, args)" },
+    { name = "權限不看角色", guard = true, from = "return role ~= nil and role:hasCapability(capability) == true", to = "return checkPermissions(player, capability) == true" },
+    { name = "讀不到角色當成出錯", guard = true, from = "role ~= nil and ", to = "" },
+    { name = "票不檢查 args.id 是自己", from = "local relayed = command == CHEAT and args.id == player:getOnlineID() and takeTicket", to = "local relayed = command == CHEAT and takeTicket" },
+    { name = "有權限時不用掉票", from = "local relayed = command == CHEAT and args.id == player:getOnlineID() and takeTicket(player, args)\n    local allowed = permitted(player)",
+        to = "local allowed = permitted(player)\n    local relayed = not allowed and command == CHEAT and args.id == player:getOnlineID() and takeTicket(player, args)" },
     { name = "票用了不消耗", from = "            table.remove(list, i)\n            return true", to = "            return true" },
     { name = "票不比部位", from = "list[i].part == args.bodyPartIndex and ", to = "" },
     { name = "票不比 action", from = " and list[i].action == args.action then", to = " then" },
     { name = "票不過期", from = "if age < 0 or age > TICKET_MS then", to = "if false then" },
     { name = "票的期限邊界改成 >=", from = "age > TICKET_MS", to = "age >= TICKET_MS" },
     { name = "時鐘倒退不作廢", from = "if age < 0 or age > TICKET_MS", to = "if age > TICKET_MS" },
-    { name = "轉送不看寄件者權限", from = "if target and permitted(player) then", to = "if target then" },
+    { name = "onHealthCheat 不查權限", from = "if not allowed and not relayed then", to = "if command == CHEAT and not allowed and not relayed then" },
+    { name = "送 onHealthCheat 也用掉自己的票", from = "local relayed = command == CHEAT and args.id", to = "local relayed = args.id" },
+    { name = "onHealthCheat 不記票", from = "if command == RELAY then", to = "if false then" },
     { name = "不檢查 args 是表", from = "if type(args) ~= \"table\" then return \"bad\", \"args is not a table\" end", to = "" },
     { name = "不檢查 id 是數字", from = "type(args.id) == \"number\" and getPlayerByOnlineID(args.id)", to = "getPlayerByOnlineID(args.id)" },
     { name = "不比對 onlineID 精確相符", from = " or target:getOnlineID() ~= args.id then", to = " then" },
@@ -472,12 +506,13 @@ local MUTANTS = {
     { name = "log 不截長", guard = true, from = "MDFX_Guard.clipTo(v, 32)", to = "MDFX_Guard.clipTo(v, 9999)" },
     { name = "SteamID 用 tostring（保留 none）", guard = true, from = "    local hi = math.floor(v / 1e9)\n", to = "    do return tostring(v) end\n    local hi = math.floor(v / 1e9)\n" },
     { name = "檢查不包 pcall", from = "local ok, pass = pcall(screen, command, player, args)", to = "local ok, pass = true, screen(command, player, args)" },
-    { name = "檢查出錯時作弊指令也放行", from = "pass = command ~= CHEAT", to = "pass = true" },
-    { name = "啟用前就攔", from = "if active and module == MODULE", to = "if module == MODULE" },
+    { name = "檢查出錯時作弊指令也放行", from = "        return false\n    end\n    return pass", to = "        return true\n    end\n    return pass" },
+    { name = "啟用前就攔", guard = true, from = "if hook.active then", to = "if true then" },
     { name = "不看原版登記幾支", from = "if seen ~= 1 then", to = "if seen == 0 then" },
-    { name = "不排除 /mods/", from = " and not string.find(path, \"/mods/\", 1, true)", to = "" },
-    { name = "不比對原版檔名", from = "string.sub(path, -#VANILLA_FILE) == VANILLA_FILE and ", to = "" },
-    { name = "OnGameBoot 不換回 Add", from = "if event.Add == add then event.Add = engineAdd end", to = "" },
+    { name = "登記兩支也啟用", guard = true, from = "hook.active = hook.seen == 1", to = "hook.active = true" },
+    { name = "不排除 /mods/", guard = true, from = "if string.find(path, \"/mods/\", 1, true) then return nil end", to = "" },
+    { name = "不比對原版檔名", guard = true, from = "if string.sub(path, -#hooks[i].file) == hooks[i].file then return hooks[i] end", to = "do return hooks[i] end" },
+    { name = "OnGameBoot 不換回 Add", guard = true, from = "if event.Add == add then event.Add = engineAdd end", to = "" },
     { name = "拆掉形狀檢查", from = "if not (event and event.Add and", to = "if false and (event and event.Add and" },
     { name = "拆掉重複載入防護", from = "if MDFX_HealthCheatPermission then return end", to = "" },
 }
@@ -490,6 +525,13 @@ local function replaceOnce(src, from, to)
 end
 
 if arg and arg[1] == "--mutants" then
+    -- 先確認沒突變的套件全綠：共同的失敗會讓每個突變都被算成抓到
+    local okBase, baseChecks, baseFailures = pcall(runSuite, SOURCE, true)
+    print = realPrint
+    if not okBase or baseFailures ~= 0 then
+        realPrint("BASELINE FAILED — " .. (okBase and (baseFailures .. "/" .. baseChecks .. " 項失敗") or ("套件拋錯：" .. tostring(baseChecks))))
+        os.exit(1)
+    end
     local survived, broken = 0, 0
     for _, m in ipairs(MUTANTS) do
         local src, why
@@ -503,12 +545,14 @@ if arg and arg[1] == "--mutants" then
             local ok, checks, failures = pcall(runSuite, src, true)
             guardSrc = GUARD_SOURCE
             print = realPrint
-            if ok and failures == 0 then
+            if not ok then
+                broken = broken + 1
+                realPrint("  BROKEN    " .. m.name .. " — 套件拋錯：" .. tostring(checks))
+            elseif failures == 0 then
                 survived = survived + 1
                 realPrint(string.format("  SURVIVED  %s（%d 項全綠）", m.name, checks))
             else
-                realPrint(string.format("  KILLED    %s（%s）", m.name,
-                    ok and (failures .. "/" .. checks .. " 項轉紅") or ("拋錯 " .. tostring(checks))))
+                realPrint(string.format("  KILLED    %s（%d/%d 項轉紅）", m.name, failures, checks))
             end
         end
     end
