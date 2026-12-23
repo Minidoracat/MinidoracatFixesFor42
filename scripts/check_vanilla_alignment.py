@@ -3888,6 +3888,95 @@ end
             + r"// Method zombie/inventory/types/Literature\.getFullType:\(\)Ljava/lang/String;",
         ],
     },
+    # ── MDFX_TrailerAnimalWaterGuard：卸下拖車裡的動物之前，沒先看出口那一格能不能放 ─────────────
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（缺陷：動作不看出口就卸下）",
+        "file": "media/lua/shared/TimedActions/Animals/ISRemoveAnimalFromTrailer.lua",
+        "crash": [
+            # :5-7、:31-32：兩支都是包裝目標；行變了＝官方可能自己查了，重跑 E2E trailer-water 對照組
+            LuaShape("function ISRemoveAnimalFromTrailer:isValid() return true end"),
+            LuaShape("""function ISRemoveAnimalFromTrailer:complete()
+                local animal = self.vehicle:removeAnimalFromTrailer(self.animal)"""),
+        ],
+        "depends": [LuaShape("o.vehicle = vehicle; o.animal = animal; o.grab = grab;")],
+        "exithint": [r"isWaterSquare|getSquareForArea|canStand|checkForWater"],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（缺陷：引擎先從車上拿掉、再放到出口那一格）",
+        "class": "zombie.vehicles.BaseVehicle",
+        "crash": [
+            # BaseVehicle.java:10772-10806：中間沒有看格子的呼叫（isWaterSquare、checkForWater）
+            r"public zombie\.iso\.IsoObject removeAnimalFromTrailer\(zombie\.characters\.animals\.IsoAnimal\);"
+            + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z\s+\d+: pop\s+\d+: aload_0\s+\d+: ldc_w\s+#\d+\s+// String AnimalEntry\s+"
+            r"\d+: invokevirtual #\d+\s+// Method getAreaCenter:[^\n]+\s+\d+: astore\s+5\s+\d+: new\s+#\d+\s+// class zombie/characters/animals/IsoAnimal"
+            + N + r"// Field zombie/iso/Vector2\.x:F\s+\d+: invokestatic\s+#\d+\s+// Method zombie/core/math/PZMath\.fastfloor:\(F\)I"
+            + N + r"// Field zombie/iso/Vector2\.y:F\s+\d+: invokestatic\s+#\d+\s+// Method zombie/core/math/PZMath\.fastfloor:\(F\)I"
+            + N + r"// Method getSquare:\(\)Lzombie/iso/IsoGridSquare;\s+\d+: getfield\s+#\d+\s+// Field zombie/iso/IsoGridSquare\.z:I",
+        ],
+        "depends": [
+            # :11671-11676：和上面同一格（同一個區域中心；高度取整；getGridSquare(double…) 自己取整）
+            r"public zombie\.iso\.IsoGridSquare getSquareForArea\(java\.lang\.String\);" + N + r"// Method getAreaCenter:"
+            + N + r"// Method zombie/iso/Vector2\.getX:\(\)F" + N + r"// Method zombie/iso/Vector2\.getY:\(\)F" + N
+            + r"// Method getZ:\(\)F\s+\d+: invokestatic\s+#\d+\s+// Method zombie/core/math/PZMath\.fastfloor:\(F\)I" + N
+            + r"// Method zombie/iso/IsoCell\.getGridSquare:\(DDD\)",
+            r"public java\.lang\.String getScriptName\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：getGridSquare(double…) 向下取整）",
+        "class": "zombie.iso.IsoCell",
+        "depends": [
+            r"public zombie\.iso\.IsoGridSquare getGridSquare\(double, double, double\);\s+Code:\s+0: dload_1\s+1: invokestatic\s+#\d+\s+"
+            r"// Method zombie/core/math/PZMath\.fastfloor:\(D\)I",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：引擎放動物時用同一支函式看是不是水）",
+        "class": "zombie.characters.animals.IsoAnimal",
+        "depends": [
+            r"public boolean checkForWater\(\);" + N + r"// Method getSquare:\(\)" + N + r"// Method zombie/iso/IsoGridSquare\.isWaterSquare:\(\)Z",
+            # IsoAnimal.java:299-312；不再看水＝水上放得了動物了，重跑對照組看要不要退場
+            r"public zombie\.characters\.animals\.IsoAnimal\(zombie\.iso\.IsoCell, int, int, int, java\.lang\.String, "
+            r"zombie\.characters\.animals\.datas\.AnimalBreed\);" + N + r"// Method checkForWater:\(\)Z",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：Lua 讀得到 isWaterSquare）",
+        "class": "zombie.iso.IsoGridSquare",
+        "depends": [r"public boolean isWaterSquare\(\);"],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：伺服器不跑 Lua 的 isValid，complete 回 false 就 Reject）",
+        "class": "zombie.core.NetTimedAction",
+        "depends": [
+            r"\n  boolean isValid\(\);\s+Code:\s+0: iconst_0\s+1: ireturn",
+            r"\n  boolean perform\(\);" + N + r"// String complete" + N + r"protectedCallBoolean:",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：伺服器只收 UpdateGenome，玩家端不能用動物封包直接卸）",
+        "class": "zombie.network.packets.character.AnimalCommandPacket",
+        "depends": [
+            r"public void processServer\([^)]*\);\s+Code:\s+0: aload_0\s+1: aload_2\s+2: invokevirtual #\d+\s+// Method isConsistent:[^\n]+\s+"
+            r"5: ifeq\s+(\d+)\s+8: getstatic\s+#\d+\s+// Field zombie/network/packets/character/AnimalCommandPacket\$Type\.UpdateGenome:[^\n]+\s+"
+            r"11: aload_0\s+12: getfield\s+#\d+\s+// Field type:[^\n]+\s+15: if_acmpne\s+\1\s",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：顯示原因的字「門被擋住了」）",
+        "file": "media/lua/shared/Translate/EN/IG_UI.json",
+        "depends": [r'"IGUI_PlayerText_DoorBlocked": "The door is blocked\."'],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：顯示原因的字「水」）",
+        "file": "media/lua/shared/Translate/EN/Fluids.json",
+        "depends": [r'"Fluid_Name_Water": "Water"'],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：頭上的字）",
+        "class": "zombie.characters.HaloTextHelper",
+        "depends": [r"public static void addBadText\(zombie\.characters\.IsoPlayer, java\.lang\.String\);"],
+    },
     {
         "name": "MDFX_MissingFloorTexture（貼圖包）",
         "pack": True,
