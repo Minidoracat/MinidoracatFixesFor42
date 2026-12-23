@@ -3806,6 +3806,38 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
+## MDFX_TrailerAnimalWaterGuard — 車尾在水上時不能從拖車卸下動物，動物留在車上
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `shared/Fixes/MDFX_TrailerAnimalWaterGuard.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），`[Unreleased]`。單人、多人伺服器與多人客戶端都載入。多人遊戲在伺服器更新並重新啟動後生效；玩家也更新的話，一開始動作就會擋下。 |
+| 症狀 | 水上放不了動物，載動物的拖車車尾出口在水上時，沒辦法把動物正常卸下。 |
+| 根因 | 卸下和抓到手上都是同一個動作 `ISRemoveAnimalFromTrailer`。它的 `isValid`（`ISRemoveAnimalFromTrailer.lua:5-7`）、`complete`（`:31-32`）和引擎的 `removeAnimalFromTrailer`（`BaseVehicle.java:10772-10806`）都沒有先看車尾出口那一格放不放得了動物。 |
+| 修法 | 包這個動作的兩支函式，在動物離開拖車之前先看出口那一格；是水就不做。`isValid`（玩家端與單人，動作開始前與進行中每幀）回 false，頭上顯示一次原因；`complete`（伺服器與單人）回 false、不呼叫原函式。伺服器不跑 Lua 的 `isValid`（`NetTimedAction.java:117-120`），所以要自己再看一次；回 false 走原版的拒絕（`ActionManager.java:73-102`），玩家端取消動作，原因由原版的 `HaloTextHelper` 送給那位玩家（`HaloTextHelper.java:151-170`）。 |
+| 怎麼算出口那一格 | `getSquareForArea("AnimalEntry")`（`BaseVehicle.java:11671-11676`），取整與高度的算法和引擎放動物時相同；是不是水用引擎放動物時自己用的 `isWaterSquare()`（`IsoAnimal.java:295-297`）。那一格沒載入時引擎不當成水，這裡也照原版。 |
+| 和原版的差異 | 只有出口那一格是水時不同：不能卸也不能抓，動物留在車上，頭上顯示「門被擋住了. (水)」（用原版各語言都有的兩句字組成）。把車移到車尾在陸地上的地方就能照常卸。貼牆、圍欄裡能不能卸都照原版。 |
+| 限制 | 只有伺服器擋下時（玩家沒更新，或兩端算出的出口剛好不同格），玩家看到的原因是伺服器的語言。出口旁邊完全沒有站得住的地方時，原版在動作開始前就停了（`ISVehicleMenu.lua:858-863` 走不到旁邊就不排動作），那時也不會顯示原因。伺服器在同一輪更新擋下兩位玩家時，原版會合併相同的提示，可能只有一位看到；動物一樣都留在車上。 |
+| 和其他 MOD | 讀碼（2026-12-23，本機訂閱的 730 個 Workshop 項目全文搜尋）：沒有第三方 MOD 直接呼叫 `removeAnimalFromTrailer`。VehicleManager（3813972279）包同一個 `complete` 做權限檢查，和本修復疊在一起互不影響。KI5 的拖車、ATA Petyarbuilt、rSemiTruck、OT_B42TrailerFix 的動物拖車也用 `AnimalEntry` 這個區名，一樣適用。實機只測了原版的牲畜拖車。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_trailer_animal_water_guard.lua [--mutants]`（載入原版 `ISRemoveAnimalFromTrailer.lua` 本身）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（42.23.0，2026-12-23，原版牲畜拖車載 5 頭：牛、羊 2 頭、雞、死雞）：專用伺服器 `fx508-fix-mp-1223e`、伺服器掛 JavaPatch `fx508-fix-jp-1223e`、單人 `fx508-fix-sp-1223e`，各 67 項全過。
+    - 車尾在水上：右鍵選單卸下、動物面板卸下、抓到手上、卸下死掉的都擋下，每次顯示一次原因，兩端車內都還是 5 頭。跳過玩家端檢查的 4 次由伺服器擋下，原因也送到玩家頭上。人離出口旁 5 格時按卸下，走過去後顯示原因。
+    - 用皮卡把同一台拖車拖 9.94～10.00 格到陸地：伺服器上四種都正常離開車子，品種、年齡、名字不變。
+    - 陸地對照（`fx508-{ctl,fix}-{sp,mp}land-1223c`）：空地、車尾和出口之間有牆、出口背後是牆、出口在圍欄裡，各做卸下與抓取，共 8 次；單人和多人都比過有無本修復，結果相同。
+- 沒測：真實網路延遲、兩位玩家同時在場、其他 MOD 的拖車、42.20～42.22。
+- 退場：官方在卸下之前自己檢查出口那一格，或水上改成放得了動物；停用後檔案保留當 regression 保險。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_TrailerAnimalWaterGuard: the square behind <車種> at x,y,z is water; the animal stays in the trailer. …`——第一次擋下時一行，玩家端與伺服器各自每次開機一次。
+- `… could not check the square behind the trailer; vanilla behavior kept: <錯誤>. …`——看出口時出錯，那次照原版做；每次開機一行。
+- `… NOT installed: vanilla ISRemoveAnimalFromTrailer shape changed …`——要回頭對版。
+
+---
+
 ## MDFX_MissingFloorTexture — 原版地下室與部分地圖的地板整片是黑的（42.22 貼圖包少了一批地板貼圖，修其中 14 張）
 
 | 項目 | 內容 |

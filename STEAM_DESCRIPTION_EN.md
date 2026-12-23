@@ -25,6 +25,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] After zombies drag you down and you die, the screen stays black, you can't respawn and your body is gone
 [*] On servers with very long days, everyone is woken by cold while sleeping
 [*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
+[*] Animals stay in the trailer while its back is over water, instead of being unloaded there
 [*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
 [*] In multiplayer, predator fish like the muskellunge never bite, even while you reel in
 [*] In multiplayer, re-reading a novel, magazine or comic you just read still cures boredom

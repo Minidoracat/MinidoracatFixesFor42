@@ -16,7 +16,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]移除前[/b]：先看〈移除本 MOD 前〉。
 [*] [b]在哪裡執行、記錄檔搜尋什麼[/b]：集中在〈生效範圍與記錄檔〉。
 [/list]
-=== 🧰 動物：屠宰、撫摸、擠奶、餵水、牽繩與撿蛋
+=== 🧰 動物：屠宰、撫摸、擠奶、餵水、牽繩、撿蛋與拖車
 [h3]屠宰資料不全的動物屍體時出錯[/h3]
 [list]
 [*] [b]症狀[/b]：花完整段屠宰動作，一塊肉都拿不到，屍體留在原地，記錄檔留下錯誤。同一具每次重試都一樣，多半來自動物 MOD。
@@ -49,6 +49,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]症狀[/b]：多人遊戲撿到一半巢被清空（別人先撿走、小雞孵化），伺服器出現 IndexOutOfBoundsException，照樣給畜牧經驗，蛋卻沒拿到。
 [*] [b]修正後[/b]：巢空了就結束動作，不拿蛋也不給經驗。巢裡有蛋時和原版相同。
+[/list]
+[h3]拖車車尾在水上時，不能卸下動物[/h3]
+[list]
+[*] [b]修正後[/b]：水上放不了動物，所以卸下或抓取前會先看車尾後面那一格。是水就不能卸，動物留在車上，頭上會顯示「門被擋住了. (水)」。
+[*] [b]怎麼卸[/b]：把車開到車尾在陸地上的地方再卸。其他位置照原版。
+[*] [b]誰要更新[/b]：多人遊戲在伺服器更新並重新啟動後生效。玩家也更新的話，一開始動作就會擋下。
 [/list]
 === 🧰 物品：裝彈、合併耗材、換裝、背包與配方
 [h3]裝彈沒反應[/h3]
@@ -327,6 +333,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]餵水[/td][td]伺服器[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
 [tr][td]牽繩、拴樹、裝拖車、手餵[/td][td]伺服器[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]撿蛋[/td][td]伺服器[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
+[tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]裝彈[/td][td]伺服器、玩家、單人[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]換裝[/td][td]伺服器[/td][td]MDFX_ClothingExtraGuard[/td][/tr]
@@ -382,6 +389,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_FishingReelSync stopped reporting、could not look up …[/b]：讀不到釣線的狀態，改照原版判定。
 [*] [b]MDFX_LiteratureCooldown: … was read again within the sandbox cooldown[/b]：修正第一次生效。有人在冷卻天數內重讀同一本，這次沒有效果。
 [*] [b]MDFX_LiteratureCooldown could not check the player's reading record[/b]：查不到閱讀紀錄，這次照原版給效果。
+[*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
+[*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。

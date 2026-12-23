@@ -3902,12 +3902,12 @@ end
         "exithint": [r"isWaterSquare|getSquareForArea|canStand|checkForWater"],
     },
     {
-        "name": "MDFX_TrailerAnimalWaterGuard（缺陷：引擎先從車上拿掉、再放到出口那一格）",
+        "name": "MDFX_TrailerAnimalWaterGuard（缺陷：引擎卸下時沒看出口那一格）",
         "class": "zombie.vehicles.BaseVehicle",
         "crash": [
-            # BaseVehicle.java:10772-10806：中間沒有看格子的呼叫（isWaterSquare、checkForWater）
+            # BaseVehicle.java:10772-10806：開頭到卸下之間不能多出看格子的呼叫，多了＝官方可能自己查了
             r"public zombie\.iso\.IsoObject removeAnimalFromTrailer\(zombie\.characters\.animals\.IsoAnimal\);"
-            + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z\s+\d+: pop\s+\d+: aload_0\s+\d+: ldc_w\s+#\d+\s+// String AnimalEntry\s+"
+            + r"(?:(?!\n  \S|isWaterSquare|checkForWater|canStand|getSquareForArea|getGridSquare)[\s\S])*?// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z\s+\d+: pop\s+\d+: aload_0\s+\d+: ldc_w\s+#\d+\s+// String AnimalEntry\s+"
             r"\d+: invokevirtual #\d+\s+// Method getAreaCenter:[^\n]+\s+\d+: astore\s+5\s+\d+: new\s+#\d+\s+// class zombie/characters/animals/IsoAnimal"
             + N + r"// Field zombie/iso/Vector2\.x:F\s+\d+: invokestatic\s+#\d+\s+// Method zombie/core/math/PZMath\.fastfloor:\(F\)I"
             + N + r"// Field zombie/iso/Vector2\.y:F\s+\d+: invokestatic\s+#\d+\s+// Method zombie/core/math/PZMath\.fastfloor:\(F\)I"
@@ -3951,6 +3951,15 @@ end
         "depends": [
             r"\n  boolean isValid\(\);\s+Code:\s+0: iconst_0\s+1: ireturn",
             r"\n  boolean perform\(\);" + N + r"// String complete" + N + r"protectedCallBoolean:",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalWaterGuard（依賴：完成時回 false，伺服器回 Reject 給玩家）",
+        "class": "zombie.core.ActionManager",
+        "depends": [
+            # ActionManager.java:73-102：perform() 為 false 就跳到設 Reject 的那一段
+            r"public static void update\(\);" + N + r"// Method zombie/core/Action\.perform:\(\)Z\s+\d+: ifeq\s+(\d+)" + N
+            + r"\n\s+\1: aload_1\s+\d+: getstatic\s+#\d+\s+// Field zombie/core/Transaction\$TransactionState\.Reject:",
         ],
     },
     {
