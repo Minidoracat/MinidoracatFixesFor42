@@ -2327,7 +2327,7 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
   否則印 `NOT installed`、包裝照原版轉交。沿用 `MinidoracatServerPatchFor42` 的 `MSP_SemiTruckRestoreThrottle` 攔截註冊的做法。
 - **包裝只看 `player` 模組的兩個指令**，其餘（含別的模組的同名指令）原樣交給原版，參數表不換：
   - 寄件者的角色有 `UseHealthCheat` 就照原版，`onHealthCheat` 另外給目標記一張轉送票（部位、action、時間）。沒有就拒絕，不改任何人
-    （`onHealthCheat` 也由本補丁拒絕並記一行，從 `42.23.0-0.32.0` 之後開始；之前沒有權限的照原版處理）。
+    （`onHealthCheat` 也由本補丁拒絕並記一行，`42.23.0-0.34.0` 起；之前沒有權限的照原版處理）。
   - 例外：沒有權限的人送 `onHealthCheatCurrentPlayer` 時，放行管理員轉給他的那一筆：`args.id` 是寄件者自己、部位與 action 和票上的相同、
     轉送後 `TICKET_MS`（30 秒）內。票只用一次，寄件者有權限時也照樣用掉（之後被撤權也不能拿來重放）。
   - 參數不合法一律拒絕、不丟錯，有權限也一樣：`args` 不是表、`args.id` 不是在線玩家的 onlineID（查到的玩家 `getOnlineID()` 要等於 `args.id`）、
@@ -2341,7 +2341,7 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
   名稱與參數輸出前去掉控制字元與引號、最多 32 字，不能偽造 log 行。
   `steamid~` 是 `getSteamID()` 的 long 轉成 Lua double 後的值（`KahluaNumberConverter.java:106、113`），SteamID64 會被捨入到 16 的倍數；
   精確值看同一秒 `Logs/*_cmd.txt` 那一行（開頭是連線的 SteamID，`GameServer.java:2290-2305`）。非 Steam 伺服器寫 `none`。
-- 攔截登記與權限檢查從 `42.23.0-0.32.0` 之後搬到共用的 `MDFX_Guard`（`screenCommands`、`hasCapability`），和 `MDFX_ServerCommandGuard` 共用；權限看玩家的角色（`player:getRole():hasCapability`）。
+- 攔截登記與權限檢查從 `42.23.0-0.34.0` 起搬到共用的 `MDFX_Guard`（`screenCommands`、`hasCapability`），和 `MDFX_ServerCommandGuard` 共用；權限看玩家的角色（`player:getRole():hasCapability`）。
 - 形狀不符（`Events.OnClientCommand`／`OnGameBoot`、`getFilenameOfClosure`、`getPlayerByOnlineID`、`getTimestampMs`、`Capability.UseHealthCheat` 不存在）
   印 `NOT installed`、不換 `Add`。
 
@@ -2416,7 +2416,7 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 | 影響版本 | Build 42.23.0（原版 `media/lua/server/` 的指令處理器；反編譯快照 `42.23.0-20261214`） |
 | 端 | 多人伺服器（dedicated server 與合作主機的伺服器程序；放 `shared/` 只為了比原版 `server/` 先載入，客戶端與單人不作用） |
 | 類型 | 強化伺服器端驗證：執行原版客戶端指令前，照原版介面的條件再檢查一次 |
-| 狀態 | **現役**（尚未發版） |
+| 狀態 | **現役**（`42.23.0-0.34.0` 起） |
 
 > 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節只寫在本機知識庫，
 > 這裡只記修法、驗證與退場條件。逐條規則看程式裡的 `DISPATCHERS`、`COMMAND_TABLES` 與 `COMMAND_FUNCTIONS`。

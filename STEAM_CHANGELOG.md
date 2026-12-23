@@ -1,19 +1,19 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.33.0[/h1]
+[h1]Minidoracat Fixes for B42 42.23.0-0.34.0[/h1]
 [i]2026-12-23[/i]
 
 [b]English summary[/b]
 [list]
-[*] Multiplayer: re-reading a novel, magazine or comic you just read no longer lowers boredom, unhappiness or stress, as in singleplayer. The sandbox option Literature Cooldown Days now works on servers.
-[*] Catalogs, RPG manuals and photographs follow the same cooldown. Once the days have passed, reading works again. Anything read before this update counts too.
-[*] It works as soon as the server has updated and restarted. Recipes taught by magazines, skill book bonuses and singleplayer are unchanged.
+[*] Stronger server-side validation: on multiplayer servers, more vanilla commands (admin and debug tools, trailers, headlights, stoves, trash cans, watering, renaming animals) now follow the vanilla menu conditions.
+[*] It works as soon as the server has updated and restarted. Players don't need to do anything, normal play is the same, and singleplayer is unchanged.
+[*] Admins keep all their tools. For other staff roles, some debug options may show up in the menu but only work with the matching admin permission.
+[*] Mods that use old commands vanilla 42.23 no longer uses are refused for regular players.
 [/list]
 
-[h3]🔧 修正[/h3]
+[h3]🔄 變更[/h3]
 [list]
-[*] [b]多人遊戲重讀剛看過的小說、雜誌、漫畫，照樣降低無聊與不快樂[/b]：現在和單人遊戲一樣，冷卻天數內重讀同一本不再有效果。伺服器更新並重新啟動後生效，玩家不用另外做什麼；單人遊戲不變。
+[*] [b]強化伺服器端驗證：其他原版指令也照原版介面的條件檢查[/b]：多人伺服器收到管理與除錯功能、接拆拖車、調車燈、爐子、清空垃圾桶、澆水、動物改名等原版指令時，不符合原版介面條件的會被拒絕。伺服器更新 MOD 並重啟後生效，玩家不用另外做什麼；單人遊戲不變。
 [list]
-[*] 天數看沙盒選項「文學作品冷卻天數」，過了再讀又有效果。更新前讀過的也算在內。
-[*] 商品目錄、角色扮演遊戲手冊、照片也一樣：同一種或同一張在冷卻天數內再看，不再有效果。
-[*] 雜誌教的配方、技能書的經驗加成都和以前一樣。
+[*] 一般操作和以前一樣，長拖車從駕駛座接拆也是。管理員照常使用；其他管理職位的部分除錯選項即使看得到，也要有對應的管理權限才會生效。
+[*] 原版 42.23 已經不用的舊指令只留給能新增物品的管理權限。替一般玩家借用這些舊指令的 MOD 會被拒絕。
 [/list]
 [/list]
