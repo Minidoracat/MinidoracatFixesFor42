@@ -303,6 +303,15 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Old commands vanilla 42.23 no longer uses[/b]: only for admin permissions that can add items.
 [*] [b]Other mods[/b]: a mod that uses those old vanilla commands for regular players is refused. Mods' own commands are not affected.
 [/list]
+[h3]Limits on the log lines players send[/h3]
+[list]
+[*] [b]Action and skill logs[/b]: ClientActionLog and PerkLog in the Logs folder are written as before. Their content comes from the player's game, so don't use it as the only evidence.
+[*] [b]The server's own log files[/b]: don't take lines sent by players, admins included.
+[*] [b]Log files a mod names itself[/b]: when sent from the player's side, the file name starts with FromClient_. Names can only use English letters, digits, spaces and _ - . up to 64 characters; others aren't written. Files written by server-side mods don't change.
+[*] [b]New files[/b]: up to 3 per account and 20 for the whole server each time it starts. These don't come back until the server restarts.
+[*] [b]Lines and characters[/b]: each account gets 600 lines at once, with 600 more every minute, and 500,000 characters, with 100,000 more every hour. Lines over the limit aren't written until some of it comes back.
+[*] [b]Up to 4,096 characters per line[/b]: longer lines are cut and marked.
+[/list]
 === ⚙️ Where fixes run & logs
 [h3]How to check the log[/h3]
 [list]
@@ -312,7 +321,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]One line every time, up to 20 each[/b]: watering, leashing and the other animal actions, multiplayer deaths, placed bags, vehicles below the ground, outside the basement walls.
 [*] [b]Multiplayer deaths[/b]: processed and ignored ones get 20 lines each.
 [*] [b]Outside the basement walls[/b]: rescues in a row, less than 5 seconds apart, count as one.
-[*] [b]The five server-side validation fixes[/b]: one line per refusal, up to 20 per connection. Taking engine parts, repairing the engine, door locks and the other vehicle actions are counted separately.
+[*] [b]The six server-side validation fixes[/b]: one line per refusal, up to 20 per connection. Taking engine parts, repairing the engine, door locks and the other vehicle actions are counted separately. The log lines players send also share a limit of 500 for the whole server.
 [*] [b]Once a limit is reached[/b]: the fix keeps working, it just stops logging. On a server that runs for a long time, some counts start over.
 [*] [b]Combining items[/b]: one line per pair of items, up to 8 pairs.
 [*] [b]Bags used up by a recipe[/b]: one line per recipe, up to 20 recipes.
@@ -359,6 +368,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Engine[/td][td]Server[/td][td]MDFX_TakeEnginePartsGuard refused[/td][/tr]
 [tr][td]Vehicle actions[/td][td]Server[/td][td]MDFX_VehicleActionGuard refused, or MDFX_LockDoorsGuard refused for door locks[/td][/tr]
 [tr][td]Other vanilla commands[/td][td]Server[/td][td]MDFX_ServerCommandGuard denied[/td][/tr]
+[tr][td]Log lines players send[/td][td]Server[/td][td]MDFX_ClientLogGuard denied[/td][/tr]
 [/table]
 === ⚙️ What the log messages mean
 [h3]Please report these[/h3]
@@ -392,7 +402,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Identify players by SteamID[/b]: the name comes from the client.
 [*] [b]The SteamID in these lines is approximate[/b]: the server's Lua can't read the full number.
 [*] [b]Exact number for the health cheat[/b]: the *_cmd.txt line from the same second in the server's Logs folder.
-[*] [b]Exact number for the sledgehammer, engine, vehicle actions and other vanilla commands[/b]: the player's fully connected line in *_user.txt.
+[*] [b]Exact number for the sledgehammer, engine, vehicle actions, other vanilla commands and log lines[/b]: the player's fully connected line in *_user.txt.
 [*] [b]A health cheat denied line isn't always a cheater[/b]: an admin using it on split-screen player 2–4, or a player's game answering after more than 30 seconds, is logged as denied too. Check *_cmd.txt for an admin's player.onHealthCheat shortly before.
 [*] [b]One or two too far lines for other vanilla commands aren't always a cheater[/b]: they also appear right after a teleport, when you walk away as your own zombie after dying, or when you walk away with the rename window open.
 [/list]

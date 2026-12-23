@@ -303,6 +303,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]原版 42.23 已經不用的舊指令[/b]：只留給能新增物品的管理權限。
 [*] [b]其他 MOD[/b]：替一般玩家借用原版舊指令的 MOD 會被拒絕。MOD 自己的指令不受影響。
 [/list]
+[h3]玩家送來的紀錄有檔名和用量的限制[/h3]
+[list]
+[*] [b]動作紀錄與技能紀錄[/b]：Logs 資料夾的 ClientActionLog 和 PerkLog 照常寫。內容由玩家的遊戲產生，不能當唯一證據。
+[*] [b]伺服器自己的紀錄檔[/b]：不收玩家送來的內容，管理員也一樣。
+[*] [b]MOD 自訂的紀錄檔[/b]：從玩家端送來的，檔名前面會多 FromClient_；檔名只能用英文、數字、空白和 _ - .，最長 64 字，其他的不寫。伺服器端 MOD 自己寫的不變。
+[*] [b]新檔案[/b]：每次開機，每個帳號最多 3 個、全場 20 個。用完要等伺服器重啟，不會隨時間補回。
+[*] [b]行數和字數[/b]：每個帳號一次最多 600 行、每分鐘補回 600 行；50 萬字、每小時補回 10 萬字。超過的不寫，補回來後照常。
+[*] [b]一行最多 4096 字[/b]：再長會截斷並註明。
+[/list]
 === ⚙️ 生效範圍與記錄檔
 [h3]怎麼查記錄檔[/h3]
 [list]
@@ -312,7 +321,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]每次介入都印，各自最多 20 行[/b]：餵水、牽繩等動物動作、多人死亡、放下的背包、車掉到地面下、地下室牆外。
 [*] [b]多人死亡[/b]：補處理與略過的各算 20 行。
 [*] [b]地下室牆外[/b]：連續發生、間隔不到 5 秒的算一次。
-[*] [b]強化伺服器端驗證的五項[/b]：每次拒絕印一行，每個連線最多 20 行。拿取引擎零件、修理引擎、鎖車門、其他車輛動作各自計算。
+[*] [b]強化伺服器端驗證的六項[/b]：每次拒絕印一行，每個連線最多 20 行。拿取引擎零件、修理引擎、鎖車門、其他車輛動作各自計算。玩家送來的紀錄另有全場 500 行的上限。
 [*] [b]印滿之後[/b]：修正照常運作，只是不再印。伺服器開很久時，部分計數會重新算。
 [*] [b]合併耗材[/b]：同一種物品組合一行，最多 8 種。
 [*] [b]配方用掉的袋子[/b]：同一種配方一行，最多 20 種。
@@ -359,6 +368,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]引擎[/td][td]伺服器[/td][td]MDFX_TakeEnginePartsGuard refused[/td][/tr]
 [tr][td]車輛動作[/td][td]伺服器[/td][td]MDFX_VehicleActionGuard refused，鎖車門是 MDFX_LockDoorsGuard refused[/td][/tr]
 [tr][td]其他原版指令[/td][td]伺服器[/td][td]MDFX_ServerCommandGuard denied[/td][/tr]
+[tr][td]玩家送來的紀錄[/td][td]伺服器[/td][td]MDFX_ClientLogGuard denied[/td][/tr]
 [/table]
 === ⚙️ 記錄檔訊息的意思
 [h3]要回報的訊息[/h3]
@@ -392,7 +402,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]認人看 SteamID[/b]：名稱由客戶端提供。
 [*] [b]記錄檔裡的 SteamID 是近似值[/b]：伺服器的 Lua 讀不到完整數字。
 [*] [b]健康作弊的精確值[/b]：看伺服器 Logs 資料夾 *_cmd.txt 同一秒的那一行。
-[*] [b]大錘、引擎、車輛動作與其他原版指令的精確值[/b]：看 *_user.txt 裡這位玩家 fully connected 那一行。
+[*] [b]大錘、引擎、車輛動作、其他原版指令與玩家送來的紀錄的精確值[/b]：看 *_user.txt 裡這位玩家 fully connected 那一行。
 [*] [b]健康作弊的 denied 不一定是外掛[/b]：管理員對分割畫面的第 2～4 位玩家作弊，或對方的遊戲超過 30 秒才回應時，也會記成 denied。先看 *_cmd.txt 之前不久有沒有管理員的 player.onHealthCheat。
 [*] [b]其他原版指令出現一兩行 too far 不一定是外掛[/b]：剛傳送、死亡後畫面跟著屍變的自己走遠，或開著改名視窗走遠時也會有。
 [/list]

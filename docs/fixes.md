@@ -2488,6 +2488,77 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 官方逐條補上寄件者、權限、距離或狀態檢查；補一條、拿掉一條，全部補完就移出本檔。遊戲更新後 `check_vanilla_alignment.py` 的指令指紋轉 CHANGED 時，
 用 `server-guard --define mode=control` 對照原版。
 
+## MDFX_ClientLogGuard — 強化多人伺服器對客戶端送來的紀錄的驗證
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `server/Fixes/MDFX_ClientLogGuard.lua` |
+| 影響版本 | Build 42.23.0（原版 `media/lua/shared/Logs/ISLogSystem.lua`；反編譯快照 `42.23.0-20261214`） |
+| 端 | 多人伺服器（dedicated server 與合作主機的伺服器程序；`isServer()` 閘門，客戶端與單人不作用） |
+| 類型 | 強化伺服器端驗證：限制客戶端送來的紀錄寫到哪個檔、寫多少 |
+| 狀態 | **現役**（尚未發版） |
+
+> 本條是安全修正：依家族保密規則（`pz-family-docs/conventions.md`「保密紅線」與內容歸宿表），原版缺口的細節只寫在本機知識庫，
+> 這裡只記修法、驗證與退場條件。
+
+### 根因
+
+多人遊戲的動作紀錄（`ClientActionLog`）與技能紀錄（`PerkLog`）由客戶端送來、伺服器寫檔，原版伺服器對它們的驗證不完整。
+
+### 修法
+
+- **掛點**：原版在 `shared/` 就登記了 `ISLogSystem.OnClientCommand`。先登記包裝、再移除原版那支，`ISLogSystem.OnClientCommand` 也換成包裝；
+  通過的照樣交給原版那支寫。原版那支要是原版檔定義的（`getFilenameOfClosure`）才安裝，否則印 `NOT installed`、照原版。
+- **檔名**：
+  - `ClientActionLog`、`PerkLog` 照寫；大小寫寫法不同時用原版的寫法。
+  - 伺服器自己的紀錄檔名拒絕，管理員也一樣。
+  - 其他名稱寫到 `FromClient_<名稱>`，和伺服器端的檔分開。只收 ASCII 英數、空白、底線、點、連字號，最長 64 字、結尾不是點或空白。
+    每個帳號每次開機最多 3 個新檔、全場 20 個。
+- **內容**：換行與其他控制字元改成空白，一筆就是一行；超過 4096 字（含標記）截斷，結尾註明 `[truncated]`。
+- **用量**：每個帳號 600 行、每分鐘回補 600 行；500000 字、每小時回補 100000 字（每行另計 32 字）。用完的那一行不寫。
+  Steam 伺服器以 SteamID 計，重新連線不重算；沒有 SteamID 時以連線槽計。
+- **診斷**：拒絕時一行
+  `[MinidoracatFixes] MDFX_ClientLogGuard denied <原因> "<檔名>" player="<名稱>" onlineID=<n> steamid~<數字>.`
+  每個連線最多 20 行、全場最多 500 行，到了各印一次提示、照樣拒絕。不印紀錄的內容。
+- 自己的檢查出錯時那一行不寫（印一次）；原版自己的錯原樣外洩。裝好時印 `MDFX_ClientLogGuard installed.`。
+
+### 上限的依據
+
+依一台多人伺服器兩週的紀錄定（2026-12-23 量，數字在本機知識庫）。「平常的最大值」是照每一行的時間重播，不漏任何一行需要的額度：
+
+| 項目 | 上限 | 是平常最大值的幾倍 |
+|---|---|---|
+| 單行 | 4096 字 | 7.6 倍 |
+| 行數 | 600 行，每分鐘回補 600 行 | 6.2 倍 |
+| 字數 | 500000 字，每小時回補 100000 字 | 15 倍 |
+| 新檔案 | 每個帳號 3 個、全場 20 個 | 平常沒有人用到 |
+
+- 伺服器把搬物品（`ISInventoryTransferAction`）也列入 `ClientActionLogs` 時，測試機用程式連續搬 61.7 秒寫 596 行，低於上限；一直維持這個速率的話，推算約 7 分鐘會先用完字數（以每行 100 字計，沒有實測；同方向連續搬運原版會併成一行，一般玩家遠低於此）。
+
+### 與原版的差異
+
+- 伺服器自己的紀錄檔名不收、自訂檔名多了前綴、換行變空白、過長截斷、超過用量不寫。原版兩個紀錄檔的一般內容和原版相同。
+- 使用者 2026-12-23 同意（卡 #527 的決定，卡 #541 實作）。
+
+### 已知限制
+
+- 內容由客戶端產生，伺服器沒辦法核對，不能當唯一證據。
+- 用量用完時 `ClientActionLog`、`PerkLog` 也不寫，等回補。用量是每個帳號各自算，不是整個檔案的上限；新檔案的名額不回補，重啟伺服器才重算。
+- SteamID 在伺服器的 Lua 裡是近似值，號碼相差 16 以內的帳號會共用一份額度。沒有 SteamID 時，下一個用同一個連線槽的人接著用剩下的額度。
+- 別的 MOD 蓋掉原版 `ISLogSystem.lua` 或先換掉 `ISLogSystem.OnClientCommand` 時不安裝；別的 MOD 自己登記的 `OnClientCommand` 不經過這裡。
+
+### 驗證
+
+`lua scripts/test_client_log_guard.lua` — 63 項，全綠；載入本機遊戲的原版 `ISLogSystem.lua`，判定看最後寫進檔案的內容。**mutation 驗證**（`--mutants`）：64 個全部抓到。
+
+`python scripts/check_vanilla_alignment.py` 登記原版的收檔函式與登記方式、兩個紀錄的送出端、寫檔入口、檔案大小與 `Events.X.Remove`。
+
+**實機**：尚未跑。
+
+### 可退場條件
+
+官方讓伺服器自己限制客戶端能寫的檔名與用量。`check_vanilla_alignment.py` 的 `ISLogSystem.lua` 指紋轉 CHANGED 時重審。
+
 ## MDFX_VehicleSinkGuard — 多人遊戲開車時車掉到地板下（畫面全黑、車陷在地下、重登也一樣）
 
 | 項目 | 內容 |

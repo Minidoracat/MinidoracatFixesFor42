@@ -1569,6 +1569,50 @@ FIXES = [
         "class": "zombie.characters.animals.IsoAnimal",
         "depends": [r"public zombie\.iso\.objects\.IsoHutch getHutch\(\);", r"public boolean isExistInTheWorld\(\);"],
     },
+    # ── MDFX_ClientLogGuard：強化伺服器端驗證（細節見本機知識庫 server-commands.md）─────────────
+    {
+        # 轉紅＝官方改了伺服器收紀錄的方式：重審退場條件與掛點
+        "name": "MDFX_ClientLogGuard（ISLogSystem.lua）",
+        "file": "media/lua/shared/Logs/ISLogSystem.lua",
+        "crash": [
+            LuaShape("function ISLogSystem.writeLog(_character, _packet) writeLog(_packet.loggerName, _packet.logText); end"),
+            LuaShape("function ISLogSystem.OnClientCommand(_module, _command, _plObj, _packet) "
+                     'if _module ~= "ISLogSystem" then return; end; '
+                     'if (not ISLogSystem[_command]) then print("aborted function call in ISLogSystem " .. (_command or "missing _command.")); '
+                     "else ISLogSystem[_command](_plObj, _packet); end; end"),
+        ],
+        "depends": [
+            ONE_DISPATCHER,
+            LuaShape("if isServer() then Events.OnClientCommand.Add(ISLogSystem.OnClientCommand); end;"),
+            LuaShape("sendClientCommand(_character, 'ISLogSystem', 'writeLog', {loggerName = _loggerName, logText = _logText});"),
+            LuaShape('ISLogSystem.sendLog(character, "ClientActionLog", logText);'),
+        ],
+    },
+    {
+        "name": "MDFX_ClientLogGuard（依賴：PerkLog 的送出端）",
+        "file": "media/lua/shared/Logs/ISPerkLog.lua",
+        "depends": [r"sendLog\(\s*\w+,\s*\"PerkLog\""],
+    },
+    {
+        "name": "MDFX_ClientLogGuard（依賴：寫檔入口）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static void writeLog\(java\.lang\.String, java\.lang\.String\);" + N + r"// Method zombie/scripting/FileName\.sanitize:" + N
+            + r"// Method zombie/core/logger/LoggerManager\.getLogger:" + N + r"// Method zombie/core/logger/ZLogger\.write:",
+            r"public static java\.lang\.String getFilenameOfClosure\(se\.krka\.kahlua\.vm\.LuaClosure\);",
+        ],
+    },
+    {
+        # 用量上限依據這個檔案大小
+        "name": "MDFX_ClientLogGuard（依賴：紀錄檔的大小）",
+        "class": "zombie.core.logger.ZLogger",
+        "depends": [r"checkSizeUnsafe\(\) throws" + N + r"// long 10000l" + N + r"// Method recreateLogFileUnsafe:"],
+    },
+    {
+        "name": "MDFX_ClientLogGuard（依賴：移除原版的登記）",
+        "class": "zombie.Lua.Event$Remove",
+        "depends": [r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z"],
+    },
     {
         "name": "MDFX_VehicleSinkGuard（成因：update 不把掉到地板下的車放回）",
         "class": "zombie.vehicles.BaseVehicle",
