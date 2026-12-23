@@ -126,7 +126,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]和原版的差異[/b]：澆水澆到一半作物被車踩爛、車又還壓在上面時，水量不會被清空。管理員用除錯選單改的作物數值也一樣。
 [*] [b]和其他 MOD[/b]：重複的通知不再交給其他 MOD 處理，例如安全屋 MOD 不會再為它記錄拒絕或發通知。
 [/list]
-=== 🧰 多人遊戲：雞舍、死亡、睡覺、爬繩與釣魚
+=== 🧰 多人遊戲：雞舍、死亡、睡覺、爬繩、釣魚與閱讀
 [h3]雞舍誤報已滿[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲的雞舍明明還有空位，放雞進去卻顯示已滿，畜牧區介面也多算了雞隻。
@@ -162,6 +162,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不變的[/b]：釣線沒收緊照樣釣不到。釣魚等級、魚餌、水域和機率都照原版，單人遊戲不受影響。
 [*] [b]誰要更新[/b]：伺服器和玩家都要更新到 0.32.0 以上才有效，伺服器更新後要重新啟動。
 [*] [b]和 Vanilla Fishing Fix[/b]：它的沙盒選項「魚群」（EnableFishSchools）開著時，收線會把魚群嚇跑，仍然很難釣到。想釣這四種魚就關掉它。
+[/list]
+[h3]重讀剛看過的小說、雜誌、漫畫，照樣降低無聊與不快樂[/h3]
+[list]
+[*] [b]症狀[/b]：沙盒選項「文學作品冷卻天數」在多人遊戲沒有作用。同一本可以一直重讀，每次都有完整效果。單人正常。
+[*] [b]修正後[/b]：和單人一樣，冷卻天數內重讀同一本，無聊、不快樂與壓力都不會降低。過了天數再讀又有效果。
+[*] [b]怎麼算同一本[/b]：看書名。同名的另一本小說也算，雜誌與漫畫不同期就是另一本。更新前讀過的也算在內，冷卻中重讀不會讓天數重算。
+[*] [b]也適用[/b]：商品目錄、角色扮演遊戲手冊與照片。
+[*] [b]不變的[/b]：第一次讀學到的配方、技能書的經驗加成、報紙與傳單的內容和地圖標示，都照原版。填字遊戲這類沒有書名的物品也是。
+[*] [b]想改天數[/b]：由服主調「文學作品冷卻天數」，1～365 天。原版預設組是末日 45 天、爆發 30 天、復興與絕滅 90 天。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後就生效。
 [/list]
 === 🧰 車輛：掉到地面下、車門與收音機
 [h3]多人遊戲開車時，車掉到地面下[/h3]
@@ -322,6 +332,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]一起睡覺[/td][td]伺服器[/td][td]MDFX_SleepThermoGuard[/td][/tr]
 [tr][td]爬繩翻欄杆[/td][td]伺服器[/td][td]MDFX_StaleFallGuard[/td][/tr]
 [tr][td]釣捕食性魚[/td][td]伺服器、玩家[/td][td]MDFX_FishingReelSync[/td][/tr]
+[tr][td]重讀書刊的冷卻[/td][td]伺服器[/td][td]MDFX_LiteratureCooldown[/td][/tr]
 [tr][td]車掉到地面下[/td][td]玩家[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]車門只鎖一半[/td][td]伺服器[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]賽車收音機[/td][td]伺服器、玩家、單人[/td][td]MDFX_RaceCarRadio[/td][/tr]
@@ -357,6 +368,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_VehicleRadioReception disabled[/b]：這次連線改回原版的更新方式。
 [*] [b]MDFX_FishingReelSync: a fish bit while …[/b]：修正第一次生效。玩家收線時有魚咬鉤，伺服器照正在收線處理。
 [*] [b]MDFX_FishingReelSync stopped reporting、could not look up …[/b]：讀不到釣線的狀態，改照原版判定。
+[*] [b]MDFX_LiteratureCooldown: … was read again within the sandbox cooldown[/b]：修正第一次生效。有人在冷卻天數內重讀同一本，這次沒有效果。
+[*] [b]MDFX_LiteratureCooldown could not check the player's reading record[/b]：查不到閱讀紀錄，這次照原版給效果。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。

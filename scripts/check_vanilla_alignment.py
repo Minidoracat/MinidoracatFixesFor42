@@ -3622,6 +3622,75 @@ end
             r"static void receiveClientCommand\([^)]*\);" + N + r"// Method getPlayerFromConnection:" + N + r"// String OnClientCommand",
         ],
     },
+    # ── MDFX_LiteratureCooldown：多人伺服器讀完時不查閱讀紀錄，冷卻內重讀照給效果 ─────────────
+    {
+        "name": "MDFX_LiteratureCooldown（缺陷：讀過沒有只在 perform 查，complete 只看動作表上的值）",
+        "file": "media/lua/shared/TimedActions/ISReadABook.lua",
+        "crash": [
+            # :203-207：查紀錄、寫進動作表。行變了＝官方動了冷卻，重跑 E2E reread-cooldown 對照組
+            LuaShape("""self.isLiteratureRead = nil
+                if self.item:hasModData() and self.item:getModData().literatureTitle then
+                    self.isLiteratureRead = self.character:isLiteratureRead(self.item:getModData().literatureTitle)
+                    self.character:addReadLiterature(self.item:getModData().literatureTitle)
+                end"""),
+            # :342-351：不成立就給效果並通知玩家端
+            LuaShape("""if not skillBookForSkillTrained and not self.isLiteratureRead then
+                    self.character:ReadLiterature(self.item);
+                    local args = { itemId=self.item:getID(), playerOnlineId=self.character:getOnlineID() }
+                    sendServerCommand(self.character, 'literature', 'readLiterature', args)
+                elseif skillBookForSkillTrained and not self.isLiteratureRead then
+                    ISReadABook.checkMultiplier(self);
+                elseif self.item:getAlreadyReadPages() >= self.item:getNumberOfPages() then
+                    self.item:setAlreadyReadPages(0);
+                end"""),
+        ],
+        "depends": [
+            # 包裝目標；:326-328 提早結束
+            LuaShape("""function ISReadABook:complete()
+                self.item:setJobDelta(0.0);
+                if isServer() and self.forceStopped then
+                    return true
+                end"""),
+            # :357-359：伺服器自己寫閱讀紀錄，在給效果之後
+            LuaShape("""if self.item:hasModData() and self.item:getModData().literatureTitle then
+                    self.character:addReadLiterature(self.item:getModData().literatureTitle)
+                end
+                if self.item:hasModData() and self.item:getModData().printMedia then
+                    local mediaID"""),
+        ],
+        "exithint": [
+            # 官方讓 complete 自己查紀錄的跡象
+            r"function ISReadABook:complete\((?:(?!\nfunction )[\s\S])*?:isLiteratureRead\(",
+        ],
+    },
+    {
+        "name": "MDFX_LiteratureCooldown（缺陷：伺服器上的動作只跑 complete）",
+        "class": "zombie.core.NetTimedAction",
+        "crash": [
+            # NetTimedAction.java:132-136；官方若在伺服器也跑 perform，這條或下面那條會變
+            r"\n  boolean perform\(\);" + N + r"// String complete\s+\d+: invokeinterface[^\n]*rawget:" + N + r"// Method se/krka/kahlua/integration/LuaCaller\.protectedCallBoolean:",
+            r"\A(?![\s\S]*// String perform\s)",
+        ],
+    },
+    {
+        "name": "MDFX_LiteratureCooldown（依賴：閱讀紀錄與冷卻天數）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "depends": [
+            # IsoGameCharacter.java:15115-15124：現在 < 讀的那天＋LiteratureCooldown 才算讀過
+            r"public boolean isLiteratureRead\(java\.lang\.String\);" + N + r"// Method getReadLiterature:\(\)Ljava/util/HashMap;" + N
+            + r"// Method zombie/GameTime\.getNightsSurvived:\(\)I" + N + r"// Field zombie/SandboxOptions\.literatureCooldown:" + N + r": iadd\s+\d+: if_icmpge",
+            r"public void addReadLiterature\(java\.lang\.String\);" + N + r"// Method isLiteratureRead:\(Ljava/lang/String;\)Z",
+        ],
+    },
+    {
+        "name": "MDFX_LiteratureCooldown（依賴：配方雜誌的書名是自己的物品類型，不同雜誌不會互相擋）",
+        "class": "zombie.scripting.logic.ItemCodeOnCreate",
+        "depends": [
+            # ItemCodeOnCreate.java:407-409
+            r"public static void onCreateRecipeMagazine\(zombie\.inventory\.types\.Literature\);" + N + r"// String literatureTitle" + N
+            + r"// Method zombie/inventory/types/Literature\.getFullType:\(\)Ljava/lang/String;",
+        ],
+    },
     {
         "name": "MDFX_MissingFloorTexture（貼圖包）",
         "pack": True,

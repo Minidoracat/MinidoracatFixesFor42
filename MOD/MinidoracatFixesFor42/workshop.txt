@@ -30,6 +30,7 @@ description=[*] On servers with very long days, everyone is woken by cold while 
 description=[*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
 description=[*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
 description=[*] In multiplayer, predator fish like the muskellunge never bite, even while you reel in
+description=[*] In multiplayer, re-reading a novel, magazine or comic you just read still cures boredom
 description=[*] A pile of crop errors pops up right after you join a server
 description=[/list]
 description=

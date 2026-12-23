@@ -126,7 +126,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Difference from vanilla[/b]: if a vehicle tramples a crop while someone is watering it and stays on it, the water level isn't wiped. The same goes for crop values an admin changed in the debug menu.
 [*] [b]Other mods[/b]: repeat reports no longer reach them. For example, a safehouse mod no longer logs a denial or sends a notice for them.
 [/list]
-=== 🧰 Multiplayer: hen houses, deaths, sleeping, ropes and fishing
+=== 🧰 Multiplayer: hen houses, deaths, sleeping, ropes, fishing and reading
 [h3]A hen house shows as full when it isn't[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, a hen house still has room but says it is full when you put a chicken in, and the animal zone window counts too many chickens.
@@ -162,6 +162,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Unchanged[/b]: while the line is slack they still don't bite. Fishing level, bait, waters and odds follow vanilla, and singleplayer is not affected.
 [*] [b]Who needs to update[/b]: both the server and the players need version 0.32.0 or later, and the server must restart after updating.
 [*] [b]With Vanilla Fishing Fix[/b]: while its sandbox option EnableFishSchools is on, reeling in scares the fish school away, so these fish stay very hard to catch. Turn it off to fish for them.
+[/list]
+[h3]Re-reading a novel, magazine or comic you just read still lowers boredom and unhappiness[/h3]
+[list]
+[*] [b]Symptom[/b]: the sandbox option Literature Cooldown Days does nothing in multiplayer. You can re-read the same one over and over with the full effect every time. Singleplayer works.
+[*] [b]After the fix[/b]: as in singleplayer, re-reading the same one within the cooldown doesn't lower boredom, unhappiness or stress. Once the days have passed, it works again.
+[*] [b]What counts as the same one[/b]: the title. Another copy of the same novel counts too, while a different issue of a magazine or comic doesn't. Anything read before the update counts as well, and re-reading during the cooldown doesn't restart it.
+[*] [b]Also covered[/b]: catalogs, RPG manuals and photographs.
+[*] [b]Unchanged[/b]: recipes learned on the first read, the XP bonus of skill books, and the text and map markings of newspapers and fliers follow vanilla. So do items without a title, such as puzzle magazines.
+[*] [b]To change the number of days[/b]: the server owner sets Literature Cooldown Days, 1–365. Vanilla presets use 45 for Apocalypse, 30 for Outbreak, and 90 for Rising and Extinction.
+[*] [b]Who needs to update[/b]: it works as soon as the server has updated and restarted.
 [/list]
 === 🧰 Vehicles: sinking below the ground, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
@@ -322,6 +332,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Everyone sleeping[/td][td]Server[/td][td]MDFX_SleepThermoGuard[/td][/tr]
 [tr][td]Hopping a railing[/td][td]Server[/td][td]MDFX_StaleFallGuard[/td][/tr]
 [tr][td]Predator fish[/td][td]Server, players[/td][td]MDFX_FishingReelSync[/td][/tr]
+[tr][td]Re-reading cooldown[/td][td]Server[/td][td]MDFX_LiteratureCooldown[/td][/tr]
 [tr][td]Vehicle below the ground[/td][td]Players[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]Doors locking halfway[/td][td]Server[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]Race car radio[/td][td]Server, players, SP[/td][td]MDFX_RaceCarRadio[/td][/tr]
@@ -357,6 +368,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_VehicleRadioReception disabled[/b]: vanilla's own refresh schedule is used for this connection.
 [*] [b]MDFX_FishingReelSync: a fish bit while …[/b]: the fix acted for the first time. A fish bit while a player was reeling in, and the server counted it as reeling.
 [*] [b]MDFX_FishingReelSync stopped reporting, could not look up …[/b]: the state of the line couldn't be read, so vanilla's own check is used.
+[*] [b]MDFX_LiteratureCooldown: … was read again within the sandbox cooldown[/b]: the fix acted for the first time. Someone re-read the same title within the cooldown, and this time it had no effect.
+[*] [b]MDFX_LiteratureCooldown could not check the player's reading record[/b]: the record couldn't be read, so the effect was given as in vanilla.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.
 [*] [b]MDFX_DeathSync ignored a death report[/b]: the character spawned less than 30 seconds ago, so it was skipped. It may be a late message from before a respawn, or a real death.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
