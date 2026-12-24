@@ -1746,10 +1746,11 @@ FIXES = [
             r"public void update\(\);" + N + r"// Field impulsesFromSquishedBodies:" + N + r"// Field zombie/vehicles/BaseVehicle\$VehicleImpulse\.enable:Z"
             + N + r"// Method breakingObjects:\(\)V",
             # applyAllImpulsesFromProneCharacters（:3683-3712）：力有上限（車重 × 0.15）、力與力矩各乘固定的 30，applied 後要等下一幀重算。
-            # 轉紅＝官方改了公式；若改成乘每幀時間，本修復可以退場
             r"public void applyAllImpulsesFromProneCharacters\(\);" + N + r"VehicleImpulse\.applied:Z" + N + r"// Method getFudgedMass:\(\)F" + N
             + r"// float 0\.15f" + N + r"// float 30\.0f" + N + r"// Method zombie/core/physics/Bullet\.applyCentralForceToVehicle:\(IFFF\)V" + N
             + r"// float 30\.0f" + N + r"// Method zombie/core/physics/Bullet\.applyTorqueToVehicle:\(IFFF\)V",
+            # 同一個方法整段都不看時間。轉紅＝官方可能補了時間修正，本修復要退場（不然會縮小兩次）
+            r"public void applyAllImpulsesFromProneCharacters\(\);(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*(?=\n  \S)",
             # testCollisionWithProneCharacter（:5325-5418）算推力時不看時間；推力＝0.065 × 車重 × 車速 × corpseSize
             r"public int testCollisionWithProneCharacter\(zombie\.iso\.IsoMovingObject, float, float, boolean, zombie\.iso\.Vector2\);"
             r"(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*?// String corpseSize(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*?rawgetFloat:"
@@ -1760,9 +1761,10 @@ FIXES = [
             r"public void breakingObjects\(\);" + N + r"// Method java/lang/Math\.max:\(FF\)F\s+\d+: ldc(?:_w)?\s+#\d+\s+// float 0\.3f\s+"
             r"\d+: fadd\s+\d+: fconst_1\s+\d+: fadd" + N + r"// Method java/lang/Math\.ceil:\(D\)D" + N
             + r"// Method zombie/iso/IsoGridSquare\.getStaticMovingObjects:" + N + r"// Method testCollisionWithCorpse:\(Lzombie/iso/objects/IsoDeadBody;Z\)I",
-            # 時速 3 以下不推（守衛的 MIN_SPEED）；重壓同一輪時覆寫、applied 歸零
+            # 時速 3 以下不推（守衛的 MIN_SPEED）；重壓同一輪時覆寫：enable＝true、applied＝false
             r"public int testCollisionWithProneCharacter\(" + N + r"// Method getCurrentAbsoluteSpeedKmHour:\(\)F" + N + r"// float 3\.0f" + N
-            + r"VehicleImpulse\.enable:Z" + N + r"VehicleImpulse\.applied:Z",
+            + r"iconst_1\s+\d+: putfield\s+#\d+\s+// Field zombie/vehicles/BaseVehicle\$VehicleImpulse\.enable:Z" + N
+            + r"iconst_0\s+\d+: putfield\s+#\d+\s+// Field zombie/vehicles/BaseVehicle\$VehicleImpulse\.applied:Z",
         ],
         "depends": [
             r"public int testCollisionWithCorpse\(zombie\.iso\.objects\.IsoDeadBody, boolean\);",
@@ -1784,14 +1786,28 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_CorpseBumpGuard（依賴：這一幀的物理秒數）",
+        "name": "MDFX_CorpseBumpGuard（依賴：這一幀的物理秒數，不含快轉）",
         "class": "zombie.GameTime",
-        "depends": [r"public float getPhysicsSecondsSinceLastUpdate\(\);"],
+        "depends": [
+            r"public float getPhysicsSecondsSinceLastUpdate\(\);" + N + r"// Method getRealworldSecondsSinceLastUpdate:\(\)F" + N
+            + r"// Method getSlomoMultiplier:\(\)F",
+        ],
+    },
+    {
+        "name": "MDFX_CorpseBumpGuard（前提：物理在車的 update 之前，所以 OnTick 重算的推力趕得上下一次物理）",
+        "class": "zombie.iso.IsoWorld",
+        "depends": [
+            # updateInternal（IsoWorld.java:2928、2984）
+            r"private void updateInternal\(\);" + N + r"// Method zombie/core/physics/WorldSimulation\.update:\(\)V" + N + r"// Method updateWorld:\(\)V",
+        ],
     },
     {
         "name": "MDFX_CorpseBumpGuard（依賴：屍體在格子的 staticMovingObjects）",
         "class": "zombie.iso.IsoGridSquare",
-        "depends": [r"public java\.util\.ArrayList<zombie\.iso\.IsoMovingObject> getStaticMovingObjects\(\);"],
+        "depends": [
+            r"public java\.util\.ArrayList<zombie\.iso\.IsoMovingObject> getStaticMovingObjects\(\);",
+            r"public zombie\.iso\.objects\.IsoDeadBody getDeadBody\(\);",
+        ],
     },
     {
         "name": "MDFX_BasementVoidGuard（成因：所在格先換成下一步那一格，位移縮短後 doStairs 仍照它算高度）",

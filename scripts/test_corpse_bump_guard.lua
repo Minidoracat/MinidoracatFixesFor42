@@ -3,10 +3,9 @@
 --
 -- 假引擎照 42.23.0 反編譯快照的順序跑每一幀：物理步（0.01 秒一步，推力每次重算後最多套一次）→ 車的 update
 -- （清掉推力、breakingObjects 掃格子重算）→ OnTick。驗證：
---   * 60～144 FPS 每秒推力總量等於 30 FPS；30 FPS 以下、停車、沒人開、引擎沒開都照原版
+--   * 60～240 FPS 每秒推力總量等於 30 FPS（FPS 穩定時）；30 FPS 以下、停車、沒人開、引擎沒開都照原版
 --   * 屍體的 corpseSize 還原（原本沒有的還是沒有），呼叫原版出錯時也還原
---   * 同一個輪子壓到好幾具時和原版一樣以最後一具為準；掛在後面的車、分割畫面的兩台車都處理
---   * 沒換格時不每幀重掃格子；新倒下的屍體、換格、換車都看得到
+--   * 同一個輪子壓到好幾具時和原版一樣以最後一具為準，剛倒下的也算；掛在後面的車（看它自己的車速）、分割畫面的兩台車都處理
 --   * 裝了 Mass Matters 或 Stable Corpse Driving 時不啟用；引擎形狀不符時不安裝；自己出錯時停用、只印一次
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 
@@ -39,6 +38,9 @@ local function square(x, y, z)
         s = { bodies = {} }
         s.list = arrayList(s.bodies)
         function s:getStaticMovingObjects() return self.list end
+        function s:getDeadBody()
+            for _, b in ipairs(self.bodies) do if b.class == "IsoDeadBody" then return b end end
+        end
         W.squares[key] = s
     end
     return s
@@ -74,7 +76,10 @@ function Veh:shouldCollideWithObjects() -- BaseVehicle.java:2962-2964
 end
 function Veh:testCollisionWithCorpse(b, doSound) -- :5318-5418（屍體當成一個點，接觸半徑 1 格）
     self.tests = self.tests + 1
-    if self.failOn == b then error("boom") end
+    if self.failOn == b then
+        if self.failSilently then return end -- Java 例外：反射呼叫記一筆後正常返回、零個回傳值（MethodCaller.java:34-49）
+        error("boom")
+    end
     if self.speed < 3 then return 0 end
     local size = b.data.corpseSize
     if size == nil then size = 1 elseif type(size) ~= "number" then size = -1 end -- rawgetFloat
@@ -253,6 +258,13 @@ local function runSuite(src, quiet)
     W.ticks = {}
     for _ = 1, 240 do frame(120) end
     check("3 對照：沒有補丁時 120 FPS 是 3.3 倍", close(v.total[1] / 2, ref * 100 / 30, 0.03), v.total[1] / 2 / ref)
+    -- FPS 忽高忽低：{ 兩種幀長（毫秒）, 下限, 上限 }（對 30 FPS 的倍數；短於 10 毫秒的幀見檔頭已知限制）
+    for _, c in ipairs({ { 12, 20, 0.95, 1.05 }, { 20, 33, 0.95, 1.05 }, { 5, 15, 0.45, 1.3 }, { 15, 5, 0.45, 1.3 } }) do
+        v = one()
+        for i = 1, 400 do frame(1000 / c[i % 2 == 1 and 1 or 2]) end
+        local got = v.total[1] / (200 * (c[1] + c[2]) / 1000) / ref
+        check(string.format("3 %d 與 %d 毫秒交替", c[1], c[2]), got >= c[3] and got <= c[4], got)
+    end
 
     section("4 corpseSize 的原值")
     v, b = one({ data = { corpseSize = 4, meatRatio = 7 } })
@@ -279,6 +291,26 @@ local function runSuite(src, quiet)
     last = body(v.x + 1, v.y + 2, { corpseSize = 2 })
     frame(60)
     check("5 同一格裡也以後面那具為準", v.imp[1].by == last and close(k(v), FULL), k(v))
+    -- 原版先掃完一列（x）再換下一列（y）：左上那具（下一列）在右下那具之後
+    v = one({ data = { corpseSize = 9 } })
+    body(v.x + 1.6, v.y + 1.7, { corpseSize = 2 })
+    last = body(v.x + 0.7, v.y + 2.6, { corpseSize = 3 })
+    frame(60)
+    check("5 先掃 x 再掃 y", v.imp[1].by == last and close(k(v), FULL * 3 / 2), k(v))
+    v = one({ data = { corpseSize = 9 } })
+    body(v.x + 0.4, v.y + 2)
+    last = body(v.x + 1.6, v.y + 2, { corpseSize = 3 })
+    frame(60)
+    check("5 同一列由小到大", v.imp[1].by == last and close(k(v), FULL * 3 / 2), k(v))
+    v = one({ data = { corpseSize = 4 } })
+    frame(60)
+    last = body(v.x + 1.4, v.y + 2.6, { corpseSize = 0 }) -- 剛倒在上一幀還是空的格子、原版後掃到
+    frame(60)
+    check("5 剛倒下的那具在後面時，當幀就以它為準", v.imp[1].by == last and k(v) == 0, k(v))
+    v = one({ data = { corpseSize = 4 } })
+    last = body(v.x + 1.4, v.y + 2.6, { corpseSize = "big" })
+    frame(60)
+    check("5 後面那具的值不認識時，照原版以它為準", v.imp[1].by == last and close(k(v), -FULL) and last.data.corpseSize == "big", k(v))
     v = one()
     for _, w in ipairs({ { -1, 2 }, { 1, -2 }, { -1, -2 } }) do body(v.x + w[1], v.y + w[2]) end
     frame(60)
@@ -309,8 +341,7 @@ local function runSuite(src, quiet)
     W.numPlayers = 1
     check("6 還沒有玩家時不出錯", pcall(frame, 60) and printed("disabled") == 0)
     v = one()
-    square(100, 202, 0)
-    local notBody = body(v.x + 0.5, v.y + 0.5, nil, { class = "IsoMannequin" })
+    local notBody = body(v.x + 1, v.y + 2, nil, { class = "IsoMannequin" }) -- 和屍體同一格
     notBody.getModData = function() error("not a corpse") end
     frame(60)
     check("6 躺在地上的其他東西跳過", close(k(v), FULL / 2) and printed("disabled") == 0)
@@ -322,6 +353,13 @@ local function runSuite(src, quiet)
     body(trailer.x - 1, trailer.y - 2)
     frame(60)
     check("7 拖著的車也減半", close(k(trailer, 4), FULL / 2) and close(k(v), FULL / 2), k(trailer, 4))
+    v.speed, trailer.speed = 2, 10
+    frame(60)
+    check("7 前車急煞、後車還在滑：後車照樣減半", close(k(trailer, 4), 0.065 * MASS / 2) and k(v) == nil, k(trailer, 4))
+    v.speed, trailer.speed = 10, 2
+    frame(60)
+    check("7 前車在動、後車沒動：只處理前車", close(k(v), 0.065 * MASS / 2) and trailer.tests == 0, trailer.tests)
+    v.speed, trailer.speed = 30, 30
     v.towing, trailer.towedBy, trailer.engine = nil, nil, true
     frame(60)
     check("7 放開之後不再處理", trailer.tests == 0 and close(k(trailer, 4), FULL))
@@ -332,53 +370,14 @@ local function runSuite(src, quiet)
     frame(60)
     check("7 兩個本機玩家各開一台都減半", close(k(v), FULL / 2) and close(k(v2), FULL / 2), k(v2))
 
-    section("8 找格子的次數與時機")
+    section("8 掃描範圍")
+    v = one({ z = 1 })
+    body(v.x - 1, v.y - 2, nil, { z = 1 })
+    frame(60)
+    check("8 看車所在的樓層", close(k(v, 4), FULL / 2), k(v, 4))
     v = one()
-    for _ = 1, 60 do frame(60) end
-    local perScan = (2 * v:radius()) ^ 2
-    check("8 停在同一格時一秒掃 6 次左右", W.lookups <= perScan * 7 and W.lookups >= perScan * 5, W.lookups / perScan)
-    v = one()
     frame(60)
-    local late = body(v.x - 1, v.y - 2)
-    for _ = 1, 10 do frame(60) end
-    check("8 新倒在空格上的屍體 10 幀內處理到", close(k(v, 4), FULL / 2), k(v, 4))
-    late = body(v.x - 1, v.y - 2) -- 已知有屍體的格子再多一具
-    frame(60)
-    check("8 倒在已有屍體的格子上，當幀處理到", v.imp[4].by == late and close(k(v, 4), FULL / 2))
-    for _, move in ipairs({ { "x", 101.2, 0 }, { "y", 201.2, 0 }, { "z", 1.0, 1 } }) do
-        v = one()
-        frame(60)
-        v[move[1]] = move[2]
-        body(v.x - 1, v.y - 2, nil, { z = move[3] })
-        frame(60)
-        check("8 車換格（" .. move[1] .. "）當幀重掃", close(k(v, 4), FULL / 2), k(v, 4))
-    end
-    local p
-    v, b, p = one()
-    frame(60)
-    local other = vehicle({ l = 12, wheels = { { 0, 5 }, { 0, -5 } }, driver = p })
-    p.vehicle, v.driver = other, nil
-    body(other.x, other.y - 5)
-    frame(60)
-    check("8 同一格換一台更長的車，當幀重掃", close(k(other, 2), FULL / 2), k(other, 2))
-    v, b, p = one()
-    frame(60)
-    p.vehicle = nil
-    frame(60)
-    p.vehicle = v
-    body(v.x - 1, v.y - 2)
-    frame(60)
-    check("8 下車時放掉找到的格子，再上車重掃", close(k(v, 4), FULL / 2), k(v, 4))
-    v = one()
-    trailer = vehicle({ y = 210.5, driver = {} })
-    trailer.towedBy, v.towing = v, trailer
-    frame(60)
-    v.towing = nil
-    frame(60)
-    v.towing = trailer
-    body(trailer.x - 1, trailer.y - 2)
-    frame(60)
-    check("8 放開拖車時也放掉，再掛上重掃", close(k(trailer, 4), FULL / 2), k(trailer, 4))
+    check("8 每幀整片掃一次，不重複", W.lookups == (2 * v:radius()) ^ 2, W.lookups)
     local short, wide
     for i = 40, 160 do
         local v3 = one({ l = f32(i * 0.05), wheels = {} })
@@ -438,6 +437,11 @@ local function runSuite(src, quiet)
         check("11 之後不再執行（照原版）", v.tests == 0 and printed("disabled") == 1)
     end
     v, b = one({ data = { corpseSize = 4 } })
+    v.update = function(self) self.imp = {} end
+    v.failOn, v.failSilently = b, true
+    check("11 原版內部出錯（沒有回傳值）也還原、停用、只印一次", pcall(frame, 60) and pcall(frame, 60) and b.data.corpseSize == 4
+        and printed("disabled after an internal error") == 1, table.concat(W.prints, " | "))
+    v, b = one({ data = { corpseSize = 4 } })
     frame(60)
     b.data.corpseSize = 2 -- 上一幀已經還原過；之後別處出錯不能把舊值寫回去
     v.getX = function() error("boom") end
@@ -459,40 +463,37 @@ local MUTANTS = {
     { name = "倍率沒有下限", subs = { { "    scale = max(scale, MIN_SCALE)\n", "" } } },
     { name = "下限寫成 0.25", subs = { { "local MIN_SCALE = 0.3 ", "local MIN_SCALE = 0.25 " } } },
     { name = "倍率不看 FPS", subs = { { "local scale = 30 * getGameTime():getPhysicsSecondsSinceLastUpdate()", "local scale = 0.5" } } },
-    { name = "不看是不是駕駛", subs = { { "if v and v:isDriver(p) and", "if v and" } } },
-    { name = "不看車速", subs = { { " and v:getCurrentAbsoluteSpeedKmHour() >= MIN_SPEED", "" } } },
-    { name = "車速剛好 3 不算", subs = { { "KmHour() >= MIN_SPEED", "KmHour() > MIN_SPEED" } } },
-    { name = "不看引擎", subs = { { "    if not v:shouldCollideWithObjects() then return end -- 引擎沒開的車原版不推\n", "" } } },
-    { name = "不管拖著的車", subs = { { "            towed = v:getVehicleTowing()\n", "" } } },
-    { name = "放開拖車時不放掉", subs = { { "scale) else near[i * 2 + 1] = nil end", "scale) end" } } },
-    { name = "下車時不放掉", subs = { { "            near[i * 2] = nil\n", "" } } },
+    { name = "不看是不是駕駛", subs = { { "if v and v:isDriver(p) then", "if v then" } } },
+    { name = "不看車速", subs = { { "v:getCurrentAbsoluteSpeedKmHour() < MIN_SPEED or ", "" } } },
+    { name = "車速剛好 3 不算", subs = { { "KmHour() < MIN_SPEED", "KmHour() <= MIN_SPEED" } } },
+    { name = "不看引擎", subs = { { " or not v:shouldCollideWithObjects() then", " then" } } },
+    { name = "不管拖著的車", subs = { { "            if towed then soften(towed, scale) end\n", "" } } },
+    { name = "拖著的車看前車的車速", subs = { { "            soften(v, scale)\n", "            soften(v, scale)\n            if v:getCurrentAbsoluteSpeedKmHour() < MIN_SPEED then return end\n" } } },
     { name = "只看第一個本機玩家", subs = { { "for i = 0, getNumActivePlayers() - 1 do", "for i = 0, 0 do" } } },
     { name = "玩家還沒建好就出錯", subs = { { "local v = p and p:getVehicle()", "local v = p:getVehicle()" } } },
-    { name = "每幀都重掃", subs = { { "local RESCAN_TICKS = 10 ", "local RESCAN_TICKS = 1 " } } },
-    { name = "隔太久才重掃", subs = { { "local RESCAN_TICKS = 10 ", "local RESCAN_TICKS = 60 " } } },
-    { name = "換車不重掃", subs = { { "if c.v ~= v or c.x", "if c.x" } } },
-    { name = "x 換格不重掃", subs = { { "c.x ~= x or ", "" } } },
-    { name = "y 換格不重掃", subs = { { "c.y ~= y or ", "" } } },
-    { name = "換樓層不重掃", subs = { { "c.z ~= z or ", "" } } },
+    { name = "只看地面層", subs = { { "cell:getGridSquare(xx, yy, z)", "cell:getGridSquare(xx, yy, 0)" } } },
     { name = "半徑少一圈", subs = { { "/ 2 + 1.3)", "/ 2 + 0.3)" } } },
     { name = "半徑多一圈", subs = { { "/ 2 + 1.3)", "/ 2 + 2.3)" } } },
     { name = "半徑只看車寬", subs = { { "max(ext:x(), ext:z())", "ext:x()" } } },
-    { name = "掃格子的順序 x、y 對調", subs = {
-        { "for yy = y - r, y + r - 1 do\n        for xx = x - r, x + r - 1 do", "for xx = x - r, x + r - 1 do\n        for yy = y + r - 1, y - r, -1 do" } } },
+    { name = "先掃 y 再掃 x", subs = {
+        { "for yy = y - r, y + r - 1 do\n        for xx = x - r, x + r - 1 do", "for xx = x - r, x + r - 1 do\n        for yy = y - r, y + r - 1 do" } } },
+    { name = "y 由大到小", subs = { { "for yy = y - r, y + r - 1 do", "for yy = y + r - 1, y - r, -1 do" } } },
+    { name = "x 由大到小", subs = { { "for xx = x - r, x + r - 1 do", "for xx = x + r - 1, x - r, -1 do" } } },
     { name = "同一格由後往前", subs = { { "for j = 0, list:size() - 1 do", "for j = list:size() - 1, 0, -1 do" } } },
     { name = "不看是不是屍體", subs = { { 'if instanceof(body, "IsoDeadBody") then', "if body then" } } },
     { name = "不認識的 corpseSize 也算", subs = { { 'if size == nil or type(size) == "number" then', "if true then" } } },
+    { name = "不認識的 corpseSize 整具跳過", subs = { { "                        local data = body:getModData()\n", '                        local data = body:getModData()\n                        if type(data.corpseSize) == "string" then break end\n' } } },
     { name = "沒有欄位的屍體跳過", subs = { { 'if size == nil or type(size) == "number" then', 'if type(size) == "number" then' } } },
     { name = "不管原本的 corpseSize", subs = { { "(size or 1) * scale", "scale" } } },
-    { name = "不還原", subs = { { "                    data.corpseSize = size\n", "" } } },
-    { name = "還原成 1 而不是拿掉", subs = { { "                    data.corpseSize = size\n", "                    data.corpseSize = size or 1\n" } } },
+    { name = "不還原", subs = { { "                        data.corpseSize = size\n", "" } } },
+    { name = "還原成 1 而不是拿掉", subs = { { "                        data.corpseSize = size\n", "                        data.corpseSize = size or 1\n" } } },
     { name = "聲音多放一次", subs = { { "testCollisionWithCorpse(body, false)", "testCollisionWithCorpse(body, true)" } } },
     { name = "沒壓到也記", subs = { { "if wheels > 0 then", "if true then" } } },
     { name = "每次都記", subs = { { "if G.hits == 1 then", "if true then" } } },
     { name = "拿掉 pcall", subs = { { "local ok, err = pcall(tick)", "local ok, err = true, tick()" } } },
     { name = "出錯時不還原", subs = { { "        if held then held.corpseSize = heldSize end\n", "" } } },
-    { name = "出錯時不管有沒有在改", subs = { { "                    held = nil\n", "" } } },
-    { name = "出錯後不停用", subs = { { "        disabled = true\n        near = nil\n", "" } } },
+    { name = "出錯時不管有沒有在改", subs = { { "                        held = nil\n", "" } } },
+    { name = "出錯後不停用", subs = { { "        disabled = true\n", "" } } },
 }
 
 local function applySubs(src, subs)
@@ -507,6 +508,12 @@ local function applySubs(src, subs)
 end
 
 if arg and arg[1] == "--mutants" then
+    local baseChecks, baseFailures = runSuite(SOURCE, true)
+    print = realPrint
+    if baseFailures > 0 then
+        realPrint(string.format("沒有突變的套件就有 %d/%d 項轉紅，先修好再跑突變", baseFailures, baseChecks))
+        os.exit(1)
+    end
     local survived, broken = 0, 0
     for _, m in ipairs(MUTANTS) do
         local src, why = applySubs(SOURCE, m.subs)
