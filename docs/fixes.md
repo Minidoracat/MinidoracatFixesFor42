@@ -2773,11 +2773,11 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 
 | 項目 | 內容 |
 |------|------|
-| 檔案 | `client/Fixes/MDFX_CorpseBumpGuard.lua` |
+| 檔案 | `client/Fixes/MDFX_CorpseBumpGuard.lua`（`42.23.0-0.37.0` 起） |
 | 影響版本 | Build 42.23.0 實測（反編譯快照 `42.23.0-20261214`）；更早的版本沒有實測 |
 | 端 | 開車的那一端：多人客戶端與單人（專用伺服器不執行 `client/`，也不算這台車的物理） |
 | 類型 | 原版**推力跟著 FPS 變大**：每幀套用一次，大小寫死給 30 FPS |
-| 狀態 | **現役**（待發布） |
+| 狀態 | **現役**（`42.23.0-0.37.0` 起） |
 | 回報 | [issue #4](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/4) |
 
 ### 症狀
