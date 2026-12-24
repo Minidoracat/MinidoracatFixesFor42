@@ -10,12 +10,17 @@ MDFX_RecipeClipping — 多人遊戲裡，語言和伺服器不同的玩家讀�
 例：英文伺服器上的法文玩家讀了剪報，剪報用掉心力讀完，配方還是不會做。語言相同的玩家正常。
 
 【本補丁】只在伺服器（isServer()）
-- 讀完時（`learn`，由 MDFX_LiteratureCooldown 包住的 ISReadABook.complete 呼叫，不另包一層）：從剪報上的名稱找出配方代號，
-  先讓角色學會代號，再照原版跑完。原版結尾本來就會把已知配方送給玩家（ISReadABook.lua:373），不用自己送。
-- 玩家上線後補一次：已知配方裡有剪報留下的名稱就補上代號，再送給本人。以前白讀的不用重讀；已經有代號就不動，再登入不會重複加。
+- 讀完時（`learn`，由 MDFX_LiteratureCooldown 包住的 ISReadABook.complete 成功後呼叫，不另包一層）：從剪報上的名稱找出配方代號，
+  讓角色也學會代號，有新學到的就把已知配方送給本人（原版結尾那次在這之前就送了，ISReadABook.lua:373）。
+- 玩家上線後補一次：讀過剪報的角色，已知配方裡有剪報留下的名稱就補上代號，再送給本人。以前白讀的不用重讀；已經有代號就不動，
+  再登入不會重複加。沒讀過剪報的角色（原版 complete 會記在 getAlreadyReadBook，ISReadABook.lua:331）不看。
 - 名稱對照＝伺服器目前語言的名稱（含翻譯 MOD）＋原版各語言的名稱（MDFX_RecipeClippingNames.lua，腳本產生）。
   同一個名稱對到兩個以上的配方就不補，免得教錯。
 玩家端不用改，沒裝本 MOD 的玩家一樣受惠。
+
+【和原版的差異】
+伺服器不知道玩家用什麼語言，所以語言相同的玩家也會多記代號。能做的東西一樣；只有「教同樣配方的雜誌」會多一個已讀的勾
+（ISInventoryPane.lua:2619 看的是代號），那本雜誌教的他確實都會了。
 
 【時機】
 專用伺服器沒有玩家登入的 Lua 事件，所以每 CHECK_MS 看一次線上名單，新的角色物件第二次看到才補：
@@ -29,6 +34,9 @@ MDFX_RecipeClipping — 多人遊戲裡，語言和伺服器不同的玩家讀�
 官方讓剪報存配方代號（onCreateRecipeClipping 不再經 Translator），或判斷會不會做時不看語言。
 退場後仍要考慮舊剪報與舊角色身上留著的名稱。
 ]]
+
+-- 管理員 reloadlua 這個檔時不能再掛一次 OnTick；裝好才有值
+if MDFX_RecipeClipping then return end
 
 local CLIPPING = "Base.RecipeClipping"
 local CHECK_MS = 5000
@@ -66,7 +74,7 @@ end
 local function learnFromClipping(action)
     -- 原版這兩種情況不教配方（ISReadABook.lua:326、342）
     if action.forceStopped or action.isLiteratureRead or action.item:getFullType() ~= CLIPPING then return end
-    local names = action.item:getLearnedRecipes()
+    local names, added = action.item:getLearnedRecipes(), false
     if not names then return end
     for i = 0, names:size() - 1 do
         local code = codeFor(names:get(i))
@@ -74,13 +82,16 @@ local function learnFromClipping(action)
             MDFX_Guard.warnOnce("recipeClipping:unknown", "MDFX_RecipeClipping: " .. (code == false and "two or more recipes share the name on a clipping"
                 or "a clipping names a recipe that is not in the vanilla name list") .. "; left as is. Further cases not logged this session." .. DOC)
         elseif action.character:learnRecipe(code) then
+            added = true
             MDFX_Guard.warnOnce("recipeClipping:learned", "MDFX_RecipeClipping: taught " .. code
                 .. " by its recipe id because the clipping only stores the server-language name. Further cases not logged this session." .. DOC)
         end
     end
+    if added then sendSyncPlayerFields(action.character, 1) end -- PF_Recipes
 end
 
 local function backfill(player)
+    if not player:getAlreadyReadBook():contains(CLIPPING) then return end
     local known, codes, added = player:getKnownRecipes(), {}, 0
     for i = 0, known:size() - 1 do
         local code = codeFor(known:get(i))
@@ -95,16 +106,12 @@ local function backfill(player)
         .. " recipe(s) a returning character had read from clippings but could not use. Further characters not logged this session." .. DOC)
 end
 
-MDFX_RecipeClipping = {
-    learn = function(action) guarded("read a clipping", learnFromClipping, action) end,
-}
+local seen, lastAt = {}, nil -- seen：onlineID → { player, 看到幾次 }
 
-local seen, nextAt, installed = {}, 0, false -- seen：onlineID → { player, 看到幾次 }
-
-local function tick()
-    local now = GameTime.getServerTimeMills()
-    if now < nextAt then return end
-    nextAt = now + CHECK_MS
+local function poll()
+    local now = GameTime.getServerTimeMills() -- System.nanoTime：起點不定、可能是負的，只能拿來相減
+    if lastAt and now - lastAt < CHECK_MS then return end
+    lastAt = now
     local players, current = getOnlinePlayers(), {}
     for i = 0, players:size() - 1 do
         local player = players:get(i)
@@ -119,7 +126,13 @@ local function tick()
 end
 
 MDFX_Guard.onServer(function()
-    if installed then return end
-    installed = true
-    Events.OnTick.Add(tick)
+    if MDFX_RecipeClipping then return end
+    if not (GameTime and GameTime.getServerTimeMills and Translator and Translator.getRecipeName and getOnlinePlayers and sendSyncPlayerFields) then
+        MDFX_Guard.warnOnce("recipeClipping:shape", "MDFX_RecipeClipping NOT installed: engine API shape changed; re-check docs/fixes.md." .. DOC)
+        return
+    end
+    MDFX_RecipeClipping = {
+        learn = function(action) guarded("read a clipping", learnFromClipping, action) end,
+    }
+    Events.OnTick.Add(function() guarded("look at who is online", poll, nil) end)
 end)

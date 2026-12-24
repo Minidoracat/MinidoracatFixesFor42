@@ -11,8 +11,9 @@ MDFX_NotebookLock — 多人遊戲裡鎖上的筆記本，離開自己手上就�
 多人遊戲鎖上的筆記本，放進箱子或重新登入後就沒鎖了，任何人都能改。單人正常存檔，不受影響。
 
 【本補丁】只在多人遊戲的玩家端（isClient()）
-- 按「確定」：鎖定狀態和開窗時不同，就送一則指令給伺服器，由伺服器設定（ISUIWriteJournal.onClick）。
-- 按「取消」、關掉視窗、動作被打斷（走開）：把自己那份還原成開窗時的樣子（都會走 ISUIWriteJournal.destroy）。
+- 視窗因為按「確認」而關閉：鎖定狀態和開窗時不同，就送一則指令給伺服器，由伺服器設定。
+- 因為別的原因關閉（「取消」、關掉視窗、走開）：把自己那份還原成開窗時的樣子。兩種都會走 ISUIWriteJournal.destroy。
+- 唯讀的本子沒有鎖頭按鈕，原版用手把打開會出錯（ISUIWriteJournal.lua:125-127）；鎖會留著之後，更常看到別人鎖上的本子，這裡一起接住。
 - 空白證件那類一寫就鎖死的物品（ItemTag.LOCK_ON_WRITE）不處理，照原版。
 - 出錯記一行，原版的按鈕照樣動作。
 
@@ -48,35 +49,43 @@ local function remember(window)
 end
 
 local function restore(window)
-    if window.MDFX_lockedBy ~= nil then window.notebook:setLockedBy(window.MDFX_lockedBy or nil) end
+    if window.MDFX_lockedBy == nil then return end
+    window.notebook:setLockedBy(window.MDFX_lockedBy or nil)
+    window.MDFX_lockedBy = nil -- 同一個視窗會關兩次（動作結束時再關一次）
 end
 
 local function report(window)
     local before, now = window.MDFX_lockedBy, window.notebook:getLockedBy() or false
+    window.MDFX_lockedBy = nil
     if before == nil or before == now then return end
-    G.sent = G.sent + 1
-    sendClientCommand(window.character, MODULE, COMMAND, { id = window.notebook:getID(), lock = now ~= false })
+    G.sent = G.sent + 1 -- 序號：指令不保證照順序到，伺服器靠它略過晚到的舊指令
+    sendClientCommand(window.character, MODULE, COMMAND, { id = window.notebook:getID(), lock = now ~= false, n = G.sent })
 end
 
 local installed = false
 Events.OnGameStart.Add(function()
     if installed or not isClient() then return end
     local cls = ISUIWriteJournal
-    if not (type(cls) == "table" and type(cls.onClick) == "function" and type(cls.destroy) == "function" and ItemTag and ItemTag.LOCK_ON_WRITE) then
+    if not (type(cls) == "table" and type(cls.onClick) == "function" and type(cls.destroy) == "function"
+        and type(cls.setJoypadButtons) == "function" and ItemTag and ItemTag.LOCK_ON_WRITE) then
         say("NOT installed: vanilla journal window shape changed; re-check docs/fixes.md.")
         return
     end
     installed = true
-    local onClick, destroy = cls.onClick, cls.destroy
+    local onClick, destroy, setJoypadButtons = cls.onClick, cls.destroy, cls.setJoypadButtons
     cls.onClick = function(self, button, ...)
         local pressed = button.internal -- 原版按下後會把鎖頭換成另一種
         if pressed == "LOCKBOOK" or pressed == "UNLOCKBOOK" then guarded(remember, self) end
-        if pressed == "OK" then self.MDFX_confirmed = true end
+        self.MDFX_confirming = pressed == "OK" -- 其他 MOD 可能擋下「確認」、視窗還開著，所以等真的關窗才算數
         onClick(self, button, ...)
-        if pressed == "OK" then guarded(report, self) end
+        self.MDFX_confirming = nil
     end
     cls.destroy = function(self, ...)
-        if not self.MDFX_confirmed then guarded(restore, self) end
+        guarded(self.MDFX_confirming and report or restore, self)
         return destroy(self, ...)
+    end
+    cls.setJoypadButtons = function(self, ...)
+        if self.locked and not self.lockButton then self.lockButton = { internal = "LOCKBOOK" } end -- 走原版自己寫的唯讀分支（:136-137）
+        return setJoypadButtons(self, ...)
     end
 end)

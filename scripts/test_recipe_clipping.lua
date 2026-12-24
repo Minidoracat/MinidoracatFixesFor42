@@ -69,9 +69,9 @@ local function newItem(type, recipes)
 end
 local function clipping(name) return newItem("Base.RecipeClipping", { name }) end
 
--- known＝伺服器存的已知配方；client＝玩家端手上的（登入時整份帶下去，之後只靠同步）
-local function newPlayer(id, known)
-    local p = { _class = "IsoPlayer", known = list(known or {}), client = list({}), books = list({}) }
+-- known＝伺服器存的已知配方；client＝玩家端手上的（登入時整份帶下去，之後只靠同步）；books＝讀過的書刊（給了 known 就當讀過剪報）
+local function newPlayer(id, known, books)
+    local p = { _class = "IsoPlayer", known = list(known or {}), client = list({}), books = list(books or { known and "Base.RecipeClipping" }) }
     for _, r in ipairs(p.known.items) do p.client:add(r) end
     function p:getKnownRecipes() return self.known end
     function p:learnRecipe(r)
@@ -141,6 +141,11 @@ local function runSuite(srcs, quiet)
         local ok, ret = pcall(ISReadABook.complete, a)
         if not (ok and ret == true) then check("complete 正常跑完、回 true", false, ret) end
     end
+    local function syncs(mask) -- 送過幾次這個欄位組合：7＝原版讀完那次，1＝本修復送的
+        local n = 0
+        for _, s in ipairs(W.synced) do if s.mask == mask then n = n + 1 end end
+        return n
+    end
     local function tick(ms)
         W.now = W.now + ms
         for _, fn in ipairs(W.ticks) do fn() end
@@ -165,12 +170,14 @@ local function runSuite(srcs, quiet)
     loadFix()
     p = newPlayer(1)
     read(p, clipping("Prepare Sushi"))
-    check("2 法文玩家讀完就會做，只靠原版那一次同步", p:canMake("MakeSushi", FR) and #W.synced == 1 and W.synced[1].mask == 7, #W.synced)
+    check("2 法文玩家讀完就會做：原版同步一次、本修復再送一次", p:canMake("MakeSushi", FR) and #W.synced == 2 and syncs(7) == 1 and syncs(1) == 1
+        and W.synced[2].player == p, #W.synced)
     check("2 原版學到的名稱照留、代號只加一次", count(p.known, "Prepare Sushi") == 1 and count(p.known, "MakeSushi") == 1 and p.known:size() == 2)
     check("2 其他配方不受影響", not p:canMake("MakePizza", FR))
     read(p, clipping("Prepare Sushi"))
+    check("2 重讀：不重複加、只有原版的同步", p.known:size() == 2 and syncs(7) == 2 and syncs(1) == 1, p.known:size())
     read(p, clipping("Prepare Pizza"))
-    check("2 重讀不重複加、別張剪報照補", p.known:size() == 4 and count(p.known, "MakePizza") == 1, p.known:size())
+    check("2 別張剪報照補", p.known:size() == 4 and count(p.known, "MakePizza") == 1, p.known:size())
     check("2 診斷一行、帶代號、不寫原版 <檔名>.lua:<行號>", mine() == 1 and S.printed("taught MakeSushi") and S.printed("See docs/fixes.md MDFX_RecipeClipping")
         and not S.printed(".lua:"), table.concat(S.prints, " | "))
     reset(true, FR)
@@ -194,8 +201,7 @@ local function runSuite(srcs, quiet)
         if n > 1 then shared = shared + 1 expected = nil end
         p = newPlayer(1)
         read(p, clipping(name))
-        local learned = p.known.items[1] ~= name and p.known.items[1] or nil
-        if learned ~= expected or p.known:size() > 2 then wrong[#wrong + 1] = name end
+        if p.known.items[2] ~= expected or p.known:size() > 2 then wrong[#wrong + 1] = name end
     end
     check("3 名稱表逐個名稱：" .. total .. " 個裡 " .. shared .. " 個同名不補、其餘補對", total > 400 and shared > 0 and #wrong == 0, table.concat(wrong, " | "))
 
@@ -237,9 +243,23 @@ local function runSuite(srcs, quiet)
     check("5 沒有配方的剪報：不炸、不印", p.known:size() == 0 and mine() == 0, table.concat(S.prints, " | "))
     read(p, clipping("Some Mod Recipe"))
     check("5 不認得的名稱：照原版、印一行", p.known:size() == 1 and mine() == 1 and S.printed("not in the vanilla name list"))
+    reset(true)
+    loadFix()
     p = newPlayer(1)
     read(p, clipping("MakeSushi"))
-    check("5 剪報存的已經是代號：只有一筆、認得", p.known:size() == 1 and p.known:contains("MakeSushi") and S.printed("taught MakeSushi"))
+    check("5 剪報存的已經是代號：原版就教了，不重複加、不多送、不印", p.known:size() == 1 and p.known:contains("MakeSushi") and syncs(1) == 0 and mine() == 0)
+    for _, how in ipairs({ "擋下", "拋錯" }) do
+        reset(true)
+        ISReadABook.complete = function() -- 比本修復早包的其他 MOD
+            if how == "拋錯" then error("boom inner") end
+            return false
+        end
+        loadFix()
+        p = newPlayer(1)
+        local ok, ret = pcall(ISReadABook.complete, setmetatable({ character = p, item = clipping("Prepare Sushi") }, ISReadABook))
+        check("5 其他 MOD " .. how .. "這次閱讀：不教，結果原樣傳出去", p.known:size() == 0 and #W.synced == 0
+            and (how == "擋下" and ok and ret == false or not ok and tostring(ret):find("boom inner", 1, true) ~= nil), tostring(ret))
+    end
 
     -- 6 登入後補一次 ───────────────────────────────────────────────
     reset(true)
@@ -256,8 +276,10 @@ local function runSuite(srcs, quiet)
     check("6 第二次看到：補上兩個、同名的不補，送給本人一次", p.known:size() == 6 and p:canMake("MakeSushi", FR) and p:canMake("MakePizza", FR)
         and not p:canMake("MakePieDough", FR) and #W.synced == 1 and W.synced[1].mask == 1, p.known:size())
     check("6 診斷一行、帶數量", mine() == 1 and S.printed("added 2 recipe"), table.concat(S.prints, " | "))
+    p.known:add("Make Cake Batter") -- 只看一次：之後才出現的名稱不補
     for _ = 1, 5 do tick(5000) end
-    check("6 之後不再動", p.known:size() == 6 and #W.synced == 1)
+    check("6 之後不再動", p.known:size() == 7 and #W.synced == 1, p.known:size())
+    table.remove(p.known.items)
     W.online = {}
     tick(5000)
     local again = newPlayer(3, p.known.items)
@@ -268,6 +290,23 @@ local function runSuite(srcs, quiet)
     W.online = { next_, newPlayer(4, { "R1" }) }
     for _ = 1, 3 do tick(5000) end
     check("6 同一個編號換成別的角色：重新看一次", next_.known:contains("MakeSushi") and #W.synced == 2, #W.synced)
+    local never = newPlayer(5, { "Prepare Sushi" }, { "Base.CookingMag1" })
+    W.online = { never }
+    for _ = 1, 3 do tick(5000) end
+    check("6 沒讀過剪報的角色：不看", never.known:size() == 1 and #W.synced == 2)
+    assert(load(srcs.fix, "=MDFX_RecipeClipping.lua"))()
+    S.fireBoot()
+    check("6 重載檔案：不多掛 OnTick", #W.ticks == 1, #W.ticks)
+    reset(true)
+    loadFix()
+    W.now = -9000000 -- System.nanoTime 的起點不定，可能是負的
+    p = newPlayer(1, { "Prepare Sushi" })
+    W.online = { p }
+    tick(5000)
+    tick(4000)
+    check("6 時鐘是負的：間隔照算", W.polls == 1, W.polls)
+    tick(1000)
+    check("6 時鐘是負的：照補", p.known:contains("MakeSushi") and W.polls == 2, W.polls)
 
     -- 7 出錯 ───────────────────────────────────────────────────────
     reset(true)
@@ -279,12 +318,24 @@ local function runSuite(srcs, quiet)
     check("7 查名稱出錯：照原版學名稱、印一次、帶原因", p.known:size() == 1 and mine() == 1 and S.printed("boom name"), table.concat(S.prints, " | "))
     reset(true)
     loadFix()
-    local bad = newPlayer(1)
+    local bad = newPlayer(1, {})
     bad.getKnownRecipes = function() error("boom known") end
     p = newPlayer(2, { "Prepare Sushi" })
     W.online = { bad, p }
     local ok = pcall(function() for _ = 1, 3 do tick(5000) end end)
     check("7 一個角色出錯：不影響下一個、印一次", ok and p.known:contains("MakeSushi") and S.printCount("boom known") == 1, table.concat(S.prints, " | "))
+    getOnlinePlayers = function() error("boom online") end
+    ok = pcall(function() for _ = 1, 3 do tick(5000) end end)
+    check("7 取線上名單出錯：不外洩、印一次", ok and S.printCount("boom online") == 1, table.concat(S.prints, " | "))
+    for _, name in ipairs({ "GameTime", "Translator", "getOnlinePlayers", "sendSyncPlayerFields" }) do
+        reset(true)
+        local keep = _G[name]
+        _G[name] = nil
+        loadFix()
+        check("7 引擎少了 " .. name .. "：印一行 NOT installed、不掛 OnTick、不教", S.printCount("NOT installed") == 1 and #W.ticks == 0 and MDFX_RecipeClipping == nil,
+            table.concat(S.prints, " | "))
+        _G[name] = keep
+    end
     reset(true)
     assert(load(srcs.cooldown, "=MDFX_LiteratureCooldown.lua"))()
     p = newPlayer(1)
@@ -295,8 +346,17 @@ local function runSuite(srcs, quiet)
 end
 
 local MUTANTS = {
-    { name = "complete 不呼叫 learn", file = "cooldown", from = "if MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end", to = "" },
-    { name = "不看 learn 有沒有載入", file = "cooldown", from = "if MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end", to = "MDFX_RecipeClipping.learn(self)" },
+    { name = "complete 不呼叫 learn", file = "cooldown", from = "if done and MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end", to = "" },
+    { name = "不看 learn 有沒有載入", file = "cooldown", from = "if done and MDFX_RecipeClipping then", to = "if done then" },
+    { name = "原函式沒成功也教", file = "cooldown", from = "if done and MDFX_RecipeClipping then", to = "if MDFX_RecipeClipping then" },
+    { name = "原函式之前就教", file = "cooldown", from = "local done = originals.complete(self)", to = "if MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end local done = originals.complete(self)" },
+    { name = "讀完不送同步", file = "fix", from = "if added then sendSyncPlayerFields(action.character, 1) end", to = "" },
+    { name = "讀完沒新學也送", file = "fix", from = "if added then sendSyncPlayerFields(action.character, 1) end", to = "sendSyncPlayerFields(action.character, 1)" },
+    { name = "沒讀過剪報也補", file = "fix", from = "if not player:getAlreadyReadBook():contains(CLIPPING) then return end", to = "" },
+    { name = "不驗引擎形狀", file = "fix", from = "if not (GameTime and GameTime.getServerTimeMills and Translator and Translator.getRecipeName and getOnlinePlayers and sendSyncPlayerFields) then", to = "if false then" },
+    { name = "OnTick 不包 pcall", file = "fix", from = 'guarded("look at who is online", poll, nil)', to = "poll()" },
+    { name = "時鐘和 0 比", file = "fix", from = "if lastAt and now - lastAt < CHECK_MS then", to = "if now - (lastAt or 0) < CHECK_MS then" },
+    { name = "重載檔案重複掛", file = "fix", from = "if MDFX_RecipeClipping then return end\n\nlocal CLIPPING", to = "MDFX_RecipeClipping = nil\nlocal CLIPPING" },
     { name = "同名取第一個", file = "fix", from = "map[text] = false", to = "" },
     { name = "同名取最後一個", file = "fix", from = "map[text] = false", to = "map[text] = code" },
     { name = "不加目前語言的名稱", file = "fix", from = "add(Translator.getRecipeName(code), code)", to = "" },
@@ -308,16 +368,16 @@ local MUTANTS = {
     { name = "不看有沒有配方清單", file = "fix", from = "if not names then return end", to = "" },
     { name = "讀剪報不包 pcall", file = "fix", from = "local ok, err = pcall(fn, arg)", to = "local ok, err = true, fn(arg)" },
     { name = "讀剪報不補代號", file = "fix", from = "elseif action.character:learnRecipe(code) then", to = "elseif false then" },
-    { name = "名單不節流", file = "fix", from = "if now < nextAt then return end", to = "" },
+    { name = "名單不節流", file = "fix", from = "if lastAt and now - lastAt < CHECK_MS then return end", to = "" },
     { name = "第一次看到就補", file = "fix", from = "if st.times == 2 then", to = "if st.times == 1 then" },
-    { name = "每次都檢查", file = "fix", from = "if st.times == 2 then", to = "if st.times >= 2 then player.known:size() end if st.times == 3 then" },
+    { name = "每次都檢查", file = "fix", from = "if st.times == 2 then", to = "if st.times >= 2 then" },
     { name = "不認換了角色物件", file = "fix", from = "if not st or st.player ~= player then", to = "if not st then" },
     { name = "不記住看過誰", file = "fix", from = "    seen = current\n", to = "" },
     { name = "沒補到也送同步", file = "fix", from = "if added == 0 then return end", to = "" },
     { name = "補了不送同步", file = "fix", from = "sendSyncPlayerFields(player, 1) -- PF_Recipes", to = "" },
     { name = "同步送錯欄位", file = "fix", from = "sendSyncPlayerFields(player, 1) -- PF_Recipes", to = "sendSyncPlayerFields(player, 2)" },
     { name = "補登入的不補", file = "fix", from = "if player:learnRecipe(codes[i]) then added = added + 1 end", to = "" },
-    { name = "重複掛 OnTick", file = "fix", from = "    if installed then return end\n", to = "" },
+    { name = "重複掛 OnTick", file = "fix", from = "    if MDFX_RecipeClipping then return end\n", to = "" },
     { name = "MDFX_Guard 拆掉 isServer() 閘門", file = "guard", from = 'if type(isServer) == "function" and isServer() then', to = "if true then" },
     { name = "MDFX_Guard 拆掉診斷節流", file = "guard", from = "if warned[key] then", to = "if false then" },
 }

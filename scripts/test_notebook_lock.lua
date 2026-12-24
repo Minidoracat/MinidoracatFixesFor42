@@ -98,7 +98,11 @@ local function runSuite(srcs, quiet)
         JoypadState = { players = {} }
         ISCollapsableWindowJoypad = {}
         function ISCollapsableWindowJoypad:derive(type)
-            local cls = { Type = type, setVisible = function() end, removeFromUIManager = function() end }
+            local cls = { Type = type, setVisible = function() end, removeFromUIManager = function() end, joypadIndex = 1 }
+            function cls:clearJoypadFocus() end
+            function cls:restoreJoypadFocus() end
+            function cls:insertNewListOfButtons(row) self.joypadButtonsY[#self.joypadButtonsY + 1] = row end
+            function cls:insertNewLineOfButtons(button) self:insertNewListOfButtons({ button }) end
             cls.__index = cls
             return cls
         end
@@ -151,12 +155,12 @@ local function runSuite(srcs, quiet)
     press(w, "OK")
     local s = W.sent[1] or { args = {} }
     check("2 按確定：送一則上鎖、帶物品編號、不帶名稱", #W.sent == 1 and s.player == alice and s.module == "MinidoracatFixes" and s.command == "notebookLock"
-        and s.args.id == 11 and s.args.lock == true and s.args.name == nil, #W.sent)
+        and s.args.id == 11 and s.args.lock == true and s.args.n == 1 and s.args.name == nil, #W.sent)
     check("2 按確定：自己那份維持鎖上、原版的收尾只跑一次", it.lockedBy == "alice" and W.clicks == 1)
     w = open(it)
     press(w)
     press(w, "OK")
-    check("2 自己解鎖：送一則解鎖", #W.sent == 2 and W.sent[2].args.lock == false and it.lockedBy == nil)
+    check("2 自己解鎖：送一則解鎖、序號往上加", #W.sent == 2 and W.sent[2].args.lock == false and W.sent[2].args.n == 2 and it.lockedBy == nil)
 
     client()
     it = newItem(12)
@@ -189,6 +193,56 @@ local function runSuite(srcs, quiet)
     w = open(it)
     press(w, "CANCEL")
     check("3 沒按鎖頭：取消不動物品", it.lockedBy == "changed elsewhere")
+    it = newItem(12)
+    w = open(it)
+    press(w)
+    w:close()
+    it.lockedBy = "changed elsewhere"
+    w:destroy()
+    check("3 視窗關第二次：不再還原一次", it.lockedBy == "changed elsewhere")
+
+    for _, how in ipairs({ "擋下", "拋錯" }) do
+        client("client", true)
+        local vanilla = ISUIWriteJournal.onClick
+        ISUIWriteJournal.onClick = function(self, button) -- 比本修復早包的其他 MOD：內容不合就不讓「確認」過
+            if button.internal == "OK" then
+                if how == "拋錯" then error("boom inner") end
+                return
+            end
+            return vanilla(self, button)
+        end
+        run("client")
+        fire(Events.OnGameStart)
+        it = newItem(15)
+        w = open(it)
+        press(w)
+        local ok = pcall(press, w, "OK")
+        check("3 其他 MOD " .. how .. "「確認」、視窗還開著：不送、不遮蔽錯誤", #W.sent == 0 and ok == (how == "擋下"))
+        press(w, "CANCEL")
+        check("3 其他 MOD " .. how .. "「確認」後按取消：照樣還原", it.lockedBy == nil and #W.sent == 0)
+        if how == "擋下" then
+            w = open(it)
+            press(w)
+            press(w, "OK")
+            w:destroy()
+            check("3 其他 MOD 擋下「確認」後走開：照樣還原", it.lockedBy == nil and #W.sent == 0)
+        end
+    end
+
+    client("client", true)
+    local function readOnly(noButton) -- 別人鎖上的本子：原版不建鎖頭按鈕
+        w = open(newItem(16, { lockedBy = "bob" }))
+        w.locked, w.previousPage, w.nextPage = true, stubUI(), stubUI()
+        if noButton then w.lockButton = nil end
+        return pcall(w.setJoypadButtons, w, { player = 0 })
+    end
+    check("4 原版：手把打開唯讀的本子會出錯", readOnly(true) == false)
+    client()
+    check("4 手把打開唯讀的本子：不出錯、可以翻頁", readOnly(true) and #w.joypadButtonsY == 3 and w.joypadButtonsY[3][2] == w.nextPage)
+    w = open(newItem(16))
+    w.deleteButton = stubUI()
+    local button = w.lockButton
+    check("4 手把打開可以寫的本子：照原版", pcall(w.setJoypadButtons, w, { player = 0 }) and w.lockButton == button and w.joypadButtonsY[3][2] == button)
 
     client()
     it = newItem(13, { lockOnWrite = true })
@@ -211,11 +265,15 @@ local function runSuite(srcs, quiet)
         press(w, "OK")
     end
     check("5 自己的部分出錯：原版照跑、印一次", W.clicks == 2 and it.lockedBy == "alice" and printed("boom id") == 1, table.concat(W.prints, " | "))
-    reset("client")
-    ISUIWriteJournal.destroy = nil
-    run("client")
-    fire(Events.OnGameStart)
-    check("5 形狀不符：印 NOT installed、不建假的", printed("NOT installed") == 1 and ISUIWriteJournal.destroy == nil)
+    for _, name in ipairs({ "onClick", "destroy", "setJoypadButtons", "LOCK_ON_WRITE" }) do
+        reset("client")
+        local from = name == "LOCK_ON_WRITE" and ItemTag or ISUIWriteJournal
+        from[name] = nil
+        local destroy = ISUIWriteJournal.destroy
+        run("client")
+        fire(Events.OnGameStart)
+        check("5 少了 " .. name .. "：印 NOT installed、什麼都不包", printed("NOT installed") == 1 and from[name] == nil and ISUIWriteJournal.destroy == destroy)
+    end
     client()
     local wrapped = ISUIWriteJournal.onClick
     fire(Events.OnGameStart)
@@ -242,50 +300,73 @@ local function runSuite(srcs, quiet)
     check("6 伺服器：只登記一次", #Events.OnClientCommand.fns == 1, #Events.OnClientCommand.fns)
     run("server")
     check("6 重載檔案：不重複登記", #Events.OnClientCommand.fns == 1)
+    for _, name in ipairs({ "LOCK_ON_WRITE", "EditItem" }) do
+        reset("server")
+        if name == "EditItem" then Capability.EditItem = nil else ItemTag.LOCK_ON_WRITE = nil end
+        run("guard")
+        run("server")
+        fire(Events.OnGameBoot)
+        check("6 引擎少了 " .. name .. "：印一行 NOT installed、不登記", printed("NOT installed") == 1 and #Events.OnClientCommand.fns == 0)
+    end
+    server()
     local item, other = newItem(21), newItem(22, { lockedBy = "bob" })
     local a, b, admin = newPlayer("alice", 3, { item, other }), newPlayer("bob", 4, { item }), newPlayer("boss", 5, { other, item }, true)
-    send(a, { id = 21, lock = true, name = "bob", lockedBy = "bob" })
+    send(a, { id = 21, lock = true, n = 1, name = "bob", lockedBy = "bob" })
     check("7 上鎖：鎖主填寄件者，不看指令帶來的名稱", item.lockedBy == "alice" and printed("stored a notebook lock change") == 1)
-    send(b, { id = 21, lock = false })
+    send(b, { id = 21, lock = false, n = 5 })
     check("7 別人解鎖：拒絕、記一行", item.lockedBy == "alice" and refused("locked by another player") == 1 and printed('player="bob"') == 1)
-    send(b, { id = 21, lock = true })
+    send(b, { id = 21, lock = true, n = 6 })
     check("7 別人改鎖成自己的：拒絕", item.lockedBy == "alice" and refused("locked by another player") == 2)
-    send(a, { id = 21, lock = false })
+    send(a, { id = 21, lock = false, n = 2 })
     check("7 本人解鎖", item.lockedBy == nil)
-    send(a, { id = 22, lock = false })
+    send(a, { id = 22, lock = false, n = 3 })
     check("7 物品在自己身上、鎖是別人的：拒絕", other.lockedBy == "bob")
-    send(admin, { id = 22, lock = false })
+    send(admin, { id = 22, lock = false, n = 1 })
     check("7 有權限的管理員可以解鎖", other.lockedBy == nil)
     check("7 照做的只記第一次、訊息帶條目名", printed("stored a notebook lock change") == 1 and printed("See docs/fixes.md MDFX_NotebookLock") == #W.prints)
+
+    server()
+    item, other = newItem(21), newItem(22)
+    a = newPlayer("alice", 3, { item, other })
+    send(a, { id = 21, lock = true, n = 2 })
+    send(a, { id = 21, lock = false, n = 1 })
+    check("7 解鎖比後來的上鎖晚到：略過、不當成拒絕", item.lockedBy == "alice" and printed("refused") == 0)
+    send(a, { id = 22, lock = true, n = 1 })
+    check("7 序號一件一件分開算：另一本照做", other.lockedBy == "alice")
+    a = newPlayer("alice", 3, { item, other })
+    send(a, { id = 21, lock = false, n = 1 })
+    check("7 重新登入後序號從頭算", item.lockedBy == nil)
 
     server()
     local far, book, card = newItem(31), newItem(32, { write = false }), newItem(33, { lockOnWrite = true })
     local bag = newItem(34, { class = "InventoryItem" })
     a = newPlayer("alice", 3, { book, card, bag })
-    send(a, { id = 31, lock = true })
+    send(a, { id = 31, lock = true, n = 1 })
     check("8 不在自己身上：不做", far.lockedBy == nil and refused("not carried by this player") == 1)
-    send(a, { id = 32, lock = true })
-    send(a, { id = 33, lock = true })
-    send(a, { id = 34, lock = true })
+    send(a, { id = 32, lock = true, n = 2 })
+    send(a, { id = 33, lock = true, n = 3 })
+    send(a, { id = 34, lock = true, n = 4 })
     check("8 不能書寫的、空白證件、不是紙本：不做", book.lockedBy == nil and card.lockedBy == nil and bag.lockedBy == nil and refused("not a notebook") == 3)
     server()
-    for _, bad in ipairs({ { lock = true }, { id = "31", lock = true }, { id = 31 }, { id = 31, lock = 1 } }) do send(newPlayer("x" .. tostring(bad), 9), bad) end
+    for _, bad in ipairs({ { lock = true, n = 1 }, { id = "31", lock = true, n = 1 }, { id = 31, n = 1 }, { id = 31, lock = 1, n = 1 }, { id = 31, lock = true } }) do
+        send(newPlayer("x" .. tostring(bad), 9), bad)
+    end
     send(newPlayer("y", 8), nil)
-    check("8 壞參數：不丟錯、記原因", refused("bad arguments") == 5, table.concat(W.prints, " | "))
+    check("8 壞參數：不丟錯、記原因", refused("bad arguments") == 6, table.concat(W.prints, " | "))
     server()
     a = newPlayer("alice", 3, { item })
     item.lockedBy = nil
-    send(a, { id = 21, lock = true }, "other")
-    send(a, { id = 21, lock = true }, nil, "OtherMod")
-    send(nil, { id = 21, lock = true })
+    send(a, { id = 21, lock = true, n = 1 }, "other")
+    send(a, { id = 21, lock = true, n = 1 }, nil, "OtherMod")
+    send(nil, { id = 21, lock = true, n = 1 })
     check("8 別的指令、別的模組、沒有玩家：不理會", item.lockedBy == nil and #W.prints == 0)
-    for _ = 1, 20 do send(a, { id = 99, lock = true }) end
-    send(b, { id = 99, lock = true })
+    for _ = 1, 20 do send(a, { id = 99, lock = true, n = 1 }) end
+    send(b, { id = 99, lock = true, n = 1 })
     check("8 一個人洗版：5 行加 1 行上限；別人照記", refused("not carried") == 6 and printed("reached LOG_LIMIT") == 1 and #W.prints == 7, #W.prints)
     server()
     a = newPlayer("alice", 3)
     a.getInventory = function() error("boom inv") end
-    local ok = pcall(send, a, { id = 1, lock = true })
+    local ok = pcall(send, a, { id = 1, lock = true, n = 1 })
     check("8 內部出錯：不外洩、記原因", ok and refused("error: ") == 1 and printed("boom inv") == 1)
 
     return checks, failures
@@ -295,17 +376,25 @@ local MUTANTS = {
     { name = "單人也裝", file = "client", from = "if installed or not isClient() then return end", to = "if installed then return end" },
     { name = "重複安裝", file = "client", from = "if installed or not isClient() then return end", to = "if not isClient() then return end" },
     { name = "重載檔案重包", file = "client", from = "if MDFX_NotebookLock then return end", to = "" },
-    { name = "不驗形狀", file = "client", from = 'type(cls.destroy) == "function" and ', to = "" },
+    { name = "不驗 onClick", file = "client", from = 'type(cls.onClick) == "function" and ', to = "" },
+    { name = "不驗 destroy", file = "client", from = 'type(cls.destroy) == "function"\n        and ', to = "" },
+    { name = "不驗 setJoypadButtons", file = "client", from = 'type(cls.setJoypadButtons) == "function" and ', to = "" },
+    { name = "不驗 LOCK_ON_WRITE", file = "client", from = "ItemTag and ItemTag.LOCK_ON_WRITE) then", to = "true) then" },
+    { name = "手把唯讀不補", file = "client", from = "if self.locked and not self.lockButton then self.lockButton", to = "if false then self.lockButton" },
+    { name = "手把連可以寫的也換掉", file = "client", from = "if self.locked and not self.lockButton then", to = "if true then" },
+    { name = "序號不加", file = "client", from = "G.sent = G.sent + 1", to = "G.sent = 1" },
+    { name = "還原後不清掉", file = "client", from = "    window.MDFX_lockedBy = nil -- 同", to = "    -- 同" },
     { name = "不記開窗時的鎖", file = "client", from = 'then guarded(remember, self) end', to = "then end" },
     { name = "每次按鎖頭都重記", file = "client", from = "window.MDFX_lockedBy == nil and not window.notebook", to = "not window.notebook" },
     { name = "空白證件也處理", file = "client", from = " and not window.notebook:hasTag(ItemTag.LOCK_ON_WRITE)", to = "" },
     { name = "沒鎖和沒按過分不清", file = "client", from = "window.MDFX_lockedBy = window.notebook:getLockedBy() or false", to = "window.MDFX_lockedBy = window.notebook:getLockedBy()" },
-    { name = "取消不還原", file = "client", from = "if not self.MDFX_confirmed then guarded(restore, self) end", to = "" },
-    { name = "確定也還原", file = "client", from = "if not self.MDFX_confirmed then guarded(restore, self) end", to = "guarded(restore, self)" },
-    { name = "沒按過鎖頭也還原", file = "client", from = "if window.MDFX_lockedBy ~= nil then window.notebook", to = "if true then window.notebook" },
+    { name = "取消不還原", file = "client", from = "guarded(self.MDFX_confirming and report or restore, self)", to = "if self.MDFX_confirming then guarded(report, self) end" },
+    { name = "確定也還原", file = "client", from = "guarded(self.MDFX_confirming and report or restore, self)", to = "guarded(restore, self)" },
+    { name = "按下確定就算數", file = "client", from = 'self.MDFX_confirming = pressed == "OK" --', to = 'self.MDFX_confirming = self.MDFX_confirming or pressed == "OK" --' },
+    { name = "確定沒關窗也記著", file = "client", from = "        self.MDFX_confirming = nil\n", to = "" },
+    { name = "沒按過鎖頭也還原", file = "client", from = "if window.MDFX_lockedBy == nil then return end", to = "" },
     { name = "還原寫成 false", file = "client", from = "setLockedBy(window.MDFX_lockedBy or nil)", to = "setLockedBy(window.MDFX_lockedBy)" },
-    { name = "確定不送", file = "client", from = 'if pressed == "OK" then guarded(report, self) end', to = "" },
-    { name = "取消也送", file = "client", from = 'if pressed == "OK" then guarded(report, self) end', to = "guarded(report, self)" },
+    { name = "取消也送", file = "client", from = "guarded(self.MDFX_confirming and report or restore, self)", to = "guarded(report, self)" },
     { name = "沒變也送", file = "client", from = "if before == nil or before == now then return end", to = "if before == nil then return end" },
     { name = "沒按過鎖頭也送", file = "client", from = "if before == nil or before == now then return end", to = "if before == now then return end" },
     { name = "上鎖解鎖送反", file = "client", from = "lock = now ~= false", to = "lock = now == false" },
@@ -321,6 +410,12 @@ local MUTANTS = {
     { name = "不驗參數表", file = "server", from = 'type(args) ~= "table" or ', to = "" },
     { name = "不驗編號", file = "server", from = 'type(args.id) ~= "number" or ', to = "" },
     { name = "不驗鎖定值", file = "server", from = ' or type(args.lock) ~= "boolean"', to = "" },
+    { name = "不驗序號", file = "server", from = ' or type(args.n) ~= "number"', to = "" },
+    { name = "不看序號", file = "server", from = "if args.n <= (mine.done[id] or 0) then return end", to = "" },
+    { name = "不記序號", file = "server", from = "    mine.done[id] = args.n\n", to = "" },
+    { name = "序號不分物品", file = "server", from = "local onlineID, id = player:getOnlineID(), item:getID()", to = "local onlineID, id = player:getOnlineID(), 0" },
+    { name = "重新登入序號不重算", file = "server", from = "if not mine or mine.player ~= player then", to = "if not mine then" },
+    { name = "伺服器不驗形狀", file = "server", from = "if not (ItemTag and ItemTag.LOCK_ON_WRITE and Capability and Capability.EditItem) then", to = "if false then" },
     { name = "不看在不在身上", file = "server", from = 'if not item then return "not carried by this player" end', to = "" },
     { name = "不看物品類別", file = "server", from = 'not instanceof(item, "Literature") or ', to = "" },
     { name = "不看能不能寫", file = "server", from = "not item:canBeWrite() or ", to = "" },

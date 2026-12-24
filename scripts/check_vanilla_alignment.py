@@ -3970,13 +3970,12 @@ end
         ],
     },
     {
-        "name": "MDFX_RecipeClipping（依賴：原版讀完會把已知配方送給玩家）",
+        "name": "MDFX_RecipeClipping（依賴：原版讀完會記下讀過剪報，登入補學靠它認人）",
         "file": "media/lua/shared/TimedActions/ISReadABook.lua",
         "depends": [
-            # :366-376
-            LuaShape("""ISReadABook.checkMultiplier(self);
-                self.item:setAlreadyReadPages(self.item:getNumberOfPages());
-                sendSyncPlayerFields(self.character, 0x00000007);"""),
+            # :330-331
+            LuaShape("""if self.item:getLearnedRecipes() and not self.item:getLearnedRecipes():isEmpty() then
+                self.character:getAlreadyReadBook():add(self.item:getFullType());"""),
         ],
     },
     {
@@ -4009,6 +4008,16 @@ end
                 end"""),
             LuaShape('self.yes.internal = "OK";'),
             LuaShape("function ISUIWriteJournal:close() self:destroy() end"),
+            # :213-215：一寫就鎖死的證件靠這個標記分開
+            LuaShape('if button.internal == "OK" and self.notebook:hasTag(ItemTag.LOCK_ON_WRITE) then'),
+            # :125-138：唯讀沒有鎖頭按鈕時補一個假的，走原版 self.locked 那一支
+            LuaShape("""local isUnlocked = self.lockButton.internal == "LOCKBOOK"
+                local firstShown = self.isUnlocked == nil"""),
+            LuaShape("""if self.locked then
+                self.joypadIndexY = 1
+                else
+                table.insert(buttons, self.deleteButton)
+                table.insert(buttons, self.lockButton)"""),
         ],
         "exithint": [r"sendClientCommand|syncItemFields"],
     },
@@ -4030,6 +4039,11 @@ end
             r"// Method zombie/GameWindow\.ReadString:[^\n]+\s+\d+: invokevirtual #\d+\s+// Method setLockedBy:",
             r"public boolean canBeWrite\(\);",
         ],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：管理員改物品的權限）",
+        "class": "zombie.characters.Capability",
+        "depends": [r"public static final zombie\.characters\.Capability EditItem;"],
     },
     {
         "name": "MDFX_NotebookLock（依賴：從玩家身上連袋子一起找物品）",
