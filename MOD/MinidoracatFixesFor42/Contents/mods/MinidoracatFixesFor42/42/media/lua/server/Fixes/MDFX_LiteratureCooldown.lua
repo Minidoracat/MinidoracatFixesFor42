@@ -22,6 +22,9 @@ MDFX_LiteratureCooldown — 多人伺服器重讀剛讀過的書刊，照樣降�
 【不遮蔽不認識的錯誤】
 只有查紀錄那一步包 `pcall`，出錯時印一次、照原版給效果；原函式不包，它的錯與回傳值原樣外洩。
 
+【同一個 complete 另外做的事】
+呼叫原函式之前先交給 `MDFX_RecipeClipping.learn`（食譜剪報的配方代號，見該檔）。同一個 method 只包一層，所以掛在這裡。
+
 【安裝機制】
 `shared/Fixes/MDFX_Guard.lua`：`isServer()` 閘門、形狀檢查、marker 冪等、`OnGameBoot` 復查、診斷節流（一 session 一行）。
 
@@ -49,6 +52,7 @@ MDFX_Guard.wrap({
                         MDFX_Guard.warnOnce("literatureCooldown", "MDFX_LiteratureCooldown: " .. tostring(reread) .. " was read again within the sandbox cooldown (LiteratureCooldown); no mood effect this time, as in singleplayer. Further occurrences suppressed this session. See docs/fixes.md MDFX_LiteratureCooldown")
                     end
                 end
+                if MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end
                 return originals.complete(self)
             end,
         }

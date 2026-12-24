@@ -3932,6 +3932,110 @@ end
             + r"// Method zombie/inventory/types/Literature\.getFullType:\(\)Ljava/lang/String;",
         ],
     },
+    # ── MDFX_RecipeClipping：食譜剪報存的是伺服器語言的配方名稱，別種語言的玩家學不會 ─────────────
+    {
+        "name": "MDFX_RecipeClipping（缺陷：剪報存翻譯過的名稱，不是代號）",
+        "class": "zombie.scripting.logic.ItemCodeOnCreate",
+        "crash": [
+            # ItemCodeOnCreate.java:352-354；不再經 Translator＝官方改存代號，看要不要退場（舊剪報與舊角色仍留著名稱）
+            r"public static void onCreateRecipeClipping\(zombie\.inventory\.types\.Literature\);" + N
+            + r"// Field zombie/inventory/ItemGenerationConstants\.FOOD_RECIPES:" + N + r"// Method zombie/core/Translator\.getRecipeName:" + N
+            + r"// Method zombie/inventory/types/Literature\.setLearnedRecipes:",
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（缺陷：會不會做拿代號或自己語言的名稱比；依賴：已經會的不重複加）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "crash": [
+            # IsoGameCharacter.java:11734-11742
+            r"public boolean isRecipeKnown\(zombie\.scripting\.entity\.components\.crafting\.CraftRecipe, boolean\);" + N
+            + r"CraftRecipe\.getName:" + N + r"CraftRecipe\.getMetaRecipe:" + N + r"CraftRecipe\.getTranslationName:",
+        ],
+        "depends": [
+            r"public boolean learnRecipe\(java\.lang\.String, boolean\);\s+Code:\s+0: aload_0\s+1: aload_1\s+2: iconst_1\s+3: invokevirtual #\d+\s+// Method isRecipeKnown:"
+            r"[^\n]+\s+6: ifne\s+(\d+)" + N + r"// InterfaceMethod java/util/List\.add:" + N + r"\n\s+\1: iconst_0\s+\d+: ireturn",
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：剪報會出現的 20 個配方；變了要改 gen_recipe_clipping_names.py 的 CODES 並重新產生名稱表）",
+        "class": "zombie.inventory.ItemGenerationConstants",
+        "depends": [
+            r"(?:List\.of:|add:|pop)[^\n]*\n(?:(?!CraftRecipeKey\.)[\s\S]){0,900}?" + r"[^\n]*\n(?:(?!CraftRecipeKey\.)[\s\S]){0,120}?".join(
+                r"// Field zombie/scripting/objects/CraftRecipeKey\." + key + ":" for key in (
+                    "MAKE_BAGUETTE_DOUGH", "MAKE_BISCUITS", "MAKE_BREAD_DOUGH", "MAKE_CABBAGE_ROLLS", "MAKE_CAKE_BATTER",
+                    "MAKE_CHOCOLATE_CHIP_COOKIE_DOUGH", "MAKE_CHOCOLATE_COOKIE_DOUGH", "MAKE_FRIED_ONION_RINGS", "MAKE_FRIED_SHRIMP",
+                    "MAKE_GUACAMOLE", "MAKE_JAR", "MAKE_MAKI", "MAKE_OATMEAL_COOKIE_DOUGH", "MAKE_ONIGIRI", "MAKE_PIE_DOUGH", "MAKE_PIZZA",
+                    "MAKE_SHORTBREAD_COOKIE_DOUGH", "MAKE_SUGAR_COOKIE_DOUGH", "MAKE_SUSHI", "PREPARE_MUFFINS"))
+            + r"[^\n]*\n(?:(?!CraftRecipeKey\.)[\s\S]){0,300}?// Field FOOD_RECIPES:",
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：原版讀完會把已知配方送給玩家）",
+        "file": "media/lua/shared/TimedActions/ISReadABook.lua",
+        "depends": [
+            # :366-376
+            LuaShape("""ISReadABook.checkMultiplier(self);
+                self.item:setAlreadyReadPages(self.item:getNumberOfPages());
+                sendSyncPlayerFields(self.character, 0x00000007);"""),
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：欄位 1 是已知配方，玩家端只加不刪）",
+        "class": "zombie.network.packets.SyncPlayerFieldsPacket",
+        "depends": [
+            r"void parseParam\([^)]*\);" + N + r"\b1: (\d+)" + N + r"\n\s+\1: aload_2" + N + r"getKnownRecipes:" + N + r"List\.contains:" + N
+            + r"getKnownRecipes:" + N + r"List\.add:",
+        ],
+    },
+    # ── MDFX_NotebookLock：筆記本上鎖只改玩家自己那份，伺服器不知道 ─────────────
+    {
+        "name": "MDFX_NotebookLock（缺陷：鎖頭按鈕當場改自己那份、取消不還原）",
+        "file": "media/lua/client/ISUI/ISUIWriteJournal.lua",
+        "crash": [
+            # :193-211；行變了＝官方可能改成按確定才算或自己送出，重跑 E2E notebook-lock 對照組
+            LuaShape("""elseif button.internal == "LOCKBOOK" then
+                self.lockButton:setImage(getTexture("media/ui/lock.png"));
+                self.lockButton.internal = "UNLOCKBOOK";
+                self.notebook:setLockedBy(self.character:getUsername());"""),
+            LuaShape("""self.lockButton.internal = "LOCKBOOK";
+                self.notebook:setLockedBy(nil);"""),
+        ],
+        "depends": [
+            # :211-222：確定與取消都走這裡，先關視窗再回呼；:123 關閉走 destroy
+            LuaShape("""self.newPage[self.currentPage] = self.entry:getText();
+                self:destroy();
+                if self.onclick ~= nil then
+                    self.onclick(self.target, button, self.param1, self.param2);
+                end"""),
+            LuaShape('self.yes.internal = "OK";'),
+            LuaShape("function ISUIWriteJournal:close() self:destroy() end"),
+        ],
+        "exithint": [r"sendClientCommand|syncItemFields"],
+    },
+    {
+        "name": "MDFX_NotebookLock（缺陷：關視窗時的同步沒帶鎖定狀態）",
+        "class": "zombie.network.packets.SyncItemFieldsPacket",
+        "crash": [r"\A(?![\s\S]*[lL]ockedBy)[\s\S]*Literature\.getCustomPages:"],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：動作被打斷會關視窗）",
+        "file": "media/lua/shared/TimedActions/ISWriteSomething.lua",
+        "depends": [r"function ISWriteSomething:stop\(\)(?:(?!\nfunction )[\s\S])*?self\.modal:destroy\(\)"],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：伺服器的物品會存鎖主）",
+        "class": "zombie.inventory.types.Literature",
+        "depends": [
+            r"// Method getLockedBy:\(\)Ljava/lang/String;\s+\d+: invokestatic\s+#\d+\s+// Method zombie/GameWindow\.WriteString:",
+            r"// Method zombie/GameWindow\.ReadString:[^\n]+\s+\d+: invokevirtual #\d+\s+// Method setLockedBy:",
+            r"public boolean canBeWrite\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：從玩家身上連袋子一起找物品）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [r"public zombie\.inventory\.InventoryItem getItemWithIDRecursiv\(int\);"],
+    },
     # ── MDFX_TrailerAnimalWaterGuard：卸下拖車裡的動物之前，沒先看出口那一格能不能放 ─────────────
     {
         "name": "MDFX_TrailerAnimalWaterGuard（缺陷：動作不看出口就卸下）",
