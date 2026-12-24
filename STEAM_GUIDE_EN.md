@@ -147,7 +147,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [/list]
 [h3]Dying while sprinting leaves no body[/h3]
 [list]
-[*] [b]Symptom[/b]: in multiplayer, you die while holding sprint. Respawning works, but there is no body at the death spot, and your clothes, bag and held items are all gone.
+[*] [b]Symptom[/b]: in multiplayer, you die while holding sprint. Respawning works, but there is no body at the death spot, and your clothes, your bag and everything in it are gone. Only what you were holding is left on the ground.
 [*] [b]After the fix[/b]: your character falls down as in any other death, and the body stays there with your gear.
 [*] [b]Who needs to update[/b]: it works once the server is updated and restarted.
 [*] [b]Not affected[/b]: deaths while standing, walking, running or driving, and your new character after respawning.
