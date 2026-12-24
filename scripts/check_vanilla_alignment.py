@@ -17,6 +17,8 @@
 反組譯本機 projectzomboid.jar 裡的該類別，再對反組譯文字比對同樣四類指紋。
 需要 PATH 上有 JDK 25 以上的 javap（PZ 自帶的 jre64 沒有 javap）；找不到算 MISSING。
 
+`dir` 條目（MDFX_SprintDeathGuard）把該目錄的 *.xml 依檔名排序、逐檔接上「檔名換行＋內容」當成一份文字，比對同樣的指紋。
+
 貼圖包條目（`pack`，MDFX_MissingFloorTexture）讀 media/texturepacks/*.pack 的貼圖名稱：
   absent   修復要補的貼圖仍不在包裡 → 修復仍有必要；官方補回 → CHANGED，刪掉那一列或退場
   present  修復換上的替代貼圖還在 → OK；不在了 → CHANGED（也擋住解析出空集合時 absent 全部誤判 OK）
@@ -150,6 +152,9 @@ for _want, _src in [(True, "math.floor(a:getZ() ) ~= math.floor( b:getZ() )"), (
 
 # 42.23 起伺服器玩家清單以 List 宣告；宣告和呼叫必須成對，不能讓舊簽章或半套修改過關。
 PLAYERS_CALL = r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/List;"
+# 動作檔（media/actiongroups/player/<動作>/）：死了就倒下；已經在地上就直接躺著
+DEAD_FALLS_DOWN = r"\nto_falldown\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>falldown</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isFalse>bOnFloor</isFalse>"
+DEAD_ON_FLOOR = r"\nto_onground\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>onground</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isTrue>bOnFloor</isTrue>"
 ONLINE_PLAYERS = (r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);"
                   + N + r"// Field zombie/network/GameServer\.server:Z" + N + PLAYERS_CALL)
 WORN_SET = r"public void setWornItem\(zombie\.scripting\.objects\.ItemBodyLocation, zombie\.inventory\.InventoryItem, boolean\);"
@@ -1305,7 +1310,7 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_DeathSync（成因：伺服器只在收到命中、自己算出拖倒時 Kill）",
+        "name": "MDFX_DeathSync（成因：伺服器只在收到命中、而且是拖倒時 Kill）",
         "class": "zombie.network.fields.hit.Bite",
         "crash": [
             # process（Bite.java:89-94）：GameServer.server 時 isDeathDragDown 才 Kill(wielder)
@@ -1380,6 +1385,93 @@ FIXES = [
             # receiveClientCommand（GameServer.java:2280-2313）
             r"static void receiveClientCommand\([^)]*\);(?:(?!\n  \S)[\s\S])*?// Method getPlayerFromConnection:(?:(?!\n  \S)[\s\S])*?// String OnClientCommand",
         ],
+    },
+    # ── MDFX_SprintDeathGuard：衝刺中死亡，伺服器上的角色停在衝刺動作，不倒地、沒有屍體 ──
+    {
+        "name": "MDFX_SprintDeathGuard（成因：sprint 動作沒有死亡轉換）",
+        "dir": "media/actiongroups/player/sprint",
+        "crash": [r"\A(?![\s\S]*(?i:bDead))(?![\s\S]*<transitionTo>(?:falldown|onground)</transitionTo>)[\s\S]*sprint\.xml\n"],
+        "depends": [
+            # 許可關掉後 isSprinting() 為 false，下一次更新就離開衝刺
+            r"\nto_movement\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>movement</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>isMoving</isTrue>(?:(?!</transition>)[\s\S])*<isFalse>isRunning</isFalse>\s*<isFalse>isSprinting</isFalse>",
+            r"\nto_run\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>run</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>isRunning</isTrue>\s*<isFalse>isSprinting</isFalse>",
+            r"\nto_idle\.xml\n(?:(?!</transition>)[\s\S])*<conditions>\s*<isFalse>isMoving</isFalse>\s*</conditions>",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：離開衝刺後，movement 看到 bDead 就倒下）",
+        "dir": "media/actiongroups/player/movement",
+        "depends": [DEAD_FALLS_DOWN, DEAD_ON_FLOOR],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：離開衝刺後，run 看到 bDead 就倒下）",
+        "dir": "media/actiongroups/player/run",
+        "depends": [DEAD_FALLS_DOWN, DEAD_ON_FLOOR],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：falldown 只會到 onground，不會回到衝刺）",
+        "dir": "media/actiongroups/player/falldown",
+        "depends": [r"\A(?![\s\S]*<transitionTo>(?!onground</))[\s\S]*<transitionTo>onground</"],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：死者在 onground 不會起身回到衝刺）",
+        "dir": "media/actiongroups/player/onground",
+        "depends": [r"\A(?![\s\S]*<transitionTo>(?!getup</|hitreaction</))[\s\S]*\nto_getup\.xml\n(?:(?!</transition>)[\s\S])*<isFalse>bDead</isFalse>"],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（成因：死後照樣送出、收下衝刺旗標）",
+        "class": "zombie.characters.NetworkPlayerVariables",
+        "crash": [
+            # NetworkPlayerVariables.java:17-35（客戶端送）、:46-62（伺服器收）：整支都不看死活
+            r"public static zombie\.util\.flags\.ShortFlags getBooleanVariables\(zombie\.characters\.IsoPlayer\);(?=(?:(?!\n  \S)[\s\S])*?"
+            r"// Method zombie/characters/IsoPlayer\.isSprinting:\(\)Z)(?:(?!isDead|isAlive)(?!\n  \S)[\s\S])*\n  \S",
+            r"public static void setBooleanVariables\(zombie\.characters\.IsoPlayer, zombie\.util\.flags\.ShortFlags\);(?=(?:(?!\n  \S)[\s\S])*?"
+            r"// Method zombie/characters/IsoPlayer\.setSprinting:\(Z\)V)(?:(?!isDead|isAlive)(?!\n  \S)[\s\S])*(?:\n  \S|\n\}|\Z)",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（成因：伺服器對死掉的遠端玩家不再更新移動）",
+        "class": "zombie.characters.IsoPlayer",
+        "crash": [
+            # updateRemotePlayer（IsoPlayer.java:6718-6723）：isPlayerMoving 停在最後的值
+            r"protected boolean updateRemotePlayer\(\);" + N + r"// Field zombie/network/GameServer\.server:Z" + N
+            + r"// Method isDead:\(\)Z\s+\d+: ifeq\s+\d+\s+\d+: iconst_1\s+\d+: ireturn" + N + r"// Field isPlayerMoving:Z",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：死者進到 onground 才 die()）",
+        "class": "zombie.ai.states.PlayerOnGroundState",
+        "depends": [
+            r"public void execute\(zombie\.characters\.IsoGameCharacter\);" + N + r"// Method zombie/characters/IsoGameCharacter\.isDead:\(\)Z\s+\d+: ifeq\s+\d+\s+\d+: aload_1\s+"
+            r"\d+: invokevirtual #\d+\s+// Method zombie/characters/IsoGameCharacter\.die:\(\)V",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：沒有許可時 isSprinting() 一律 false；屍體建好的旗標；目前動作名稱）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "depends": [
+            r"public boolean isSprinting\(\);\s+Code:\s+0: aload_0\s+\d+: getfield\s+#\d+\s+// Field sprinting:Z\s+\d+: ifeq\s+(\d+)\s+\d+: aload_0\s+"
+            r"\d+: invokevirtual #\d+\s+// Method canSprint:\(\)Z\s+\d+: ifne\s+\1\s+\d+: iconst_0\s+\d+: ireturn",
+            r"public boolean canSprint\(\);" + N + r"// Method zombie/characters/IsoPlayer\.isAllowSprint:\(\)Z\s+\d+: ifne\s+\d+\s+\d+: iconst_0\s+\d+: ireturn",
+            r"public final void die\(\);" + N + r"// Method becomeCorpse:" + N + r"// Method setOnDeathDone:\(Z\)V",
+            r"public boolean isOnDeathDone\(\);\s+Code:\s+0: aload_0\s+1: getfield\s+#\d+\s+// Field dead:Z",
+            r"public java\.lang\.String getCurrentActionContextStateName\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：衝刺許可）",
+        "class": "zombie.characters.CharacterInputComponentEntity",
+        "depends": [r"public default void setAllowSprint\(boolean\);"],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：伺服器的 getOnlinePlayers 走 GameServer.getPlayers）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [ONLINE_PLAYERS],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：玩家清單是 ArrayList，Lua 叫得到 contains）",
+        "class": "zombie.network.GameServer",
+        "depends": [r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getPlayers\(\);\s+Code:\s+0: new\s+#\d+\s+// class java/util/ArrayList"],
     },
     # ── MDFX_HealthCheatPermission：強化健康作弊的伺服器端驗證（細節見本機知識庫 server-commands.md）──
     {
@@ -4342,6 +4434,17 @@ def main():
                 print("           類別消失或 javap 不可用，需人工重新核對")
                 problems += 1
                 continue
+        elif "dir" in fix:
+            folder = os.path.join(pz_home, fix["dir"])
+            if not os.path.isdir(folder):
+                print(f"  MISSING  vanilla 目錄不存在：{fix['dir']}")
+                print("           修復依據的動作檔整個消失，需人工重新核對")
+                problems += 1
+                continue
+            content = ""
+            for name in sorted(n for n in os.listdir(folder) if n.lower().endswith(".xml")):  # 引擎也不分大小寫
+                with open(os.path.join(folder, name), "r", encoding="utf-8", errors="replace") as f:
+                    content += f"{name}\n{f.read()}\n"
         else:
             path = os.path.join(pz_home, fix["file"])
             if not os.path.isfile(path):
