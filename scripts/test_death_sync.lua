@@ -12,7 +12,8 @@
 --   * 多人客戶端死亡送出指令；單人不送
 --   * 伺服器只處理自己的指令、只在寄件者還活著、沒開無敵、出生滿 MIN_SECONDS 秒（依一天長度換成遊戲小時）時補處理：
 --     先 Kill(nil) 再 die()，恰一次 DoDeath、一具屍體
---   * 伺服器已處理過的死亡（正常路徑）、重複送達都不做事；重生後才到的舊回報落在新角色身上時擋下並記一行
+--   * 伺服器已處理過的死亡（正常路徑）、判死但還沒有屍體（正在倒地）、重複送達都不做事；
+--     重生後才到的舊回報落在新角色身上時擋下並記一行
 --   * 補處理與擋下的診斷各自每 session 上限 LOG_LIMIT，超過各印一次提示、照樣處理
 --   * 形狀不符印 NOT installed、什麼都不登記；重複載入不疊
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
@@ -48,7 +49,7 @@ local function newPlayer(name, opts)
     local p = {
         name = name, health = opts.dead and 0 or 1, god = opts.god or false, attackedBy = opts.attackedBy,
         hours = opts.hours or 100, x = 10722.6, y = 9727.4, z = 0,
-        kills = {}, deaths = 0, corpses = 0, killDone = opts.dead or false, deathDone = false, order = {},
+        kills = {}, deaths = 0, corpses = opts.dead and 1 or 0, killDone = opts.dead or false, deathDone = opts.dead or false, order = {},
     }
     function p:isDead() return self.health <= 0 end
     function p:isGodMod() return self.god end
@@ -185,7 +186,14 @@ local function runSuite(src, quiet)
     load(src)
     local done = newPlayer("test2", { dead = true })
     deliver(REPORT, done)
-    check("已死亡的角色不再 Kill／die", #done.kills == 0 and #done.order == 0, table.concat(done.order, ","))
+    check("已死亡的角色不再 Kill／die", #done.kills == 0 and #done.order == 0 and done.corpses == 1, table.concat(done.order, ","))
+    check("不記錄", #env.prints == 0, table.concat(env.prints, " | "))
+
+    section("伺服器：判定死了、還沒有屍體（正在倒地，或衝刺中死亡卡住）也不碰，屍體由原版或 MDFX_SprintDeathGuard 收尾")
+    local falling = newPlayer("test3")
+    falling.health = 0
+    deliver(REPORT, falling)
+    check("不搶先 Kill／die、這時還沒有屍體", #falling.order == 0 and falling.corpses == 0 and not falling.deathDone, table.concat(falling.order, ","))
     check("不記錄", #env.prints == 0, table.concat(env.prints, " | "))
 
     section("伺服器：開無敵的角色不處理")
