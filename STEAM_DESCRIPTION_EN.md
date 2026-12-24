@@ -29,6 +29,8 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
 [*] In multiplayer, predator fish like the muskellunge never bite, even while you reel in
 [*] In multiplayer, re-reading a novel, magazine or comic you just read still cures boredom
+[*] In multiplayer, reading a cooking recipe clipping doesn't teach you the dish
+[*] In multiplayer, a locked notebook is unlocked again once it goes into a container
 [*] A pile of crop errors pops up right after you join a server
 [/list]
 

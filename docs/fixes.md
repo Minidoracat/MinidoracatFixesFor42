@@ -3912,6 +3912,64 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
+## MDFX_RecipeClipping — 多人遊戲裡語言和伺服器不同的玩家，讀食譜剪報學不會配方
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `server/Fixes/MDFX_RecipeClipping.lua`、`server/Fixes/MDFX_RecipeClippingNames.lua`（名稱表，由 `scripts/gen_recipe_clipping_names.py` 產生） |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），`42.23.0-0.36.0` 起。只在多人伺服器作用；玩家端沒有東西，沒裝本 MOD 的玩家也一樣受惠。伺服器更新並重新啟動後生效。單人不受影響（兩邊本來就是同一種語言）。 |
+| 症狀 | 多人遊戲裡，自己的遊戲語言和伺服器不同時，讀完「烹飪食譜剪輯」（`Base.RecipeClipping`）還是不會做上面的菜。語言相同的玩家正常；其他書刊、雜誌與圖紙也正常。 |
+| 根因 | 剪報生成時存進去的是伺服器語言的配方「名稱」，不是配方代號（`ItemCodeOnCreate.java:352-358`）。讀完後這個名稱原樣進玩家的已知配方；會不會做，是拿代號或「自己語言的名稱」去比（`IsoGameCharacter.java:11734-11742`），語言不同就對不上。其他讀物存的是代號。 |
+| 修法 | 兩個時機，都是伺服器讓角色多學一次配方代號，有新學到的才把已知配方送給本人：<br>1. 讀完時：由 `MDFX_LiteratureCooldown` 已經包住的 `ISReadABook.complete` 呼叫，不另外包一層；原版跑完而且成功才教，其他 MOD 擋下這次閱讀時不教。<br>2. 玩家進到世界後補一次（5 秒內；坐在車上登入的，下車後或約 1 分鐘）：原版記錄讀過剪報的角色，已知配方裡有剪報留下的名稱就補上代號，以前讀過的不用重讀。已經有代號就不動、也不再送。 |
+| 名稱怎麼對到代號 | 伺服器目前語言的名稱（含翻譯 MOD 改過的）加上原版各語言的名稱，合在一起查。同一個名稱對到兩個以上的配方就不補，免得教錯。 |
+| 和原版的差異 | 只有會用到剪報的 20 種配方、而且原本對不上時才多學一個代號。剪報上印的字、已知配方裡原有的名稱、讀書的時間與情緒效果都不動。重讀冷卻、讀到一半中斷時照原版不學。伺服器不知道玩家用什麼語言，所以語言相同的玩家也會多一個代號：能做的東西一樣，只有教同樣配方的雜誌，在物品欄、提示與書刊圖鑑會顯示為已讀（`ISInventoryPane.lua:2618`、`Literature.java:160`、`ISLiteratureUI.lua:101` 看的是代號；那本雜誌教的他確實都會了，和職業一開始就會的配方一樣，讀它的情緒效果不變）。 |
+| 限制 | 同名、所以補不到的：德文與捷克文的蛋糕麵糊（`MakeCakeBatter`）與餡餅麵糰（`MakePieDough`）、加泰隆尼亞文的軟餅（`MakeBiscuits`）與脆餅曲奇（`MakeShortbreadCookieDough`）、西班牙文的蛋糕麵糊和阿根廷西班牙文的餡餅麵糰（兩者是同一句）。伺服器是這些語言時，那幾種剪報照原版（同語言的玩家仍然會做）。別的 MOD 加進剪報的配方不在名稱表裡，也照原版。伺服器換過語言時，舊語言的名稱只認得原版翻譯，翻譯 MOD 改過的認不出來。 |
+| 和其他 MOD | `ISReadABook.complete` 的相容性同 `MDFX_LiteratureCooldown`。Minidoracat 翻譯包在玩家端有同一批名稱的對照（中文、英文），只影響畫面；兩者同時裝不會重複。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_recipe_clipping.lua [--mutants]`（載入原版 `ISReadABook.lua` 本身，名稱表 442 個名稱逐個查）；名稱表：`python scripts/gen_recipe_clipping_names.py --check`；對版：`python scripts/check_vanilla_alignment.py`。
+- **遊戲更新後要重跑名稱表的 `--check`**：不同就不帶參數重新產生，再跑一次離線測試；同名的組合變了要改上面「限制」。
+- 退場：官方讓剪報存配方代號，或判斷會不會做時不看語言。退場前要先確認舊剪報與舊角色身上留著的名稱官方也處理了。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_RecipeClipping: taught <代號> by its recipe id because the clipping only stores the server-language name. …`——第一次在讀完時補上代號，每次開機一行。
+- `… added <數量> recipe(s) a returning character had read from clippings but could not use. …`——第一次替上線的角色補上，每次開機一行。
+- `… two or more recipes share the name on a clipping; left as is. …`、`… a clipping names a recipe that is not in the vanilla name list; left as is. …`——同名或不認得，照原版。
+- `… could not read a clipping`／`could not check a character's known recipes`／`could not look at who is online; vanilla behavior kept: <錯誤>. …`——出錯，那次照原版；每次開機各一行。
+- `… NOT installed: engine API shape changed …`——要回頭對版。
+
+---
+
+## MDFX_NotebookLock — 多人遊戲鎖上的筆記本，離開自己手上就沒鎖了
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `client/Fixes/MDFX_NotebookLock.lua`、`server/Fixes/MDFX_NotebookLockServer.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），`42.23.0-0.36.0` 起。只在多人作用，伺服器和要上鎖的玩家都要更新；伺服器更新後要重新啟動。沒裝的玩家照原版：自己上的鎖不會存，別人存好的鎖照樣有效。單人原本就正常，不受影響。 |
+| 症狀 | 多人遊戲在書寫視窗按鎖頭鎖上的筆記本，放進箱子、交給別人或重新登入後就沒鎖了，任何人都能改。另外，按了鎖頭再按「取消」，鎖頭照樣改變。 |
+| 根因 | 鎖頭按鈕只改玩家自己那份物品（`ISUIWriteJournal.lua:196`、`:207`），關視窗時送給伺服器的物品同步沒有帶鎖定狀態（`ISWriteSomething.lua:65`，`SyncItemFieldsPacket.java`）。伺服器那份一直是沒鎖的，存檔、搬移、給別人看都用伺服器那份。按下鎖頭當場就改了物品，「取消」沒有還原。 |
+| 修法 | 玩家端包 `ISUIWriteJournal` 的 `onClick`、`destroy`：視窗因為按「確認」而關閉、而且鎖定狀態和開窗時不同，才送一則指令給伺服器；因為別的原因關閉（「取消」、關視窗、走開），把自己那份還原成開窗時的樣子。伺服器收到後從那位玩家身上找出物品，確認是可以書寫的本子，再改自己那份；之後的存檔與搬移原版本來就會帶著（`Literature.java`）。指令不保證照順序到，所以帶序號，晚到的舊指令略過。<br>另外接住原版的一個錯：唯讀的本子沒有鎖頭按鈕，用手把打開時原版會去讀它而出錯（`ISUIWriteJournal.lua:125-127`）；鎖會留著之後更常遇到，所以有裝的玩家一起修（多人遊戲）。 |
+| 誰能改鎖 | 鎖主由伺服器決定，一律是動手的那個帳號。已經鎖上的，只有鎖主本人和有編輯物品權限（`Capability.EditItem`）的管理員能改；不符的伺服器不做。 |
+| 和原版的差異 | 多人遊戲的鎖頭要按「確認」才算數，按「取消」會還原。空白證件那類一寫就鎖死的物品（`ItemTag.LOCK_ON_WRITE`）不處理，照原版。 |
+| 限制 | 只補鎖定狀態。筆記本的內容仍由玩家的遊戲送出、伺服器照收，改過的遊戲還是可能改到別人鎖上的內容，所以鎖頭防得了一般玩家，防不了外掛。本修復之前鎖過的本子，伺服器那份本來就沒鎖，要再鎖一次。原版的書寫視窗裡，管理員打開別人鎖上的本子也是唯讀，按不到鎖頭。沒裝本 MOD 的玩家用手把打開別人鎖上的本子，會遇到上面那個原版的錯（沒帶筆打開寫過字的本子也一樣）。連線掉包時，按「確認」後馬上把本子放下，鎖定指令可能晚於搬移才到，那次不算；原版存文字的同步也是同一種限制（`SyncItemFieldsPacket.java:626-628`）。 |
+| 和其他 MOD | 讀碼（2026-12-24，本機訂閱的 Workshop 項目）：CleanUI（3437629766）只取代右鍵選單的檔案，仍然開原版的書寫視窗；ToeTags（2866203459）自己在玩家端設鎖主，不經過這個視窗。兩者都沒有實機測過。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_notebook_lock.lua [--mutants]`（載入原版 `ISUIWriteJournal.lua` 本身）；對版：`python scripts/check_vanilla_alignment.py`。
+- 退場：官方讓物品同步帶上鎖定狀態，並由伺服器確認鎖主。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_NotebookLock: stored a notebook lock change on the server …`——伺服器第一次存下鎖定狀態，每次開機一行。
+- `… MDFX_NotebookLock refused a notebook lock change (<原因>): <玩家> …`——不符條件、沒有照做；每個連線最多 5 行。
+- `… NOT installed: vanilla journal window shape changed …`（玩家端）、`… NOT installed: engine API shape changed …`（伺服器）——要回頭對版。
+- `… hit an internal error; a lock change on this client may not be kept: <錯誤>. …`——玩家端出錯，那次的鎖定狀態可能沒存到；每次開啟遊戲一行。
+
+---
+
 ## MDFX_MissingFloorTexture — 原版地下室與部分地圖的地板整片是黑的（42.22 貼圖包少了一批地板貼圖，修其中 14 張）
 
 | 項目 | 內容 |
