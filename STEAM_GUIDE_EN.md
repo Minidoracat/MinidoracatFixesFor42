@@ -179,12 +179,21 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]To change the number of days[/b]: the server owner sets Literature Cooldown Days, 1–365. Vanilla presets use 45 for Apocalypse, 30 for Outbreak, and 90 for Rising and Extinction.
 [*] [b]Who needs to update[/b]: it works as soon as the server has updated and restarted.
 [/list]
-=== 🧰 Vehicles: sinking below the ground, doors and radios
+=== 🧰 Vehicles: sinking below the ground, driving over corpses, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
 [list]
 [*] [b]Symptom[/b]: often at speed, after a crash, or right after the game snaps you back. The screen suddenly goes black with only the UI and minimap left. After you get out, the car sits below the ground, even after relogging.
 [*] [b]After the fix[/b]: a vehicle more than 25 cm below the floor of its level is put back on the ground at once, in the same spot and facing the same way.
 [*] [b]Flipped cars[/b]: one that is upside down and more than one level down is set upright first. One still near the ground is left alone.
+[/list]
+[h3]Driving over a pile of corpses tips the car far over or flips it[/h3]
+[list]
+[*] [b]Symptom[/b]: when you drive over several corpses at 30 km/h or faster, the car leans hard, and some cars roll right over. The same car does worse at higher FPS.
+[*] [b]Cause[/b]: when a wheel touches a corpse, the game pushes the wheel up once per drawn frame, but the strength of each push is set for 30 FPS.
+[*] [b]After the fix[/b]: at any FPS the push is about as strong as it is at 30 FPS. The car still rocks a little. It covers every vehicle, in singleplayer and multiplayer.
+[*] [b]Unchanged[/b]: at 30 FPS or lower it is the same as vanilla. Zombies that are lying down but still alive also work as in vanilla, so driving over many of them at once can still tip the car.
+[*] [b]Other mods[/b]: with Stable Corpse Driving installed, or Mass Matters: Roadkill Physics in multiplayer, this fix turns itself off and leaves the bumps to that mod.
+[*] [b]Who needs to update[/b]: in multiplayer it works once the server has updated and restarted and you have downloaded the new version by joining.
 [/list]
 [h3]Vehicle doors only lock halfway[/h3]
 [list]
@@ -361,6 +370,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Predator fish[/td][td]Server, players[/td][td]MDFX_FishingReelSync[/td][/tr]
 [tr][td]Re-reading cooldown[/td][td]Server[/td][td]MDFX_LiteratureCooldown[/td][/tr]
 [tr][td]Vehicle below the ground[/td][td]Players[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
+[tr][td]Driving over corpses[/td][td]Players, SP[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
 [tr][td]Doors locking halfway[/td][td]Server[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]Race car radio[/td][td]Server, players, SP[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]Listening to a radio together[/td][td]Players[/td][td]MDFX_VehicleRadioReception[/td][/tr]

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### 修正
+
+- **輾過一片屍體時，車子不再大幅側傾或翻車**：以前 FPS 越高，車輪壓到屍體時被往上推得越多，輾過好幾具就可能整台翻過去。現在不管 FPS 多少，車身側傾都和 30 FPS 時差不多。所有車都適用；多人遊戲在伺服器更新並重新啟動、玩家下載到新版後生效，單人遊戲同樣生效。
+    - 輾過屍體還是會晃；30 FPS 以下和以前一樣。
+    - 輾到趴在地上、還沒死的殭屍不在這次修正內，一次輾過很多隻還是可能歪得很厲害。
+    - 裝了 Stable Corpse Driving，或多人遊戲裝了 Mass Matters: Roadkill Physics 時自動停用，照那個 MOD 的設定。
+
+  > 技術要點：新增 `MDFX_CorpseBumpGuard`（玩家端與單人）。原版 `BaseVehicle` 每幀重算、每幀套用一次屍體的上推力，大小卻寫死給 30 FPS；現在駕駛那一端在 `OnTick` 把 `modData.corpseSize` 暫乘「30 ÷ FPS」（0.3～1）、用原版 `testCollisionWithCorpse` 重算後立刻還原。
+
 ## [42.23.0-0.35.0] - 2026-12-24
 
 ### 變更

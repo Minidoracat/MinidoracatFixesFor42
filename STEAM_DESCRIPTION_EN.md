@@ -22,6 +22,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Basement floors are pitch black
 [*] Race car radios don't work, and passengers miss the first broadcast
 [*] Your car drops below the ground while driving and the screen goes black
+[*] Driving over a pile of corpses tips the car far over or flips it, and higher FPS makes it worse
 [*] After zombies drag you down and you die, the screen stays black, you can't respawn and your body is gone
 [*] On servers with very long days, everyone is woken by cold while sleeping
 [*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
