@@ -90,7 +90,6 @@ local function newPlayer(id, known, books)
     function p:getOnlineID() return id end
     p.heardAt = 1 -- 伺服器最後收到位置的時間；0＝玩家端還沒進世界（IsoPlayer.java:314、PlayerPacket.java:197）
     function p:getLastRemoteUpdate() return self.heardAt end
-    function p:getVehicle() return self.vehicle end
     return p
 end
 
@@ -300,10 +299,12 @@ local function runSuite(srcs, quiet)
     for _ = 1, 3 do tick(5000) end
     check("6 沒讀過剪報的角色：不看", never.known:size() == 1 and #W.synced == 2)
     local driver = newPlayer(6, { "Prepare Sushi" })
-    driver.heardAt, driver.vehicle = 0, {}
+    driver.heardAt = 0
     W.online = { driver }
-    tick(5000)
-    check("6 坐在車上登入的（不送位置）：照補", driver:canMake("MakeSushi", FR) and #W.synced == 3, #W.synced)
+    for _ = 1, 11 do tick(5000) end
+    check("6 坐在車上登入的（不送位置）：一分鐘內先等", driver.known:size() == 1 and #W.synced == 2, #W.synced)
+    for _ = 1, 3 do tick(5000) end
+    check("6 坐在車上登入的：滿一分鐘照補、只補一次", driver:canMake("MakeSushi", FR) and #W.synced == 3, #W.synced)
     assert(load(srcs.fix, "=MDFX_RecipeClipping.lua"))()
     S.fireBoot()
     check("6 重載檔案：不多掛 OnTick", #W.ticks == 1, #W.ticks)
@@ -382,10 +383,11 @@ local MUTANTS = {
     { name = "讀剪報不包 pcall", file = "fix", from = "local ok, err = pcall(fn, arg)", to = "local ok, err = true, fn(arg)" },
     { name = "讀剪報不補代號", file = "fix", from = "elseif action.character:learnRecipe(code) then", to = "elseif false then" },
     { name = "名單不節流", file = "fix", from = "if lastAt and now - lastAt < CHECK_MS then return end", to = "" },
-    { name = "不等玩家端進世界", file = "fix", from = "elseif player:getLastRemoteUpdate() > 0 or player:getVehicle() then", to = "else" },
-    { name = "坐車登入的不補", file = "fix", from = " or player:getVehicle() then", to = " then" },
-    { name = "每次都檢查", file = "fix", from = "if seen[id] == player then", to = "if false then" },
-    { name = "不認換了角色物件", file = "fix", from = "if seen[id] == player then", to = "if seen[id] then" },
+    { name = "不等玩家端進世界", file = "fix", from = " and (player:getLastRemoteUpdate() > 0 or st.times >= LAST_CHECK) then", to = " then" },
+    { name = "收到位置也等滿一分鐘", file = "fix", from = "player:getLastRemoteUpdate() > 0 or ", to = "" },
+    { name = "坐車登入的不補", file = "fix", from = " or st.times >= LAST_CHECK) then", to = ") then" },
+    { name = "每次都檢查", file = "fix", from = "if not st.done and (", to = "if (" },
+    { name = "不認換了角色物件", file = "fix", from = "if not st or st.player ~= player then", to = "if not st then" },
     { name = "不記住看過誰", file = "fix", from = "    seen = current\n", to = "" },
     { name = "沒補到也送同步", file = "fix", from = "if added == 0 then return end", to = "" },
     { name = "補了不送同步", file = "fix", from = "sendSyncPlayerFields(player, 1) -- PF_Recipes", to = "" },

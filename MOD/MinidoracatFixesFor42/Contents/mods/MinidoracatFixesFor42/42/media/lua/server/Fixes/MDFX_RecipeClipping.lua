@@ -25,7 +25,8 @@ MDFX_RecipeClipping — 多人遊戲裡，語言和伺服器不同的玩家讀�
 【時機】
 專用伺服器沒有玩家登入的 Lua 事件，所以每 CHECK_MS 看一次線上名單，每個角色物件補一次（重生是新的物件，會再看一次）。
 要等玩家端進到世界才送：玩家端收到自己的連線封包後才認得這個角色，太早送的配方同步會整包丟掉、不重送（SyncPlayerFieldsPacket.java:165-182）。
-進世界的證據是伺服器收過他的位置（PlayerPacket.java:197），或他坐在車上（坐車時不送位置）。
+進世界的證據是伺服器收過他的位置（PlayerPacket.java:197）。坐在車上不送位置，所以第 LAST_CHECK 次還沒收到就直接補。
+不看 getVehicle()：分割畫面的第二位可能在收到連線封包之前就坐上車。
 
 【不遮蔽不認識的錯誤】
 只有自己的部分包 pcall，出錯印一次、照原版。
@@ -40,6 +41,7 @@ if MDFX_RecipeClipping then return end
 
 local CLIPPING = "Base.RecipeClipping"
 local CHECK_MS = 5000
+local LAST_CHECK = 12
 local DOC = " See docs/fixes.md MDFX_RecipeClipping"
 
 local index -- 名稱 → 代號；false＝兩個以上的配方同名
@@ -106,7 +108,7 @@ local function backfill(player)
         .. " recipe(s) a returning character had read from clippings but could not use. Further characters not logged this session." .. DOC)
 end
 
-local seen, lastAt = {}, nil -- seen：onlineID → 看過的角色物件
+local seen, lastAt = {}, nil -- seen：onlineID → { player, 看到幾次, 補過沒 }
 
 local function poll()
     local now = GameTime.getServerTimeMills() -- System.nanoTime：起點不定、可能是負的，只能拿來相減
@@ -116,10 +118,12 @@ local function poll()
     for i = 0, players:size() - 1 do
         local player = players:get(i)
         local id = player:getOnlineID()
-        if seen[id] == player then
-            current[id] = player
-        elseif player:getLastRemoteUpdate() > 0 or player:getVehicle() then
-            current[id] = player
+        local st = seen[id]
+        if not st or st.player ~= player then st = { player = player, times = 0 } end
+        current[id] = st
+        st.times = st.times + 1
+        if not st.done and (player:getLastRemoteUpdate() > 0 or st.times >= LAST_CHECK) then
+            st.done = true
             guarded("check a character's known recipes", backfill, player)
         end
     end

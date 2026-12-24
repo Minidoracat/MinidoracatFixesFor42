@@ -76,9 +76,8 @@ Events.OnGameStart.Add(function()
     cls.onClick = function(self, button, ...)
         local pressed = button.internal -- 原版按下後會把鎖頭換成另一種
         if pressed == "LOCKBOOK" or pressed == "UNLOCKBOOK" then guarded(remember, self) end
-        if pressed ~= "OK" then return onClick(self, button, ...) end
-        -- 其他 MOD 可能擋下「確認」或在裡面拋錯，視窗還開著：等真的關窗才算數，出來就清掉
-        self.MDFX_confirming = true
+        -- 其他 MOD 可能擋下「確認」、改成按「取消」或在裡面拋錯：等真的關窗才算數，每次按都重設，出來就清掉
+        self.MDFX_confirming = pressed == "OK"
         local ok, err = pcall(onClick, self, button, ...)
         self.MDFX_confirming = nil
         if not ok then error(err) end
@@ -91,7 +90,8 @@ Events.OnGameStart.Add(function()
     cls.setJoypadButtons = function(self, ...)
         if not self.locked or self.lockButton then return setJoypadButtons(self, ...) end
         self.lockButton = { internal = "LOCKBOOK" } -- 走原版自己寫的唯讀分支（:136-137）
-        setJoypadButtons(self, ...)
+        local ok, err = pcall(setJoypadButtons, self, ...)
         self.lockButton = nil
+        if not ok then error(err) end
     end
 end)
