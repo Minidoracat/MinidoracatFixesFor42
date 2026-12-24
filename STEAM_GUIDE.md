@@ -145,6 +145,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]和原版的差異[/b]：原版偶爾會「重新連線後舊角色又活過來」，現在一律算死亡，和你畫面上看到的一致。
 [*] [b]不受影響的[/b]：伺服器已經處理過的死亡，以及其他玩家的角色。
 [/list]
+[h3]衝刺中死亡，走回去找不到屍體[/h3]
+[list]
+[*] [b]症狀[/b]：多人遊戲裡按住衝刺時死掉。重生正常，但走回死亡地點沒有屍體，身上的衣服、背包和手上的東西全部不見。
+[*] [b]修正後[/b]：照一般死亡倒下，屍體和東西都留在死亡地點。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動就生效，玩家不用先更新。
+[*] [b]不受影響的[/b]：站著、走路、跑步、開車時的死亡，還有重生後的新角色。
+[*] [b]救不回來的[/b]：更新前已經不見的東西。
+[/list]
 [h3]一天設得很長的伺服器，所有人一起睡覺時被冷醒[/h3]
 [list]
 [*] [b]症狀[/b]：一天 12 小時以上（包含即時制）的多人伺服器，所有人睡著後沒多久就被「失溫」叫醒，待在室內、氣溫正常也一樣。醒來時體溫只有 27～28°C。
@@ -356,6 +364,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]車停在作物上[/td][td]伺服器、玩家[/td][td]MDFX_FarmingDestroyResync[/td][/tr]
 [tr][td]雞舍誤報已滿[/td][td]玩家[/td][td]MDFX_HutchNullSlotGuard[/td][/tr]
 [tr][td]被拖倒死亡[/td][td]伺服器、玩家[/td][td]MDFX_DeathSync[/td][/tr]
+[tr][td]衝刺中死亡[/td][td]伺服器[/td][td]MDFX_SprintDeathGuard[/td][/tr]
 [tr][td]一起睡覺[/td][td]伺服器[/td][td]MDFX_SleepThermoGuard[/td][/tr]
 [tr][td]爬繩翻欄杆[/td][td]伺服器[/td][td]MDFX_StaleFallGuard[/td][/tr]
 [tr][td]釣捕食性魚[/td][td]伺服器、玩家[/td][td]MDFX_FishingReelSync[/td][/tr]
@@ -403,6 +412,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
+[*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]：有人在衝刺中死亡，已讓他照常倒下、留下屍體。
+[*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]：還沒倒完就被管理員救活，可以照常衝刺。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
 [*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
 [/list]
@@ -432,6 +443,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]被拖倒死亡，網路很慢時[/b]：第一次重生仍可能全黑。重新連線、建新角色即可，屍體會留在原地。
 [*] [b]出生不到 30 秒就被拖倒死亡[/b]：不處理，和原版一樣畫面全黑。
+[*] [b]翻籬笆、爬繩、爬窗時死亡[/b]：會不會也沒有屍體，還沒測過；目前只處理衝刺。
 [*] [b]一起睡覺[/b]：三位以上玩家一起睡沒有實機驗過。
 [*] [b]在 35°C 以上的室外睡覺[/b]：可能出現 1 級中暑的圖示，不會被叫醒（原版行為）。
 [*] [b]爬繩翻欄杆[/b]：不處理遊戲為什麼卡住。爬窗戶時卡住推測是同一個問題，沒有實機驗過。

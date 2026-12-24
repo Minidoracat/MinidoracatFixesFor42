@@ -145,6 +145,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Difference from vanilla[/b]: vanilla sometimes brings the old character back after reconnecting. Now it always counts as a death, matching what you saw on screen.
 [*] [b]Not affected[/b]: deaths the server already handled, and other players' characters.
 [/list]
+[h3]Dying while sprinting leaves no body[/h3]
+[list]
+[*] [b]Symptom[/b]: in multiplayer, you die while holding sprint. Respawning works, but there is no body at the death spot, and your clothes, bag and held items are all gone.
+[*] [b]After the fix[/b]: your character falls down as in any other death, and the body stays there with your gear.
+[*] [b]Who needs to update[/b]: it works once the server is updated and restarted. Players don't have to update first.
+[*] [b]Not affected[/b]: deaths while standing, walking, running or driving, and your new character after respawning.
+[*] [b]Can't be recovered[/b]: gear that was already lost before the update.
+[/list]
 [h3]On servers with very long days, everyone sleeping at once gets woken by cold[/h3]
 [list]
 [*] [b]Symptom[/b]: on multiplayer servers with days of 12 hours or longer (real-time days included), everyone is soon woken by "hypothermia", even indoors at a normal temperature. Body temperature is only 27–28°C on waking.
@@ -356,6 +364,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Vehicle parked on crops[/td][td]Server, players[/td][td]MDFX_FarmingDestroyResync[/td][/tr]
 [tr][td]Hen house shows as full[/td][td]Players[/td][td]MDFX_HutchNullSlotGuard[/td][/tr]
 [tr][td]Dragged-down deaths[/td][td]Server, players[/td][td]MDFX_DeathSync[/td][/tr]
+[tr][td]Dying while sprinting[/td][td]Server[/td][td]MDFX_SprintDeathGuard[/td][/tr]
 [tr][td]Everyone sleeping[/td][td]Server[/td][td]MDFX_SleepThermoGuard[/td][/tr]
 [tr][td]Hopping a railing[/td][td]Server[/td][td]MDFX_StaleFallGuard[/td][/tr]
 [tr][td]Predator fish[/td][td]Server, players[/td][td]MDFX_FishingReelSync[/td][/tr]
@@ -403,6 +412,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.
 [*] [b]MDFX_DeathSync ignored a death report[/b]: the character spawned less than 30 seconds ago, so it was skipped. It may be a late message from before a respawn, or a real death.
+[*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]: someone died while sprinting, and their character now falls and leaves a body as usual.
+[*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]: an admin revived them before they finished falling, so they can sprint again.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.
 [/list]
@@ -432,6 +443,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [list]
 [*] [b]Dragged down on a very slow connection[/b]: the first respawn may still be black. Reconnect and make a new character. The body stays where you died.
 [*] [b]Dragged down within 30 seconds of spawning[/b]: not handled, so you get vanilla's black screen.
+[*] [b]Dying while hopping a fence or climbing a rope or window[/b]: whether that also leaves no body hasn't been tested. Only sprinting is handled for now.
 [*] [b]Everyone sleeping[/b]: three or more players sleeping together were not tested in game.
 [*] [b]Sleeping outdoors at 35°C or hotter[/b]: the first-level hyperthermia icon may show, but you are not woken (vanilla behavior).
 [*] [b]Hopping a railing[/b]: it doesn't fix why your game froze. A freeze while climbing through a window is probably the same problem, not tested in game.

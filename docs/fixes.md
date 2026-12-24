@@ -2185,10 +2185,11 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 1. **拖倒致死由受害者的客戶端判定**：同時被 3 隻以上殭屍攻擊時（沙盒 `ZombiesDragDown`），`PlayerHitReactionState` 在 `Death` 動畫事件 `Kill`，
    條件是 `!GameServer.server`（`PlayerHitReactionState.java:83`）；`IsoPlayer.updateDeathDragDown` 找不到殭屍時也只在客戶端 `Kill`
    （`IsoPlayer.java:3436-3439`）。別的玩家擁有的殭屍也算進拖倒門檻（`IsoGameCharacter.java:13562-13576`）。
-2. **伺服器要自己算出拖倒才跟著處理**：命中封包沒有拖倒旗標（`Bite.java:18-28`），伺服器收到命中後在 `AddRandomDamageFromZombie` 用自己看到的
-   攻擊殭屍數重算拖倒（`BodyDamage.java:1269-1296`），算出拖倒才 `Kill(wielder)`（`Bite.java:89-94`）。命中只由「攻擊的殭屍與受害者都在本機」的
-   客戶端送（`GameClient.java:1191-1194`），殭屍擁有權換手要間隔 2 秒（`NetworkZombieManager.java:61,91-97`）。命中整段沒送到、或伺服器算出的
-   攻擊殭屍數不到門檻時，伺服器上的角色一直活著。正式服 log 分不出是哪一種（推測與多人圍同一群殭屍時的擁有權有關）；本修復不依賴它。
+2. **伺服器要收到那一下命中才跟著處理**：命中封包帶著客戶端的拖倒旗標（42.23.0 `network/fields/hit/Player.java:85` 寫、`:151` 讀），伺服器在
+   `AddRandomDamageFromZombie` 也會用自己看到的攻擊殭屍數再算一次（`BodyDamage.java:1269-1296`），有拖倒才 `Kill(wielder)`（`Bite.java:89-94`）。
+   命中只由「攻擊的殭屍與受害者都在本機」的客戶端送（`GameClient.java:1191-1194`），殭屍擁有權換手要間隔 2 秒
+   （`NetworkZombieManager.java:61,91-97`）。命中沒送到時，伺服器上的角色一直活著。正式服 log 看不出為什麼沒送到
+   （推測與多人圍同一群殭屍時的擁有權有關）；本修復不依賴它。
 3. **客戶端單方面的死亡不通知伺服器**：`IsoPlayer.OnDeath` 在客戶端只觸發 Lua 的 `OnPlayerDeath`（只對本地玩家，`IsoPlayer.java:6568-6570`）；
    客戶端的 `die()` 只處理伺服器送來的死亡封包（`IsoGameCharacter.java:14630-14631`、`NetworkCharacterAI.java:196-209`）。
 4. **按重生時，伺服器看到舊角色還活著就拒絕**：`ConnectCoopPacket`（`:69-70`）在 `getPlayerAt(index)` 不是 null 且沒死時回
@@ -2232,6 +2233,7 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 - 指令要在玩家建好新角色、送出重生之前送到（重生鈕在死亡 3 秒後出現，按下後還要走建角頁）；網路慢到比這還久時，第一次重生仍會被拒、
   畫面全黑；重新連線後建新角色，屍體照樣在。
 - 指令送到時伺服器那份已經是死亡狀態（`isDead()` 為真）卻還沒走 `die()` 的話，本修復不介入，屍體有沒有照原版決定。
+  衝刺中死亡就是這樣卡住的，由 `MDFX_SprintDeathGuard`（下一節）處理。
 - 角色出生不到 30 秒就這樣死亡時不補處理，照原版黑畫面，記一行 `ignored`。
 - 舊指令比重生晚 30 秒以上才送到時，仍會讓剛重生的新角色死亡。要同一條連線上的可靠封包晚到「重生耗時＋30 秒」以上：送不到時 RakNet 會一直重送，
   整段不通約 8 秒就斷線（家族 E2E 實測），斷線後舊連線沒送完的封包不會帶到新連線（推論）。沒有用丟包實測過單一封包的延遲上限。
@@ -2242,10 +2244,10 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 
 ### 驗證
 
-`lua scripts/test_death_sync.lua` — 42 項，全綠。假 Java 端照快照形狀模擬 `Kill`（第一次才 `DoDeath`）、`die`（沒 `Kill` 過先 `Kill(getAttackedBy())`、
+`lua scripts/test_death_sync.lua` — 44 項，全綠。假 Java 端照快照形狀模擬 `Kill`（第一次才 `DoDeath`）、`die`（沒 `Kill` 過先 `Kill(getAttackedBy())`、
 屍體只建一次）、`isDead`、伺服器累加的存活時數、一遊戲天的實際分鐘數、`sendClientCommand` 只送本地玩家、伺服器把指令交給寄件者連線上的角色。
 涵蓋：多人客戶端死亡送一個指令、單人不送；往返後伺服器 `Kill` 恰一次而且不帶攻擊者、先 `Kill` 後 `die`、`DoDeath` 一次、一具屍體、一行帶玩家與
-座標的診斷；重複送達、伺服器已處理的死亡、開無敵、別的指令、寄件者 nil、不是伺服器都不做事；舊角色正常死亡、玩家重生後，新角色收到舊回報不死並記一行，
+座標的診斷；重複送達、伺服器已處理的死亡、判死但還沒有屍體（正在倒地，或衝刺中死亡卡住）、開無敵、別的指令、寄件者 nil、不是伺服器都不做事；舊角色正常死亡、玩家重生後，新角色收到舊回報不死並記一行，
 差一點滿 30 秒擋下、剛好滿就處理，一天 15 分鐘與 24 小時的沙盒照樣以 30 秒為界；擋下與補處理各 25 次，各 20 行加一次上限提示、互不佔用；
 三種形狀不符印 `NOT installed`、不登記；重複載入不疊。
 
@@ -2289,6 +2291,83 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 官方讓伺服器處理客戶端判定的死亡（例如拖倒致死改由伺服器判定，或客戶端死亡時送死亡封包），或 `ConnectCoopPacket` 遇到舊角色還活著時
 改成替它處理死亡。`check_vanilla_alignment.py` 的「成因」或「後果」轉 CHANGED 時，重跑 E2E `death-sync` 的對照組：客戶端單方面死亡後，
 伺服器自己就有 `user died` 與屍體、重生正常，就移出本檔。
+
+---
+
+## MDFX_SprintDeathGuard — 多人遊戲衝刺中死亡：沒有屍體，身上的東西全部不見
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `server/Fixes/MDFX_SprintDeathGuard.lua` |
+| 影響版本 | Build 42.23.0 實測（反編譯快照 `42.23.0-20261214`）；更早的版本沒有實測 |
+| 端 | 多人伺服器（`isServer()` 閘門；單人與多人客戶端不安裝。單人沒有測） |
+| 類型 | 原版**動作轉換缺口**：站、走、跑、衝刺裡，只有衝刺死了不會倒地 |
+| 狀態 | **現役**（待發布） |
+
+### 症狀
+
+多人遊戲裡按住衝刺時死亡（實測流血致死與生命直接歸零），畫面照常顯示死亡、也能重生，但走回死亡地點沒有屍體，
+穿著的衣服、背包和手上的東西全部不見。站著、走路、跑步、開車時死亡都有屍體。
+
+正式服實例：同一位玩家 2026-10-31 在 (7916,11452)、2026-11-01 在 (7816,11259)，兩次都是衝刺中死亡，都沒有屍體。
+
+### 根因
+
+1. 伺服器建屍體的唯一時機是角色走到「躺在地上」的動作：`PlayerOnGroundState.execute` 對死者呼叫 `die()`（`PlayerOnGroundState.java:29-31`），
+   `die()` 才 `becomeCorpse`（`IsoGameCharacter.java:14774`）。
+2. 站著、走路、跑步、受擊等動作都有「死了就倒下」的轉換（`media/actiongroups/player/<動作>/to_falldown.xml`，條件 `bDead`）；
+   `sprint/` 沒有 `to_falldown.xml` 也沒有 `to_onground.xml`。離開衝刺只能靠 `to_movement`／`to_run`（要 `isSprinting` 為 false）或
+   `to_idle`（要 `isMoving` 為 false）。
+3. 這兩個旗標在死後都不會變：`IsoPlayer.updateRemotePlayer` 對死者直接返回（`IsoPlayer.java:6721-6723`），`isMoving` 停在死前那一刻；
+   `isSprinting` 停在客戶端最後送來的值（`NetworkPlayerVariables.java:51-52`，不看死活）。伺服器上的角色就一直「死著衝刺」，
+   等玩家重生、舊角色被移除時，身上的東西跟著消失。
+
+### 修法
+
+伺服器每 tick 看一遍線上玩家。已經死亡、還在衝刺、屍體還沒建、也還沒倒下的角色，用原版的 `setAllowSprint(false)` 取消衝刺許可。
+`isSprinting()` 沒有許可就一律回 false（`IsoGameCharacter.java:13436-13447`），伺服器下一次更新時依原版路徑離開衝刺、倒下、建屍體。
+客戶端之後再送來衝刺旗標也沒有用，因為許可已經關掉。
+
+- 屍體建好，或角色離線、被新角色換掉：從名單移除。
+- 還沒倒完就被管理員救活：把許可還回去，照常能衝刺。
+- 許可本來就關著的角色 `isSprinting()` 一定是 false，不會進名單，也就不會被多給一次許可。
+- 已經在 `falldown`／`onground` 的不碰：這兩個動作只會走到 `die()`，不會回到衝刺。官方補上轉換之後，角色自己會倒，本修復就不再介入、也不印東西。
+- 不碰生命值、不自己 `die()`、不自己建屍體：物品只走原版那一次建屍流程。
+- 事件或玩家清單的形狀不符就印 `NOT installed`、不安裝；執行中出錯（例如角色上的方法被改名）就停用，並把還沒歸還的許可還回去。
+- 和 `MDFX_DeathSync` 各自獨立：另一個檔案、另一份計數和 log 額度，其中一個出錯或停用都不影響另一個。
+
+沒有選「直接設 `setSprinting(false)`」：客戶端還在送衝刺旗標，伺服器變慢時會被下一個封包蓋回去。沒有選「自己呼叫 `die()`」：
+那會跳過倒地動作，等於多一條建屍體的路徑。
+
+### 與原版的差異
+
+衝刺中死亡從「沒有屍體、東西全部消失」改成和其他死亡一樣倒下、留下屍體。使用者 2026-12-24 同意（卡 #583）。
+活著的角色、其他動作中的死亡、重生後的新角色都和原版相同。
+
+### 診斷 log（伺服器）
+
+- `[MinidoracatFixes] MDFX_SprintDeathGuard let a character who died while sprinting fall down: player="<名>" x= y= z= n=`：讓一位衝刺中死亡的角色倒下，`n` 是這次開機的累計。
+- `[MinidoracatFixes] MDFX_SprintDeathGuard gave sprinting back to a revived character: player="<名>" …`：還沒倒完就被救活，許可已歸還。
+- 兩種訊息各最多 20 行，超過各印一次 `reached LOG_LIMIT`、照樣處理。每一行都是一次原本會丟掉全部東西的死亡，所以不照「一 session 一次」。
+- `disabled after an internal error (vanilla behaviour from here on)`：執行中出錯，之後照原版。
+
+### 已知限制
+
+- 已經發生過的救不回來：東西在舊角色移除時就沒了。
+- 建屍體比站著死慢一點，因為要先離開衝刺再倒下（讀數見「驗證」）；玩家在屍體建好之前就完成重生的話，結果照原版。重生鈕在死亡 3 秒後才出現。
+- 衝刺以外、同樣沒有倒地轉換的動作（翻籬笆、爬繩、爬窗等）不在範圍，沒有測。
+
+### 驗證
+
+`lua scripts/test_sprint_death_guard.lua`：假引擎照快照模擬許可、衝刺旗標、動作轉換與 `die()`；`--mutants` 逐一抽掉每道檢查。
+
+`python scripts/check_vanilla_alignment.py` 登記 12 條：成因（`sprint/` 沒有死亡轉換、死後照樣收衝刺旗標、伺服器不更新死者的移動）、
+依賴（`movement`／`run` 看到 `bDead` 會倒下、`falldown`／`onground` 不會回到衝刺、`onground` 才 `die()`、許可與 `isSprinting()` 的關係、玩家清單）。
+
+### 可退場條件
+
+官方讓衝刺中的死者也會倒下（`sprint/` 加上 `to_falldown.xml`，或伺服器對死者清掉衝刺旗標）。`check_vanilla_alignment.py` 的「成因」轉 CHANGED 時，
+把本檔拿掉跑一次衝刺死亡：伺服器有屍體、東西都在，就移出本檔。官方修好之後本檔還在也不會出事，只是不再介入。
 
 ---
 

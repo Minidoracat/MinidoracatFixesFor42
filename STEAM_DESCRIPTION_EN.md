@@ -23,6 +23,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Race car radios don't work, and passengers miss the first broadcast
 [*] Your car drops below the ground while driving and the screen goes black
 [*] After zombies drag you down and you die, the screen stays black, you can't respawn and your body is gone
+[*] Dying while sprinting in multiplayer leaves no body, and all your gear is gone
 [*] On servers with very long days, everyone is woken by cold while sleeping
 [*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
 [*] Animals stay in the trailer while its back is over water, instead of being unloaded there
