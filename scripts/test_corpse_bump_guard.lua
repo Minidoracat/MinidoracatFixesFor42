@@ -1,11 +1,12 @@
 -- MDFX_CorpseBumpGuard 離線自我檢查
 -- 用法（repo 根目錄）： lua scripts/test_corpse_bump_guard.lua [--mutants]
 --
--- 假引擎照 42.23.0 反編譯快照的順序跑每一幀：物理步（0.01 秒一步，推力每次重算後最多套一次）→ 車的 update
--- （清掉推力、breakingObjects 掃格子重算）→ OnTick。驗證：
---   * 60～240 FPS 每秒推力總量等於 30 FPS（FPS 穩定時）；30 FPS 以下、停車、沒人開、引擎沒開都照原版
+-- 假引擎照 42.23.0 反編譯快照的順序跑每一幀：物理步（0.01 秒一步，推力每次重算後最多套一次，車的座標跟著變）
+-- → 車的 update（清掉推力、breakingObjects 掃格子重算）→ OnTick。驗證：
+--   * 45～240 FPS（含忽快忽慢、有些幀沒有物理步）每秒推的次數等於 30 FPS，每次都是原版力道；30 FPS 以下、停車、
+--     沒人開、引擎沒開都照原版；停很久或卡頓之後不會連推好幾次
 --   * 屍體的 corpseSize 還原（原本沒有的還是沒有），呼叫原版出錯時也還原
---   * 同一個輪子壓到好幾具時和原版一樣以最後一具為準，剛倒下的也算；掛在後面的車（看它自己的車速）、分割畫面的兩台車都處理
+--   * 不放行的那一幀每一具都歸零，剛倒下的也算；掛在後面的車（看它自己的車速）、分割畫面的兩台車都處理
 --   * 裝了 Mass Matters 或 Stable Corpse Driving 時不啟用；引擎形狀不符時不安裝；自己出錯時停用、只印一次
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 
@@ -111,9 +112,11 @@ function Veh:update() -- :3502-3511
     end
 end
 function Veh:physicsStep() -- :3683-3712 的力矩（力的上限另算，不影響力矩）
+    if self.speed > 0 then self.x = self.x + 1e-5 end -- 座標只有物理步會改；只移一點點，輪子壓著的屍體不變
     for i, imp in pairs(self.imp) do
         if imp.enable and not imp.applied then
             self.total[i] = (self.total[i] or 0) + imp.k
+            if imp.k ~= 0 then self.pushes[i] = (self.pushes[i] or 0) + 1 end
             imp.applied = true
         end
     end
@@ -128,7 +131,7 @@ end
 local function vehicle(opts)
     opts = opts or {}
     local v = setmetatable({ name = opts.name or "Base.StepVan", x = opts.x or 100.5, y = opts.y or 200.5, z = opts.z or 0,
-        speed = opts.speed or 30, engine = opts.engine ~= false, driver = opts.driver, imp = {}, total = {}, tests = 0,
+        speed = opts.speed or 30, engine = opts.engine ~= false, driver = opts.driver, imp = {}, total = {}, pushes = {}, tests = 0,
         wheels = opts.wheels or { { 1, 2 }, { -1, 2 }, { 1, -2 }, { -1, -2 } }, script = script(opts.w or 2, opts.l or 6) }, Veh)
     W.vehicles[#W.vehicles + 1] = v
     return v
@@ -225,127 +228,133 @@ local function runSuite(src, quiet)
     end
     local function k(v, i) return v.imp[i or 1] and v.imp[i or 1].enable and v.imp[i or 1].k or nil end
 
-    section("1 60 FPS 的推力減半，屍體資料不留痕跡")
+    -- 60 FPS 時一幀不推、一幀照原版，輪流；one() 之後的第一幀不推
+    section("1 60 FPS 時隔一幀推一次，屍體資料不留痕跡")
     local v, b = one()
     frame(60)
-    check("1 推力是原版的一半", close(k(v), FULL / 2), k(v))
-    check("1 只有壓到的輪子有推力", k(v, 2) == nil and k(v, 3) == nil and k(v, 4) == nil)
+    check("1 第一幀不推", k(v) == 0, k(v))
+    check("1 只動壓到的輪子", k(v, 2) == nil and k(v, 3) == nil and k(v, 4) == nil)
     check("1 modData 沒有多出欄位", next(b.data) == nil, b.data.corpseSize)
     check("1 輾過的聲音只有原版那一次", W.sounds == 1, W.sounds)
+    W.lookups = 0
     frame(60)
-    check("1 下一幀照樣減半（不會越乘越小）", close(k(v), FULL / 2), k(v))
+    check("1 第二幀照原版的力道", close(k(v), FULL), k(v))
+    check("1 放行的那一幀什麼都不做", v.tests == 0 and W.lookups == 0, W.lookups)
+    frame(60)
+    check("1 第三幀又不推", k(v) == 0, k(v))
 
-    section("2 各種 FPS 的倍率")
-    for _, c in ipairs({ { 20, 1 }, { 30, 1 }, { 45, 2 / 3 }, { 60, 0.5 }, { 75, 0.4 }, { 100, 0.3 }, { 120, 0.3 }, { 240, 0.3 } }) do
+    section("2 30 FPS 以下照原版")
+    for _, fps in ipairs({ 10, 20, 30 }) do
         v = one()
-        frame(c[1])
-        check("2 " .. c[1] .. " FPS", close(k(v), FULL * c[2], 1e-6), k(v) / FULL)
-        if c[1] < 30 then check("2 " .. c[1] .. " FPS 什麼都不做", v.tests == 0 and W.lookups == 0) end
+        local same = true
+        for _ = 1, 50 do
+            frame(fps)
+            same = same and close(k(v), FULL) and v.tests == 0
+        end
+        check("2 " .. fps .. " FPS 每一幀都不動", same and W.lookups == 0, W.lookups)
     end
 
-    section("3 每秒推力總量")
-    local function perSecond(fps)
+    section("3 每秒推幾次")
+    -- 跑 n 幀，回傳對 30 FPS 的倍數；每次的力道都要是原版的
+    local function rate(ms, n)
         v = one()
-        for _ = 1, fps * 4 do frame(fps) end
-        return v.total[1] / 4
+        local t = 0
+        for i = 1, n do
+            local dt = ms[(i - 1) % #ms + 1] / 1000
+            frame(1 / dt)
+            t = t + dt
+        end
+        return v.pushes[1] / (30 * t), close(v.total[1], FULL * v.pushes[1])
     end
-    local ref = perSecond(30)
-    check("3 30 FPS 的基準", close(ref, FULL * 30, 0.02), ref)
-    for _, fps in ipairs({ 60, 75, 90, 100, 120, 144, 240 }) do
-        local got = perSecond(fps)
-        check("3 " .. fps .. " FPS 和 30 FPS 相差 3% 內", close(got, ref, 0.03), got / ref)
+    for _, fps in ipairs({ 30, 45, 60, 75, 90, 100, 108, 120, 144, 165, 240, 500 }) do
+        local got, full = rate({ 1000 / fps }, fps * 8)
+        check("3 " .. fps .. " FPS 和 30 FPS 相差 2% 內、每次力道不變", close(got, 1, 0.02) and full, got)
+    end
+    for _, ms in ipairs({ { 12, 20 }, { 20, 33 }, { 5, 15 }, { 15, 5 }, { 4, 7, 11 }, { 3, 3, 3, 30 } }) do
+        local got, full = rate(ms, 1200)
+        check("3 幀長輪流 " .. table.concat(ms, "、") .. " 毫秒", close(got, 1, 0.02) and full, got)
     end
     v = one()
     W.ticks = {}
-    for _ = 1, 240 do frame(120) end
-    check("3 對照：沒有補丁時 120 FPS 是 3.3 倍", close(v.total[1] / 2, ref * 100 / 30, 0.03), v.total[1] / 2 / ref)
-    -- FPS 忽高忽低：{ 兩種幀長（毫秒）, 下限, 上限 }（對 30 FPS 的倍數；短於 10 毫秒的幀見檔頭已知限制）
-    for _, c in ipairs({ { 12, 20, 0.95, 1.05 }, { 20, 33, 0.95, 1.05 }, { 5, 15, 0.45, 1.3 }, { 15, 5, 0.45, 1.3 } }) do
-        v = one()
-        for i = 1, 400 do frame(1000 / c[i % 2 == 1 and 1 or 2]) end
-        local got = v.total[1] / (200 * (c[1] + c[2]) / 1000) / ref
-        check(string.format("3 %d 與 %d 毫秒交替", c[1], c[2]), got >= c[3] and got <= c[4], got)
-    end
+    for _ = 1, 960 do frame(120) end
+    check("3 對照：沒有補丁時 120 FPS 是 3.3 倍", close(v.pushes[1] / 240, 100 / 30, 0.03), v.pushes[1] / 240)
+    v = one()
+    v.speed = 0
+    for _ = 1, 600 do frame(60) end -- 停著 10 秒
+    v.speed = 30
+    for _ = 1, 24 do frame(240) end
+    check("3 停很久再開，不會連推好幾次", v.pushes[1] <= 5, v.pushes[1])
+    v = one()
+    for _ = 1, 100 do frame(20) end
+    v.pushes = {}
+    for _ = 1, 24 do frame(240) end
+    check("3 低 FPS 之後回到高 FPS，不會連推好幾次", v.pushes[1] <= 5, v.pushes[1])
 
     section("4 corpseSize 的原值")
-    v, b = one({ data = { corpseSize = 4, meatRatio = 7 } })
-    frame(60)
-    check("4 牛（4）乘一半", close(k(v), FULL * 2), k(v))
-    check("4 還原成 4、別的欄位不動", b.data.corpseSize == 4 and b.data.meatRatio == 7)
-    v, b = one({ data = { corpseSize = 0 } })
-    frame(60)
-    check("4 小動物（0）還是 0", k(v) == 0 and b.data.corpseSize == 0, k(v))
-    v, b = one({ data = { corpseSize = "big" } })
-    frame(60)
-    check("4 不認識的值照原版", close(k(v), -FULL) and b.data.corpseSize == "big" and printed("disabled") == 0, k(v))
+    for _, c in ipairs({ { 4, FULL * 4, "牛（4）" }, { 0, 0, "小動物（0）" }, { "big", -FULL, "不認識的值" } }) do
+        v, b = one({ data = { corpseSize = c[1], meatRatio = 7 } })
+        frame(60)
+        check("4 " .. c[3] .. "：不推，欄位還原、別的不動", k(v) == 0 and b.data.corpseSize == c[1] and b.data.meatRatio == 7, k(v))
+        frame(60)
+        check("4 " .. c[3] .. "：下一幀照原版", close(k(v), c[2]) and printed("disabled") == 0, k(v))
+    end
 
-    section("5 同一個輪子壓到好幾具")
-    v, b = one()
-    local last = body(v.x + 1.4, v.y + 2.6, { corpseSize = 3 }) -- 下一列格子，原版後掃到
-    body(v.x + 1, v.y + 2, { corpseSize = 0.7 })               -- 和第一具同格，排在它後面
-    v:update()
-    local vanilla = v.imp[1].by
-    check("5 前提：原版以最後掃到的為準", vanilla == last)
+    section("5 壓到好幾具")
+    v = one()
+    body(v.x + 2.1, v.y - 2) -- 同一格兩具，前面這具沒碰到右後輪
+    body(v.x + 1.7, v.y - 2)
     frame(60)
-    check("5 以同一具為準、乘一半", v.imp[1].by == vanilla and close(k(v), FULL * 3 / 2), k(v))
-    v, b = one()
-    last = body(v.x + 1, v.y + 2, { corpseSize = 2 })
+    check("5 同一格排在後面那具也算", k(v, 3) == 0, k(v, 3))
+    v = one()
+    body(v.x + 1, v.y + 2, { corpseSize = 0.7 })                -- 和第一具同格
+    local last = body(v.x + 1.4, v.y + 2.6, { corpseSize = 3 }) -- 下一列格子，原版最後掃到
     frame(60)
-    check("5 同一格裡也以後面那具為準", v.imp[1].by == last and close(k(v), FULL), k(v))
-    -- 原版先掃完一列（x）再換下一列（y）：左上那具（下一列）在右下那具之後
-    v = one({ data = { corpseSize = 9 } })
-    body(v.x + 1.6, v.y + 1.7, { corpseSize = 2 })
-    last = body(v.x + 0.7, v.y + 2.6, { corpseSize = 3 })
+    check("5 同一個輪子壓到三具：不推", k(v) == 0, k(v))
     frame(60)
-    check("5 先掃 x 再掃 y", v.imp[1].by == last and close(k(v), FULL * 3 / 2), k(v))
-    v = one({ data = { corpseSize = 9 } })
-    body(v.x + 0.4, v.y + 2)
-    last = body(v.x + 1.6, v.y + 2, { corpseSize = 3 })
+    check("5 下一幀照原版以最後一具為準", v.imp[1].by == last and close(k(v), FULL * 3), k(v))
+    last = body(v.x + 0.6, v.y + 2.6, { corpseSize = 2 }) -- 剛倒在上一幀還是空的格子
     frame(60)
-    check("5 同一列由小到大", v.imp[1].by == last and close(k(v), FULL * 3 / 2), k(v))
-    v = one({ data = { corpseSize = 4 } })
-    frame(60)
-    last = body(v.x + 1.4, v.y + 2.6, { corpseSize = 0 }) -- 剛倒在上一幀還是空的格子、原版後掃到
-    frame(60)
-    check("5 剛倒下的那具在後面時，當幀就以它為準", v.imp[1].by == last and k(v) == 0, k(v))
-    v = one({ data = { corpseSize = 4 } })
-    last = body(v.x + 1.4, v.y + 2.6, { corpseSize = "big" })
-    frame(60)
-    check("5 後面那具的值不認識時，照原版以它為準", v.imp[1].by == last and close(k(v), -FULL) and last.data.corpseSize == "big", k(v))
+    check("5 剛倒下的那具當幀也算", k(v) == 0, k(v))
     v = one()
     for _, w in ipairs({ { -1, 2 }, { 1, -2 }, { -1, -2 } }) do body(v.x + w[1], v.y + w[2]) end
     frame(60)
-    check("5 四個輪子都減半", close(k(v, 1), FULL / 2) and close(k(v, 2), FULL / 2) and close(k(v, 3), FULL / 2) and close(k(v, 4), FULL / 2))
+    check("5 四個輪子都不推", k(v, 1) == 0 and k(v, 2) == 0 and k(v, 3) == 0 and k(v, 4) == 0)
+    frame(60)
+    check("5 下一幀四個輪子都照原版", close(k(v, 1), FULL) and close(k(v, 2), FULL) and close(k(v, 3), FULL) and close(k(v, 4), FULL))
 
     section("6 不該動的情況")
+    -- 連跑 3 幀，補丁都沒有動手
+    local function idle(v3, want)
+        for _ = 1, 3 do
+            frame(60)
+            if v3.tests ~= 0 or W.lookups ~= 0 or not (want == nil and k(v3) == nil or close(k(v3), want)) then return false end
+        end
+        return true
+    end
     v = one({ speed = 2.9 })
-    frame(60)
-    check("6 車速 2.9 不做事", v.tests == 0 and W.lookups == 0)
+    check("6 車速 2.9 不做事", idle(v))
     v = one({ speed = 3 })
     frame(60)
-    check("6 車速 3 照做", close(k(v), 0.065 * MASS / 2), k(v))
+    check("6 車速 3 照做", k(v) == 0, k(v))
     v = one({ engine = false })
-    frame(60)
-    check("6 引擎沒開：原版不推，補丁也不推", v.tests == 0 and k(v) == nil)
+    check("6 引擎沒開：原版不推，補丁也不做事", idle(v))
     v = one({ driver = {} })
-    frame(60)
-    check("6 坐在副駕不處理", v.tests == 0 and close(k(v), FULL))
+    check("6 坐在副駕不處理", idle(v, FULL))
     newWorld()
     load()
     v = vehicle({ driver = {} })
     player(nil)
     body(v.x + 1, v.y + 2)
-    frame(60)
-    check("6 走路的人不處理別人的車", v.tests == 0 and close(k(v), FULL))
+    check("6 走路的人不處理別人的車", idle(v, FULL))
     newWorld()
     load()
     W.numPlayers = 1
-    check("6 還沒有玩家時不出錯", pcall(frame, 60) and printed("disabled") == 0)
+    check("6 還沒有玩家時不出錯", pcall(frame, 60) and pcall(frame, 60) and printed("disabled") == 0)
     v = one()
     local notBody = body(v.x + 1, v.y + 2, nil, { class = "IsoMannequin" }) -- 和屍體同一格
     notBody.getModData = function() error("not a corpse") end
     frame(60)
-    check("6 躺在地上的其他東西跳過", close(k(v), FULL / 2) and printed("disabled") == 0)
+    check("6 躺在地上的其他東西跳過", k(v) == 0 and printed("disabled") == 0)
 
     section("7 掛在後面的車、分割畫面")
     v = one()
@@ -353,32 +362,48 @@ local function runSuite(src, quiet)
     trailer.towedBy, v.towing = v, trailer
     body(trailer.x - 1, trailer.y - 2)
     frame(60)
-    check("7 拖著的車也減半", close(k(trailer, 4), FULL / 2) and close(k(v), FULL / 2), k(trailer, 4))
+    check("7 拖著的車也不推", k(trailer, 4) == 0 and k(v) == 0, k(trailer, 4))
+    frame(60)
+    check("7 下一幀兩台都照原版", close(k(trailer, 4), FULL) and close(k(v), FULL), k(trailer, 4))
     v.speed, trailer.speed = 2, 10
     frame(60)
-    check("7 前車急煞、後車還在滑：後車照樣減半", close(k(trailer, 4), 0.065 * MASS / 2) and k(v) == nil, k(trailer, 4))
+    check("7 前車急煞、後車還在滑：後車照樣處理", k(trailer, 4) == 0 and k(v) == nil, k(trailer, 4))
+    frame(60)
     v.speed, trailer.speed = 10, 2
     frame(60)
-    check("7 前車在動、後車沒動：只處理前車", close(k(v), 0.065 * MASS / 2) and trailer.tests == 0, trailer.tests)
+    check("7 前車在動、後車沒動：只處理前車", k(v) == 0 and trailer.tests == 0, trailer.tests)
+    frame(60)
     v.speed, trailer.speed = 30, 30
     v.towing, trailer.towedBy, trailer.engine = nil, nil, true
     frame(60)
-    check("7 放開之後不再處理", trailer.tests == 0 and close(k(trailer, 4), FULL))
+    check("7 放開之後不再處理", k(v) == 0 and trailer.tests == 0 and close(k(trailer, 4), FULL))
     v = one()
     local v2 = vehicle({ x = 150.5 })
     player(v2)
     body(v2.x + 1, v2.y + 2)
     frame(60)
-    check("7 兩個本機玩家各開一台都減半", close(k(v), FULL / 2) and close(k(v2), FULL / 2), k(v2))
+    check("7 兩個本機玩家各開一台都不推", k(v) == 0 and k(v2) == 0, k(v2))
+    frame(60)
+    check("7 下一幀兩台都照原版", close(k(v), FULL) and close(k(v2), FULL), k(v2))
+    for _, stopped in ipairs({ 1, 2 }) do
+        v = one()
+        v2 = vehicle({ x = 150.5 })
+        player(v2)
+        body(v2.x + 1, v2.y + 2)
+        local still, moving = stopped == 1 and v or v2, stopped == 1 and v2 or v
+        still.speed = 0
+        for _ = 1, 144 * 8 do frame(144) end
+        check("7 第 " .. stopped .. " 台停著時，另一台每秒還是 30 次", close(moving.pushes[1] / 240, 1, 0.02), moving.pushes[1] / 240)
+    end
 
     section("8 掃描範圍")
     v = one({ z = 1 })
     body(v.x - 1, v.y - 2, nil, { z = 1 })
     frame(60)
-    check("8 看車所在的樓層", close(k(v, 4), FULL / 2), k(v, 4))
+    check("8 看車所在的樓層", k(v, 4) == 0, k(v, 4))
     v = one()
     frame(60)
-    check("8 每幀整片掃一次，不重複", W.lookups == (2 * v:radius()) ^ 2, W.lookups)
+    check("8 整片掃一次，不重複", W.lookups == (2 * v:radius()) ^ 2, W.lookups)
     local short, wide
     for i = 40, 160 do
         local v3 = one({ l = f32(i * 0.05), wheels = {} })
@@ -402,21 +427,20 @@ local function runSuite(src, quiet)
     end
     v = one({ mods = { "DoomedRoadkillPhysics" }, client = false })
     frame(60)
-    check("9 單人裝了 Mass Matters 照修（它在單人沒有作用）", close(k(v), FULL / 2) and printed("stands aside") == 0, k(v))
+    check("9 單人裝了 Mass Matters 照修（它在單人沒有作用）", k(v) == 0 and printed("stands aside") == 0, k(v))
     v = one({ mods = { "DoomedRoadkillPhysics", "StableCorpseDriving" }, client = false })
     frame(60)
     check("9 單人兩個都裝時讓給 Stable Corpse Driving", #W.ticks == 0 and printed("stands aside: mod StableCorpseDriving") == 1)
     v = one({ mods = { "MinidoracatFixesFor42", "Other" } })
     frame(60)
-    check("9 其他 MOD 不影響", close(k(v), FULL / 2))
+    check("9 其他 MOD 不影響", k(v) == 0)
 
     section("10 安裝與診斷")
     v = one()
     load()
     check("10 重複載入不疊", #W.ticks == 1)
-    frame(60)
-    frame(60)
-    check("10 第一次調整記一行、只記一次", printed("scaled a corpse bump under Base.StepVan to 50%") == 1 and #W.prints == 1, table.concat(W.prints, " | "))
+    for _ = 1, 4 do frame(60) end
+    check("10 第一次擋下推力記一行、只記一次", printed("limits corpse bumps under Base.StepVan to 30 per second") == 1 and #W.prints == 1, table.concat(W.prints, " | "))
     check("10 計數", MDFX_CorpseBumpGuard.hits == 2, MDFX_CorpseBumpGuard.hits)
     v = one()
     v.wheels = {}
@@ -434,21 +458,21 @@ local function runSuite(src, quiet)
     for _, size in ipairs({ false, 4 }) do
         v, b = one({ data = { corpseSize = size or nil } })
         frame(60)
-        local tests
+        frame(60)
         v.update = function(self) self.imp = {} end -- 只讓補丁那次呼叫出錯
         v.failOn = b
         local ok = pcall(frame, 60)
         check("11 錯誤不外洩（原值 " .. tostring(size or nil) .. "）", ok)
         check("11 欄位還原", b.data.corpseSize == (size or nil), b.data.corpseSize)
         check("11 印一行 disabled", printed("disabled after an internal error") == 1, table.concat(W.prints, " | "))
-        v.failOn, v.tests = nil, 0
-        frame(60)
-        check("11 之後不再執行（照原版）", v.tests == 0 and printed("disabled") == 1)
+        v.failOn, v.tests, W.lookups = nil, 0, 0
+        for _ = 1, 3 do frame(60) end
+        check("11 之後不再執行（照原版）", v.tests == 0 and W.lookups == 0 and printed("disabled") == 1)
     end
     v, b = one({ data = { corpseSize = 4 } })
     v.update = function(self) self.imp = {} end
     v.failOn, v.failSilently = b, true
-    check("11 原版內部出錯（沒有回傳值）也還原、停用、只印一次", pcall(frame, 60) and pcall(frame, 60) and b.data.corpseSize == 4
+    check("11 原版內部出錯（沒有回傳值）也還原、停用、只印一次", pcall(frame, 60) and pcall(frame, 60) and pcall(frame, 60) and b.data.corpseSize == 4
         and printed("disabled after an internal error") == 1, table.concat(W.prints, " | "))
     v, b = one({ data = { corpseSize = 4 } })
     frame(60)
@@ -471,34 +495,34 @@ local MUTANTS = {
     { name = "單人也讓給 Mass Matters", subs = { { ' and (isClient() or id ~= "DoomedRoadkillPhysics") then', " then" } } },
     { name = "單人都不讓", subs = { { ' and (isClient() or id ~= "DoomedRoadkillPhysics") then', " and isClient() then" } } },
     { name = "形狀檢查不看 isClient", subs = { { " and isClient and getGameTime", " and getGameTime" } } },
-    { name = "30 FPS 以下也做事", subs = { { "    if scale >= 1 then return end\n", "" } } },
-    { name = "倍率沒有下限", subs = { { "    scale = max(scale, MIN_SCALE)\n", "" } } },
-    { name = "下限寫成 0.25", subs = { { "local MIN_SCALE = 0.3 ", "local MIN_SCALE = 0.25 " } } },
-    { name = "倍率不看 FPS", subs = { { "local scale = 30 * getGameTime():getPhysicsSecondsSinceLastUpdate()", "local scale = 0.5" } } },
-    { name = "不看是不是駕駛", subs = { { "if v and v:isDriver(p) then", "if v then" } } },
+    { name = "放行的那一幀也歸零", subs = { { "    if due then return end\n", "" } } },
+    { name = "放行只維持一幀，不等物理步", subs = { { "x ~= lastX[i] or y ~= lastY[i]", "true" } } },
+    { name = "推力用掉之後還繼續放行", subs = { { "if x ~= lastX[i] or y ~= lastY[i] then due = false end", "" } } },
+    { name = "不記座標", subs = { { "            lastX[i], lastY[i] = x, y\n", "" } } },
+    { name = "只看第一台車的座標", subs = { { "lastX[i] or y ~= lastY[i] then due = false end", "lastX[i] or y ~= lastY[i] then due = due and i > 0 end" } } },
+    { name = "每秒 60 次", subs = { { "local PERIOD = 1 / 30 ", "local PERIOD = 1 / 60 " } } },
+    { name = "每秒 25 次", subs = { { "local PERIOD = 1 / 30 ", "local PERIOD = 1 / 25 " } } },
+    { name = "還沒套用就再換一次放行", subs = { { "if not due and credit >= PERIOD then", "if credit >= PERIOD then" } } },
+    { name = "累計的秒數沒有上限", subs = { { "credit = min(credit + getGameTime():getPhysicsSecondsSinceLastUpdate(), 2 * PERIOD)", "credit = credit + getGameTime():getPhysicsSecondsSinceLastUpdate()" } } },
+    { name = "放行後多出來的秒數丟掉", subs = { { "        credit = credit - PERIOD\n", "        credit = 0\n" } } },
+    { name = "不看 FPS", subs = { { "getGameTime():getPhysicsSecondsSinceLastUpdate()", "1 / 60" } } },
+    { name = "不看是不是駕駛", subs = { { "return v and v:isDriver(p) and v or nil", "return v or nil" } } },
     { name = "不看車速", subs = { { "v:getCurrentAbsoluteSpeedKmHour() < MIN_SPEED or ", "" } } },
     { name = "車速剛好 3 不算", subs = { { "KmHour() < MIN_SPEED", "KmHour() <= MIN_SPEED" } } },
     { name = "不看引擎", subs = { { " or not v:shouldCollideWithObjects() then", " then" } } },
-    { name = "不管拖著的車", subs = { { "            if towed then soften(towed, scale) end\n", "" } } },
-    { name = "拖著的車看前車的車速", subs = { { "            soften(v, scale)\n", "            soften(v, scale)\n            if v:getCurrentAbsoluteSpeedKmHour() < MIN_SPEED then return end\n" } } },
-    { name = "只看第一個本機玩家", subs = { { "for i = 0, getNumActivePlayers() - 1 do", "for i = 0, 0 do" } } },
+    { name = "不管拖著的車", subs = { { "            if towed then mute(towed) end\n", "" } } },
+    { name = "拖著的車看前車的車速", subs = { { "            mute(v)\n", "            mute(v)\n            if v:getCurrentAbsoluteSpeedKmHour() < MIN_SPEED then return end\n" } } },
+    { name = "只看第一個本機玩家", subs = { { "local last = getNumActivePlayers() - 1", "local last = 0" } } },
     { name = "玩家還沒建好就出錯", subs = { { "local v = p and p:getVehicle()", "local v = p:getVehicle()" } } },
     { name = "只看地面層", subs = { { "cell:getGridSquare(xx, yy, z)", "cell:getGridSquare(xx, yy, 0)" } } },
     { name = "半徑少一圈", subs = { { "/ 2 + 1.3)", "/ 2 + 0.3)" } } },
     { name = "半徑多一圈", subs = { { "/ 2 + 1.3)", "/ 2 + 2.3)" } } },
     { name = "半徑只看車寬", subs = { { "max(ext:x(), ext:z())", "ext:x()" } } },
-    { name = "先掃 y 再掃 x", subs = {
-        { "for yy = y - r, y + r - 1 do\n        for xx = x - r, x + r - 1 do", "for xx = x - r, x + r - 1 do\n        for yy = y - r, y + r - 1 do" } } },
-    { name = "y 由大到小", subs = { { "for yy = y - r, y + r - 1 do", "for yy = y + r - 1, y - r, -1 do" } } },
-    { name = "x 由大到小", subs = { { "for xx = x - r, x + r - 1 do", "for xx = x + r - 1, x - r, -1 do" } } },
-    { name = "同一格由後往前", subs = { { "for j = 0, list:size() - 1 do", "for j = list:size() - 1, 0, -1 do" } } },
+    { name = "只處理每一格的第一具", subs = { { "for j = 0, list:size() - 1 do", "for j = 0, 0 do" } } },
     { name = "不看是不是屍體", subs = { { 'if instanceof(body, "IsoDeadBody") then', "if body then" } } },
-    { name = "不認識的 corpseSize 也算", subs = { { 'if size == nil or type(size) == "number" then', "if true then" } } },
-    { name = "不認識的 corpseSize 整具跳過", subs = { { "                        local data = body:getModData()\n", '                        local data = body:getModData()\n                        if type(data.corpseSize) == "string" then break end\n' } } },
-    { name = "沒有欄位的屍體跳過", subs = { { 'if size == nil or type(size) == "number" then', 'if type(size) == "number" then' } } },
-    { name = "不管原本的 corpseSize", subs = { { "(size or 1) * scale", "scale" } } },
-    { name = "不還原", subs = { { "                        data.corpseSize = size\n", "" } } },
-    { name = "還原成 1 而不是拿掉", subs = { { "                        data.corpseSize = size\n", "                        data.corpseSize = size or 1\n" } } },
+    { name = "縮小而不是歸零", subs = { { "data.corpseSize = 0\n", "data.corpseSize = 0.3\n" } } },
+    { name = "不還原", subs = { { "                        data.corpseSize = heldSize\n", "" } } },
+    { name = "還原成 1 而不是拿掉", subs = { { "                        data.corpseSize = heldSize\n", "                        data.corpseSize = heldSize or 1\n" } } },
     { name = "聲音多放一次", subs = { { "testCollisionWithCorpse(body, false)", "testCollisionWithCorpse(body, true)" } } },
     { name = "沒壓到也記", subs = { { "if wheels > 0 then", "if true then" } } },
     { name = "每次都記", subs = { { "if G.hits == 1 then", "if true then" } } },

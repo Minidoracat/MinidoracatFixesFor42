@@ -13,13 +13,17 @@ WorldSimulation.java:80-110）。推力上限只夾往上的合力，沒有夾�
 60 FPS 以上輾過成排屍體，車子大幅側傾；高 FPS 時連原版車都會翻。
 
 【本補丁】
-正在開車的玩家那一端，每一幀在所有車的 update 之後（OnTick）把附近屍體的推力重算一次：
-modData.corpseSize（推力的乘數，沒有這個欄位當 1）暫時乘上「30 ÷ FPS」，呼叫原版的
-testCollisionWithCorpse 覆寫這一幀的推力，馬上還原欄位。倍率用這一幀的物理時間算
-（30 × 秒數，介於 MIN_SCALE 和 1），所以 FPS 穩定時，每秒的翻滾力矩等於 30 FPS；
-30 FPS 以下不做事。
-掃的格子和順序照 breakingObjects：同一個輪子壓到好幾具時，原版以最後一具為準。所以每幀
-整片重掃，不記住上次哪些格子是空的（剛倒下的屍體會被漏掉，還會讓別具蓋過它）。
+正在開車的玩家那一端，讓推力大約每 1/30 秒套用一次，每次照原版力道，其餘的幀不推。
+每一幀在所有車的 update 之後（OnTick）：累計這一幀的物理秒數，滿 1/30 秒就放行一次——什麼都
+不做，原版算好的推力留給下一個物理步；還沒滿就把附近屍體的 modData.corpseSize（推力的乘數，
+沒有這個欄位當 1）暫時設成 0，呼叫原版的 testCollisionWithCorpse 把這一幀的推力覆寫成 0，
+馬上還原欄位。30 FPS 以下每一幀都放行，等於照原版。
+超過 100 FPS 時有些幀沒有物理步，放行的推力還沒用到就會被下一幀清掉。車的座標只有跑過物理步
+才會變（BaseVehicle.java:3419-3420），所以放行之後一直等到座標變了才算用掉。
+不用「每幀推小一點」：往上的合力每次套用各夾一次，縮小後還是夾到同一個上限，次數卻多三倍，車被
+抬鬆就歪得更多（2026-12-25 實測 144 FPS 的 PickUpVan 歪 24.1 度，30 FPS 是 9.2 度）。
+掃的範圍照 breakingObjects，每一具都要處理：漏一具，它的推力就留著。所以不放行的每一幀整片重掃，
+不記住上次哪些格子是空的（會漏掉剛倒下的屍體）。
 不分車款；掛在後面的車一起處理。沒有人開的車照原版。
 
 【和別的 MOD】
@@ -30,11 +34,8 @@ isLocalPhysicSim() 的車，單人的車都不是（BaseVehicle.java:682-686、:
 
 【已知限制】
 - 趴在地上的活殭屍走同一條推力，但沒有可以調的欄位，照原版。它和屍體同時壓在同一個
-  輪子下時，那個輪子以屍體的推力為準。
-- 往上的合力每次套用各夾一次（車重 × 0.15）：車速快、一次壓到好幾具時，縮小後的推力仍可能
-  超過上限，高 FPS 時往上抬的總量最多還是 30 FPS 的 3.3 倍。翻滾的力矩沒有上限，不受影響。
-- 有些幀短於 0.01 秒又忽長忽短時，沒有物理步的那一幀不會套用推力，每秒總量不等於 30 FPS
-  （例：5 與 15 毫秒交替，是 30 FPS 的一半或 1.25 倍，看從哪一種開始）。
+  輪子下時，不放行的幀那個輪子不推。
+- 突然卡一下（一幀超過 1/30 秒）又恢復高 FPS 時，可能連著放行兩次。
 - 沒有人開、被撞動的車，以及換駕駛的那一瞬間，照原版。
 
 【退場條件】
@@ -61,18 +62,22 @@ for _, id in ipairs({ "DoomedRoadkillPhysics", "StableCorpseDriving" }) do
     end
 end
 
-local MIN_SCALE = 0.3 -- 30 ÷ 100：物理每秒最多套用 100 次
+local PERIOD = 1 / 30 -- 秒：原版的推力大小寫死給 30 FPS
 local MIN_SPEED = 3   -- km/h，testCollisionWithProneCharacter 的門檻（每台車看自己的車速）
 
-local floor, ceil, max = math.floor, math.ceil, math.max
+local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
 local G = { hits = 0 }
 MDFX_CorpseBumpGuard = G
 
 local held, heldSize -- 暫改中的 modData 與原值；中途出錯時由 onTick 還原
 local disabled = false
+local credit = 0       -- 累計的物理秒數，滿 PERIOD 換一次放行
+local due = false      -- 放行中：原版的推力還沒套用到物理步
+local lastX, lastY = {}, {}
 
-local function soften(v, scale)
+-- 把這一幀的屍體推力覆寫成 0
+local function mute(v)
     -- 引擎沒開的車原版不推
     if v:getCurrentAbsoluteSpeedKmHour() < MIN_SPEED or not v:shouldCollideWithObjects() then return end
     local x, y, z = floor(v:getX()), floor(v:getY()), floor(v:getZ())
@@ -89,17 +94,16 @@ local function soften(v, scale)
                     local body = list:get(j)
                     if instanceof(body, "IsoDeadBody") then
                         local data = body:getModData()
-                        local size = data.corpseSize
-                        held, heldSize = data, size
-                        if size == nil or type(size) == "number" then data.corpseSize = (size or 1) * scale end
+                        held, heldSize = data, data.corpseSize
+                        data.corpseSize = 0
                         local wheels = v:testCollisionWithCorpse(body, false) -- false：輾過的聲音原版已經放過
-                        data.corpseSize = size
+                        data.corpseSize = heldSize
                         held = nil
                         if wheels > 0 then
                             G.hits = G.hits + 1
                             if G.hits == 1 then
-                                say(string.format("scaled a corpse bump under %s to %d%% (30 FPS strength); logged once per session.",
-                                    tostring(v:getScriptName()), floor(scale * 100 + 0.5)))
+                                say(string.format("limits corpse bumps under %s to 30 per second (30 FPS strength); logged once per session.",
+                                    tostring(v:getScriptName())))
                             end
                         end
                     end
@@ -108,22 +112,39 @@ local function soften(v, scale)
         end
     end
 end
+G.mute = mute
+
+local function drivenBy(i)
+    local p = getSpecificPlayer(i)
+    local v = p and p:getVehicle()
+    return v and v:isDriver(p) and v or nil
+end
 
 local function tick()
-    local scale = 30 * getGameTime():getPhysicsSecondsSinceLastUpdate()
-    if scale >= 1 then return end
-    scale = max(scale, MIN_SCALE)
-    for i = 0, getNumActivePlayers() - 1 do
-        local p = getSpecificPlayer(i)
-        local v = p and p:getVehicle()
-        if v and v:isDriver(p) then
-            soften(v, scale)
+    local last = getNumActivePlayers() - 1
+    for i = 0, last do
+        local v = drivenBy(i)
+        if v then
+            local x, y = v:getX(), v:getY()
+            if x ~= lastX[i] or y ~= lastY[i] then due = false end
+            lastX[i], lastY[i] = x, y
+        end
+    end
+    credit = min(credit + getGameTime():getPhysicsSecondsSinceLastUpdate(), 2 * PERIOD)
+    if not due and credit >= PERIOD then
+        due = true
+        credit = credit - PERIOD
+    end
+    if due then return end
+    for i = 0, last do
+        local v = drivenBy(i)
+        if v then
+            mute(v)
             local towed = v:getVehicleTowing()
-            if towed then soften(towed, scale) end
+            if towed then mute(towed) end
         end
     end
 end
-G.tick = tick
 
 local function onTick()
     if disabled then return end
