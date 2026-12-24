@@ -206,12 +206,21 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]誰要更新[/b]：伺服器和要上鎖的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家還是可以讀別人鎖上的本子，自己上的鎖不會存；用手把打開時會遇到原版的錯誤，更新後就不會。
 [*] [b]不包含[/b]：空白身分證這類寫了就不能再改的東西照原版。
 [/list]
-=== 🧰 車輛：掉到地面下、車門與收音機
+=== 🧰 車輛：掉到地面下、輾過屍體、車門與收音機
 [h3]多人遊戲開車時，車掉到地面下[/h3]
 [list]
 [*] [b]症狀[/b]：常見於高速行駛、碰撞，或畫面突然被拉回之後。畫面突然全黑、只剩介面與小地圖，下車後車身陷在地面下，重新登入也一樣。
 [*] [b]修正後[/b]：車比所在樓層的地板低 25 公分以上時，立刻放回地面，位置與車頭方向不變。
 [*] [b]翻車時[/b]：四輪朝天又掉到一層樓以下的車會先扶正再放回，還在地面附近的車不動。
+[/list]
+[h3]開車輾過一片屍體，車子大幅側傾甚至翻車[/h3]
+[list]
+[*] [b]症狀[/b]：車速 30 km/h 以上輾過好幾具屍體時，車身會歪得很厲害，有些車會整台翻過去。同一台車，FPS 越高越嚴重。
+[*] [b]原因[/b]：車輪壓到屍體時，遊戲每畫一個畫面就把車輪往上推一次，力道卻是照 30 FPS 算的。
+[*] [b]修正後[/b]：不管 FPS 多高，推的力道都和 30 FPS 時差不多。輾過屍體還是會晃，所有車都適用，單人、多人都有效。
+[*] [b]不變的[/b]：30 FPS 以下和原版相同。輾到趴在地上、還沒死的殭屍也照原版，一次輾過很多隻還是可能大幅側傾。
+[*] [b]和其他 MOD[/b]：裝了 Stable Corpse Driving，或多人遊戲裝了 Mass Matters: Roadkill Physics 時，這項會自動停用，照那個 MOD 的設定。
+[*] [b]誰要更新[/b]：多人遊戲在伺服器更新並重新啟動後，玩家連線下載到新版就生效。
 [/list]
 [h3]車門只鎖到一半[/h3]
 [list]
@@ -391,6 +400,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]食譜剪報[/td][td]伺服器[/td][td]MDFX_RecipeClipping[/td][/tr]
 [tr][td]筆記本的鎖[/td][td]伺服器、玩家[/td][td]MDFX_NotebookLock[/td][/tr]
 [tr][td]車掉到地面下[/td][td]玩家[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
+[tr][td]輾過屍體[/td][td]玩家、單人[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
 [tr][td]車門只鎖一半[/td][td]伺服器[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]賽車收音機[/td][td]伺服器、玩家、單人[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]同車收聽廣播[/td][td]玩家[/td][td]MDFX_VehicleRadioReception[/td][/tr]
