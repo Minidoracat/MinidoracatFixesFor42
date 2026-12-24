@@ -1,28 +1,32 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.35.0[/h1]
-[i]2026-12-24[/i]
+[h1]Minidoracat Fixes for B42 42.23.0-0.36.0[/h1]
+[i]2026-12-25[/i]
 
 [b]English summary[/b]
 [list]
-[*] Animals can no longer be unloaded or grabbed from a trailer while its back is over water. They stay in the trailer, and "The door is blocked. (Water)" appears above your head.
-[*] To unload them, move the trailer until its back is over land. Everywhere else works as before. In multiplayer, the server must update and restart first.
-[*] Stronger server-side validation: multiplayer servers now limit which log files players' log lines go to, and how much each account can write. Normal play is well under the limits.
-[*] Mods that name their own log file from the player's side: the file name now starts with FromClient_, and the server's own log file names are refused.
-[/list]
-
-[h3]🔄 變更[/h3]
-[list]
-[*] [b]強化伺服器端驗證：限制玩家送來的紀錄寫到哪個檔、寫多少[/b]：多人伺服器的動作紀錄（ClientActionLog）和技能紀錄（PerkLog）照常寫，伺服器自己的紀錄檔不再收玩家送來的內容。伺服器更新 MOD 並重啟後生效，玩家不用另外做什麼；單人遊戲不變。
-[list]
-[*] 每個帳號能寫的行數、字數和新檔案數有上限。依一台多人伺服器兩週的紀錄，最忙的玩家用不到六分之一。
-[*] 從玩家端自訂紀錄檔名的 MOD：檔名前面會多 FromClient_，只能用英文、數字、空白和 _、-、.，最長 64 字，結尾不能是點或空白。用伺服器自己的檔名（例如 admin）會被拒絕。
-[*] 新檔案每次開機每個帳號最多 3 個、全場 20 個，用完要等重啟；行數和字數會隨時間補回來。
-[/list]
+[*] Multiplayer: dying while sprinting now leaves a body like any other death, with your clothes, bags and everything in them. It works once the server has updated and restarted.
+[*] Multiplayer: cooking recipe clippings now teach you the dish even if your game language differs from the server's. Clippings you already read are fixed when you next connect.
+[*] After reading a clipping, magazines that teach the same dish show as read, because you already know what they teach.
+[*] Multiplayer: a locked notebook stays locked in containers, after relogging and after server restarts. Others can only read it, and only the person who locked it can unlock it.
+[*] Press Ok to keep the lock change. Cancel, closing the window or walking away undoes it. Notebooks you locked before this update need to be locked again.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]車尾在水上時不能卸下拖車裡的動物[/b]：水上放不了動物，所以車尾在水上時不能卸下，也不能抓到手上，動物留在車上，頭上會顯示「門被擋住了. (水)」。把車移到車尾在陸地上的地方就能照常卸。多人遊戲在伺服器更新並重新啟動後生效；玩家也更新的話，一開始動作就會擋下。單人遊戲同樣生效。
+[*] [b]多人遊戲衝刺中死亡，走回去卻找不到屍體[/b]：以前在多人遊戲裡按住衝刺時死掉，不會留下屍體，身上的衣服、背包和裡面的東西全部不見，只剩手上拿的掉在地上。現在會照一般死亡倒下，屍體和東西都留在死亡地點。伺服器更新 MOD 並重新啟動後就生效，玩家不用另外做什麼。
 [list]
-[*] 陸地上的位置（貼牆、圍欄裡）都和以前一樣。
+[*] 站著、走路、跑步、開車時死亡，和以前一樣。
+[*] 更新前已經不見的東西救不回來。
+[/list]
+[*] [b]多人遊戲讀食譜剪報，還是不會做上面的菜[/b]：遊戲語言和伺服器不同的玩家，現在讀完就會做。伺服器更新並重新啟動後生效，沒裝本 MOD 的玩家也一樣；單人遊戲不變。
+[list]
+[*] 以前讀過的不用重讀，下次連線會補上。
+[*] 讀完後，教同一道菜的烹飪雜誌會顯示成已讀，因為你已經會了。
+[*] 伺服器是德文、捷克文、加泰隆尼亞文或西班牙文時，有一兩種剪報補不到：兩種菜的名稱一樣，分不出是哪一種。
+[/list]
+[*] [b]多人遊戲鎖上的筆記本，放進箱子或重新登入就沒鎖了[/b]：現在鎖頭會存起來，別人只能讀，只有鎖上的人能解鎖。伺服器和要上鎖的玩家都要更新，伺服器更新後要重新啟動；單人遊戲不變。
+[list]
+[*] 按「確認」才算數；按「取消」、關掉視窗或走開都會還原。
+[*] 以前鎖過的本子要再鎖一次。
+[*] 鎖頭擋得住一般玩家，擋不住改過遊戲的人。
 [/list]
 [/list]

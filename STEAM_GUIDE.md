@@ -132,7 +132,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]和原版的差異[/b]：澆水澆到一半作物被車踩爛、車又還壓在上面時，水量不會被清空。管理員用除錯選單改的作物數值也一樣。
 [*] [b]和其他 MOD[/b]：重複的通知不再交給其他 MOD 處理，例如安全屋 MOD 不會再為它記錄拒絕或發通知。
 [/list]
-=== 🧰 多人遊戲：雞舍、死亡、睡覺、爬繩、釣魚與閱讀
+=== 🧰 多人遊戲：雞舍、死亡、睡覺、爬繩、釣魚、閱讀與筆記本
 [h3]雞舍誤報已滿[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲的雞舍明明還有空位，放雞進去卻顯示已滿，畜牧區介面也多算了雞隻。
@@ -144,6 +144,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]修正後[/b]：照一般死亡處理，屍體連同裝備留在死亡地點，重生正常。
 [*] [b]和原版的差異[/b]：原版偶爾會「重新連線後舊角色又活過來」，現在一律算死亡，和你畫面上看到的一致。
 [*] [b]不受影響的[/b]：伺服器已經處理過的死亡，以及其他玩家的角色。
+[/list]
+[h3]衝刺中死亡，走回去找不到屍體[/h3]
+[list]
+[*] [b]症狀[/b]：多人遊戲裡按住衝刺時死掉。重生正常，但走回死亡地點沒有屍體，身上的衣服、背包和裡面的東西全部不見，只剩手上拿的掉在地上。
+[*] [b]修正後[/b]：照一般死亡倒下，屍體和東西都留在死亡地點。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後就生效。
+[*] [b]不受影響的[/b]：站著、走路、跑步、開車時的死亡，還有重生後的新角色。
+[*] [b]救不回來的[/b]：更新前已經不見的東西。
 [/list]
 [h3]一天設得很長的伺服器，所有人一起睡覺時被冷醒[/h3]
 [list]
@@ -178,6 +186,25 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不變的[/b]：第一次讀學到的配方、技能書的經驗加成、報紙與傳單的內容和地圖標示，都照原版。填字遊戲這類沒有書名的物品也是。
 [*] [b]想改天數[/b]：由服主調「文學作品冷卻天數」，1～365 天。原版預設組是末日 45 天、爆發 30 天、復興與絕滅 90 天。
 [*] [b]誰要更新[/b]：伺服器更新並重新啟動後就生效。
+[/list]
+[h3]讀了食譜剪報，還是不會做上面的菜[/h3]
+[list]
+[*] [b]症狀[/b]：遊戲語言和伺服器不同的玩家，讀完「烹飪食譜剪輯」還是不會做。語言相同的玩家與單人正常。
+[*] [b]修正後[/b]：讀完就會做，剪報上的字不變。
+[*] [b]以前讀過的[/b]：不用重讀，伺服器更新後第一次連線會補上。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後就生效，沒裝本 MOD 的玩家也一樣。
+[*] [b]補不到的[/b]：兩種菜在伺服器的語言裡名稱一樣時，分不出是哪一種，所以不補。德文、捷克文是蛋糕麵糊與餡餅麵糰，加泰隆尼亞文是軟餅與脆餅曲奇，西班牙文是蛋糕麵糊，阿根廷西班牙文是餡餅麵糰。
+[*] [b]附帶的變化[/b]：讀完剪報後，教同一道菜的料理雜誌會顯示為已讀，因為上面的配方你已經會了。
+[/list]
+[h3]鎖上的筆記本，放進箱子或重新登入後就沒鎖了[/h3]
+[list]
+[*] [b]症狀[/b]：多人遊戲在書寫視窗按鎖頭鎖上的筆記本、日誌，離開自己手上後就沒鎖了，任何人都能改。
+[*] [b]修正後[/b]：鎖頭會存在伺服器。放進箱子、交給別人、重新登入、伺服器重新啟動都還在，別人只能讀。
+[*] [b]怎麼鎖[/b]：按鎖頭，再按「確認」。按「取消」、關掉視窗或走開都不算，鎖頭會變回原樣。
+[*] [b]誰能解鎖[/b]：只有鎖上的那個帳號。
+[*] [b]以前鎖過的[/b]：要再鎖一次。
+[*] [b]誰要更新[/b]：伺服器和要上鎖的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家還是可以讀別人鎖上的本子，自己上的鎖不會存；用手把打開時會遇到原版的錯誤，更新後就不會。
+[*] [b]不包含[/b]：空白身分證這類寫了就不能再改的東西照原版。
 [/list]
 === 🧰 車輛：掉到地面下、輾過屍體、車門與收音機
 [h3]多人遊戲開車時，車掉到地面下[/h3]
@@ -365,10 +392,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]車停在作物上[/td][td]伺服器、玩家[/td][td]MDFX_FarmingDestroyResync[/td][/tr]
 [tr][td]雞舍誤報已滿[/td][td]玩家[/td][td]MDFX_HutchNullSlotGuard[/td][/tr]
 [tr][td]被拖倒死亡[/td][td]伺服器、玩家[/td][td]MDFX_DeathSync[/td][/tr]
+[tr][td]衝刺中死亡[/td][td]伺服器[/td][td]MDFX_SprintDeathGuard[/td][/tr]
 [tr][td]一起睡覺[/td][td]伺服器[/td][td]MDFX_SleepThermoGuard[/td][/tr]
 [tr][td]爬繩翻欄杆[/td][td]伺服器[/td][td]MDFX_StaleFallGuard[/td][/tr]
 [tr][td]釣捕食性魚[/td][td]伺服器、玩家[/td][td]MDFX_FishingReelSync[/td][/tr]
 [tr][td]重讀書刊的冷卻[/td][td]伺服器[/td][td]MDFX_LiteratureCooldown[/td][/tr]
+[tr][td]食譜剪報[/td][td]伺服器[/td][td]MDFX_RecipeClipping[/td][/tr]
+[tr][td]筆記本的鎖[/td][td]伺服器、玩家[/td][td]MDFX_NotebookLock[/td][/tr]
 [tr][td]車掉到地面下[/td][td]玩家[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]輾過屍體[/td][td]玩家、單人[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
 [tr][td]車門只鎖一半[/td][td]伺服器[/td][td]MDFX_LockDoorsGuard[/td][/tr]
@@ -409,10 +439,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_FishingReelSync stopped reporting、could not look up …[/b]：讀不到釣線的狀態，改照原版判定。
 [*] [b]MDFX_LiteratureCooldown: … was read again within the sandbox cooldown[/b]：修正第一次生效。有人在冷卻天數內重讀同一本，這次沒有效果。
 [*] [b]MDFX_LiteratureCooldown could not check the player's reading record[/b]：查不到閱讀紀錄，這次照原版給效果。
+[*] [b]MDFX_RecipeClipping: taught …、added … recipe(s)[/b]：修正第一次生效。有人讀完剪報學會了，或替以前讀過的玩家補上。
+[*] [b]MDFX_RecipeClipping: … left as is[/b]：剪報上的菜名分不出是哪一種，或是其他 MOD 加的配方，照原版。
+[*] [b]MDFX_NotebookLock: stored a notebook lock change[/b]：修正第一次生效。伺服器存下了筆記本的鎖。
+[*] [b]MDFX_NotebookLock refused[/b]：不符合條件，沒有改。每個連線最多 5 行。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
+[*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]：有人在衝刺中死亡，已取消他的衝刺，讓他照常倒下。
+[*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]：還沒倒完就被救活，可以照常衝刺。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
 [*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
 [/list]
@@ -440,8 +476,10 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [/list]
 [h3]多人遊戲[/h3]
 [list]
+[*] [b]筆記本的鎖[/b]：擋得住一般玩家，擋不住改過遊戲的人。管理員打開別人鎖上的本子也只能讀（原版行為）。
 [*] [b]被拖倒死亡，網路很慢時[/b]：第一次重生仍可能全黑。重新連線、建新角色即可，屍體會留在原地。
 [*] [b]出生不到 30 秒就被拖倒死亡[/b]：不處理，和原版一樣畫面全黑。
+[*] [b]翻籬笆、爬繩、爬窗時死亡[/b]：會不會也沒有屍體，還沒測過；目前只處理衝刺。
 [*] [b]一起睡覺[/b]：三位以上玩家一起睡沒有實機驗過。
 [*] [b]在 35°C 以上的室外睡覺[/b]：可能出現 1 級中暑的圖示，不會被叫醒（原版行為）。
 [*] [b]爬繩翻欄杆[/b]：不處理遊戲為什麼卡住。爬窗戶時卡住推測是同一個問題，沒有實機驗過。

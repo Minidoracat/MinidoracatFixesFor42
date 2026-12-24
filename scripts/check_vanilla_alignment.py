@@ -17,6 +17,8 @@
 反組譯本機 projectzomboid.jar 裡的該類別，再對反組譯文字比對同樣四類指紋。
 需要 PATH 上有 JDK 25 以上的 javap（PZ 自帶的 jre64 沒有 javap）；找不到算 MISSING。
 
+`dir` 條目（MDFX_SprintDeathGuard）把該目錄的 *.xml 依檔名排序、逐檔接上「檔名換行＋內容」當成一份文字，比對同樣的指紋。
+
 貼圖包條目（`pack`，MDFX_MissingFloorTexture）讀 media/texturepacks/*.pack 的貼圖名稱：
   absent   修復要補的貼圖仍不在包裡 → 修復仍有必要；官方補回 → CHANGED，刪掉那一列或退場
   present  修復換上的替代貼圖還在 → OK；不在了 → CHANGED（也擋住解析出空集合時 absent 全部誤判 OK）
@@ -150,6 +152,9 @@ for _want, _src in [(True, "math.floor(a:getZ() ) ~= math.floor( b:getZ() )"), (
 
 # 42.23 起伺服器玩家清單以 List 宣告；宣告和呼叫必須成對，不能讓舊簽章或半套修改過關。
 PLAYERS_CALL = r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/List;"
+# 動作檔（media/actiongroups/player/<動作>/）：死了就倒下；已經在地上就直接躺著
+DEAD_FALLS_DOWN = r"\nto_falldown\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>falldown</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isFalse>bOnFloor</isFalse>"
+DEAD_ON_FLOOR = r"\nto_onground\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>onground</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isTrue>bOnFloor</isTrue>"
 ONLINE_PLAYERS = (r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);"
                   + N + r"// Field zombie/network/GameServer\.server:Z" + N + PLAYERS_CALL)
 WORN_SET = r"public void setWornItem\(zombie\.scripting\.objects\.ItemBodyLocation, zombie\.inventory\.InventoryItem, boolean\);"
@@ -1305,7 +1310,7 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_DeathSync（成因：伺服器只在收到命中、自己算出拖倒時 Kill）",
+        "name": "MDFX_DeathSync（成因：伺服器只在收到命中、而且是拖倒時 Kill）",
         "class": "zombie.network.fields.hit.Bite",
         "crash": [
             # process（Bite.java:89-94）：GameServer.server 時 isDeathDragDown 才 Kill(wielder)
@@ -1380,6 +1385,93 @@ FIXES = [
             # receiveClientCommand（GameServer.java:2280-2313）
             r"static void receiveClientCommand\([^)]*\);(?:(?!\n  \S)[\s\S])*?// Method getPlayerFromConnection:(?:(?!\n  \S)[\s\S])*?// String OnClientCommand",
         ],
+    },
+    # ── MDFX_SprintDeathGuard：衝刺中死亡，伺服器上的角色停在衝刺動作，不倒地、沒有屍體 ──
+    {
+        "name": "MDFX_SprintDeathGuard（成因：sprint 動作沒有死亡轉換）",
+        "dir": "media/actiongroups/player/sprint",
+        "crash": [r"\A(?![\s\S]*(?i:bDead))(?![\s\S]*<transitionTo>(?:falldown|onground)</transitionTo>)[\s\S]*sprint\.xml\n"],
+        "depends": [
+            # 許可關掉後 isSprinting() 為 false，下一次更新就離開衝刺
+            r"\nto_movement\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>movement</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>isMoving</isTrue>(?:(?!</transition>)[\s\S])*<isFalse>isRunning</isFalse>\s*<isFalse>isSprinting</isFalse>",
+            r"\nto_run\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>run</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>isRunning</isTrue>\s*<isFalse>isSprinting</isFalse>",
+            r"\nto_idle\.xml\n(?:(?!</transition>)[\s\S])*<conditions>\s*<isFalse>isMoving</isFalse>\s*</conditions>",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：離開衝刺後，movement 看到 bDead 就倒下）",
+        "dir": "media/actiongroups/player/movement",
+        "depends": [DEAD_FALLS_DOWN, DEAD_ON_FLOOR],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：離開衝刺後，run 看到 bDead 就倒下）",
+        "dir": "media/actiongroups/player/run",
+        "depends": [DEAD_FALLS_DOWN, DEAD_ON_FLOOR],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：falldown 只會到 onground，不會回到衝刺）",
+        "dir": "media/actiongroups/player/falldown",
+        "depends": [r"\A(?![\s\S]*<transitionTo>(?!onground</))[\s\S]*<transitionTo>onground</"],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：死者在 onground 不會起身回到衝刺）",
+        "dir": "media/actiongroups/player/onground",
+        "depends": [r"\A(?![\s\S]*<transitionTo>(?!getup</|hitreaction</))[\s\S]*\nto_getup\.xml\n(?:(?!</transition>)[\s\S])*<isFalse>bDead</isFalse>"],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（成因：死後照樣送出、收下衝刺旗標）",
+        "class": "zombie.characters.NetworkPlayerVariables",
+        "crash": [
+            # NetworkPlayerVariables.java:17-35（客戶端送）、:46-62（伺服器收）：整支都不看死活
+            r"public static zombie\.util\.flags\.ShortFlags getBooleanVariables\(zombie\.characters\.IsoPlayer\);(?=(?:(?!\n  \S)[\s\S])*?"
+            r"// Method zombie/characters/IsoPlayer\.isSprinting:\(\)Z)(?:(?!isDead|isAlive)(?!\n  \S)[\s\S])*\n  \S",
+            r"public static void setBooleanVariables\(zombie\.characters\.IsoPlayer, zombie\.util\.flags\.ShortFlags\);(?=(?:(?!\n  \S)[\s\S])*?"
+            r"// Method zombie/characters/IsoPlayer\.setSprinting:\(Z\)V)(?:(?!isDead|isAlive)(?!\n  \S)[\s\S])*(?:\n  \S|\n\}|\Z)",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（成因：伺服器對死掉的遠端玩家不再更新移動）",
+        "class": "zombie.characters.IsoPlayer",
+        "crash": [
+            # updateRemotePlayer（IsoPlayer.java:6718-6723）：isPlayerMoving 停在最後的值
+            r"protected boolean updateRemotePlayer\(\);" + N + r"// Field zombie/network/GameServer\.server:Z" + N
+            + r"// Method isDead:\(\)Z\s+\d+: ifeq\s+\d+\s+\d+: iconst_1\s+\d+: ireturn" + N + r"// Field isPlayerMoving:Z",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：死者進到 onground 才 die()）",
+        "class": "zombie.ai.states.PlayerOnGroundState",
+        "depends": [
+            r"public void execute\(zombie\.characters\.IsoGameCharacter\);" + N + r"// Method zombie/characters/IsoGameCharacter\.isDead:\(\)Z\s+\d+: ifeq\s+\d+\s+\d+: aload_1\s+"
+            r"\d+: invokevirtual #\d+\s+// Method zombie/characters/IsoGameCharacter\.die:\(\)V",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：沒有許可時 isSprinting() 一律 false；屍體建好的旗標；目前動作名稱）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "depends": [
+            r"public boolean isSprinting\(\);\s+Code:\s+0: aload_0\s+\d+: getfield\s+#\d+\s+// Field sprinting:Z\s+\d+: ifeq\s+(\d+)\s+\d+: aload_0\s+"
+            r"\d+: invokevirtual #\d+\s+// Method canSprint:\(\)Z\s+\d+: ifne\s+\1\s+\d+: iconst_0\s+\d+: ireturn",
+            r"public boolean canSprint\(\);" + N + r"// Method zombie/characters/IsoPlayer\.isAllowSprint:\(\)Z\s+\d+: ifne\s+\d+\s+\d+: iconst_0\s+\d+: ireturn",
+            r"public final void die\(\);" + N + r"// Method becomeCorpse:" + N + r"// Method setOnDeathDone:\(Z\)V",
+            r"public boolean isOnDeathDone\(\);\s+Code:\s+0: aload_0\s+1: getfield\s+#\d+\s+// Field dead:Z",
+            r"public java\.lang\.String getCurrentActionContextStateName\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：衝刺許可）",
+        "class": "zombie.characters.CharacterInputComponentEntity",
+        "depends": [r"public default void setAllowSprint\(boolean\);"],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：伺服器的 getOnlinePlayers 走 GameServer.getPlayers）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [ONLINE_PLAYERS],
+    },
+    {
+        "name": "MDFX_SprintDeathGuard（依賴：玩家清單是 ArrayList，Lua 叫得到 contains）",
+        "class": "zombie.network.GameServer",
+        "depends": [r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getPlayers\(\);\s+Code:\s+0: new\s+#\d+\s+// class java/util/ArrayList"],
     },
     # ── MDFX_HealthCheatPermission：強化健康作弊的伺服器端驗證（細節見本機知識庫 server-commands.md）──
     {
@@ -4006,6 +4098,139 @@ end
             + r"// Method zombie/inventory/types/Literature\.getFullType:\(\)Ljava/lang/String;",
         ],
     },
+    # ── MDFX_RecipeClipping：食譜剪報存的是伺服器語言的配方名稱，別種語言的玩家學不會 ─────────────
+    {
+        "name": "MDFX_RecipeClipping（缺陷：剪報存翻譯過的名稱，不是代號）",
+        "class": "zombie.scripting.logic.ItemCodeOnCreate",
+        "crash": [
+            # ItemCodeOnCreate.java:352-354；不再經 Translator＝官方改存代號，看要不要退場（舊剪報與舊角色仍留著名稱）
+            r"public static void onCreateRecipeClipping\(zombie\.inventory\.types\.Literature\);" + N
+            + r"// Field zombie/inventory/ItemGenerationConstants\.FOOD_RECIPES:" + N + r"// Method zombie/core/Translator\.getRecipeName:" + N
+            + r"// Method zombie/inventory/types/Literature\.setLearnedRecipes:",
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（缺陷：會不會做拿代號或自己語言的名稱比；依賴：已經會的不重複加）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "crash": [
+            # IsoGameCharacter.java:11734-11742
+            r"public boolean isRecipeKnown\(zombie\.scripting\.entity\.components\.crafting\.CraftRecipe, boolean\);" + N
+            + r"CraftRecipe\.getName:" + N + r"CraftRecipe\.getMetaRecipe:" + N + r"CraftRecipe\.getTranslationName:",
+        ],
+        "depends": [
+            r"public boolean learnRecipe\(java\.lang\.String, boolean\);\s+Code:\s+0: aload_0\s+1: aload_1\s+2: iconst_1\s+3: invokevirtual #\d+\s+// Method isRecipeKnown:"
+            r"[^\n]+\s+6: ifne\s+(\d+)" + N + r"// InterfaceMethod java/util/List\.add:" + N + r"\n\s+\1: iconst_0\s+\d+: ireturn",
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：剪報會出現的 20 個配方；變了要改 gen_recipe_clipping_names.py 的 CODES 並重新產生名稱表）",
+        "class": "zombie.inventory.ItemGenerationConstants",
+        "depends": [
+            r"(?:List\.of:|add:|pop)[^\n]*\n(?:(?!CraftRecipeKey\.)[\s\S]){0,900}?" + r"[^\n]*\n(?:(?!CraftRecipeKey\.)[\s\S]){0,120}?".join(
+                r"// Field zombie/scripting/objects/CraftRecipeKey\." + key + ":" for key in (
+                    "MAKE_BAGUETTE_DOUGH", "MAKE_BISCUITS", "MAKE_BREAD_DOUGH", "MAKE_CABBAGE_ROLLS", "MAKE_CAKE_BATTER",
+                    "MAKE_CHOCOLATE_CHIP_COOKIE_DOUGH", "MAKE_CHOCOLATE_COOKIE_DOUGH", "MAKE_FRIED_ONION_RINGS", "MAKE_FRIED_SHRIMP",
+                    "MAKE_GUACAMOLE", "MAKE_JAR", "MAKE_MAKI", "MAKE_OATMEAL_COOKIE_DOUGH", "MAKE_ONIGIRI", "MAKE_PIE_DOUGH", "MAKE_PIZZA",
+                    "MAKE_SHORTBREAD_COOKIE_DOUGH", "MAKE_SUGAR_COOKIE_DOUGH", "MAKE_SUSHI", "PREPARE_MUFFINS"))
+            + r"[^\n]*\n(?:(?!CraftRecipeKey\.)[\s\S]){0,300}?// Field FOOD_RECIPES:",
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：原版讀完會記下讀過剪報，登入補學靠它認人）",
+        "file": "media/lua/shared/TimedActions/ISReadABook.lua",
+        "depends": [
+            # :330-331
+            LuaShape("""if self.item:getLearnedRecipes() and not self.item:getLearnedRecipes():isEmpty() then
+                self.character:getAlreadyReadBook():add(self.item:getFullType());"""),
+        ],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：伺服器收到玩家的位置才有時間，登入補學靠它等玩家端進世界）",
+        "class": "zombie.network.packets.character.PlayerPacket",
+        "depends": [r"public void processServer\([^)]*\);" + N + r"IsoPlayer\.setLastRemoteUpdate:\(J\)V"],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：讀得到那個時間）",
+        "class": "zombie.characters.IsoPlayer",
+        "depends": [r"public long getLastRemoteUpdate\(\);"],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：欄位 1 是已知配方，玩家端只加不刪）",
+        "class": "zombie.network.packets.SyncPlayerFieldsPacket",
+        "depends": [
+            r"void parseParam\([^)]*\);" + N + r"\b1: (\d+)" + N + r"\n\s+\1: aload_2" + N + r"getKnownRecipes:" + N + r"List\.contains:" + N
+            + r"getKnownRecipes:" + N + r"List\.add:",
+        ],
+    },
+    # ── MDFX_NotebookLock：筆記本上鎖只改玩家自己那份，伺服器不知道 ─────────────
+    {
+        "name": "MDFX_NotebookLock（缺陷：鎖頭按鈕當場改自己那份、取消不還原）",
+        "file": "media/lua/client/ISUI/ISUIWriteJournal.lua",
+        "crash": [
+            # :193-211；行變了＝官方可能改成按確定才算或自己送出，重跑 E2E notebook-lock 對照組
+            LuaShape("""elseif button.internal == "LOCKBOOK" then
+                self.lockButton:setImage(getTexture("media/ui/lock.png"));
+                self.lockButton.internal = "UNLOCKBOOK";
+                self.notebook:setLockedBy(self.character:getUsername());"""),
+            LuaShape("""self.lockButton.internal = "LOCKBOOK";
+                self.notebook:setLockedBy(nil);"""),
+        ],
+        "depends": [
+            # :211-222：確定與取消都走這裡，先關視窗再回呼；:123 關閉走 destroy
+            LuaShape("""self.newPage[self.currentPage] = self.entry:getText();
+                self:destroy();
+                if self.onclick ~= nil then
+                    self.onclick(self.target, button, self.param1, self.param2);
+                end"""),
+            LuaShape('self.yes.internal = "OK";'),
+            LuaShape("function ISUIWriteJournal:close() self:destroy() end"),
+            # :213-215：一寫就鎖死的證件靠這個標記分開
+            LuaShape('if button.internal == "OK" and self.notebook:hasTag(ItemTag.LOCK_ON_WRITE) then'),
+            # :125-138：唯讀沒有鎖頭按鈕時補一個假的，走原版 self.locked 那一支
+            LuaShape("""local isUnlocked = self.lockButton.internal == "LOCKBOOK"
+                local firstShown = self.isUnlocked == nil"""),
+            LuaShape("""if self.locked then
+                self.joypadIndexY = 1
+                else
+                table.insert(buttons, self.deleteButton)
+                table.insert(buttons, self.lockButton)"""),
+        ],
+        "exithint": [r"sendClientCommand|syncItemFields"],
+    },
+    {
+        "name": "MDFX_NotebookLock（缺陷：關視窗時的同步沒帶鎖定狀態）",
+        "class": "zombie.network.packets.SyncItemFieldsPacket",
+        "crash": [r"\A(?![\s\S]*[lL]ockedBy)[\s\S]*Literature\.getCustomPages:"],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：動作被打斷會關視窗）",
+        "file": "media/lua/shared/TimedActions/ISWriteSomething.lua",
+        "depends": [r"function ISWriteSomething:stop\(\)(?:(?!\nfunction )[\s\S])*?self\.modal:destroy\(\)"],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：伺服器的物品會存鎖主）",
+        "class": "zombie.inventory.types.Literature",
+        "depends": [
+            r"// Method getLockedBy:\(\)Ljava/lang/String;\s+\d+: invokestatic\s+#\d+\s+// Method zombie/GameWindow\.WriteString:",
+            r"// Method zombie/GameWindow\.ReadString:[^\n]+\s+\d+: invokevirtual #\d+\s+// Method setLockedBy:",
+            r"public boolean canBeWrite\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：一寫就鎖死的證件標記）",
+        "class": "zombie.scripting.objects.ItemTag",
+        "depends": [r"public static final zombie\.scripting\.objects\.ItemTag LOCK_ON_WRITE;"],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：管理員改物品的權限）",
+        "class": "zombie.characters.Capability",
+        "depends": [r"public static final zombie\.characters\.Capability EditItem;"],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：從玩家身上連袋子一起找物品）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [r"public zombie\.inventory\.InventoryItem getItemWithIDRecursiv\(int\);"],
+    },
     # ── MDFX_TrailerAnimalWaterGuard：卸下拖車裡的動物之前，沒先看出口那一格能不能放 ─────────────
     {
         "name": "MDFX_TrailerAnimalWaterGuard（缺陷：動作不看出口就卸下）",
@@ -4283,6 +4508,17 @@ def main():
                 print("           類別消失或 javap 不可用，需人工重新核對")
                 problems += 1
                 continue
+        elif "dir" in fix:
+            folder = os.path.join(pz_home, fix["dir"])
+            if not os.path.isdir(folder):
+                print(f"  MISSING  vanilla 目錄不存在：{fix['dir']}")
+                print("           修復依據的動作檔整個消失，需人工重新核對")
+                problems += 1
+                continue
+            content = ""
+            for name in sorted(n for n in os.listdir(folder) if n.lower().endswith(".xml")):  # 引擎也不分大小寫
+                with open(os.path.join(folder, name), "r", encoding="utf-8", errors="replace") as f:
+                    content += f"{name}\n{f.read()}\n"
         else:
             path = os.path.join(pz_home, fix["file"])
             if not os.path.isfile(path):

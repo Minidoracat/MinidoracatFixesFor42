@@ -3,10 +3,10 @@ MDFX_DeathSync — 多人遊戲只有客戶端判定死亡、伺服器沒處理�
 
 【缺陷】（行號為 42.21.0 反編譯快照）
 被殭屍圍住拖倒（沙盒 ZombiesDragDown）的死亡由受害者的客戶端判定：客戶端自己 Kill（PlayerHitReactionState.java:83、
-IsoPlayer.java:3439）。伺服器要收到客戶端送來的殭屍命中（只替本機擁有的殭屍送，GameClient.java:1191-1194），再用
-自己看到的攻擊殭屍數重算一次拖倒（命中封包沒有拖倒旗標，Bite.java:18-28；重算在 BodyDamage.java:1286-1296），
-算出拖倒才跟著 Kill（Bite.java:89-94）。命中整段沒送到，或伺服器算出的攻擊殭屍數不到門檻，伺服器上的角色就一直活著；
-客戶端自己 Kill 的其他路徑也一樣不通知伺服器。
+IsoPlayer.java:3439）。伺服器要收到客戶端送來的殭屍命中（只替本機擁有的殭屍送，GameClient.java:1191-1194）才會處理：
+命中封包帶著客戶端的拖倒旗標（42.23.0 network/fields/hit/Player.java:85,151；ZombieHitPlayerPacket.preProcess 先套用），
+伺服器也會用自己看到的攻擊殭屍數再算一次（BodyDamage.java:1286-1296），有拖倒才跟著 Kill（Bite.java:89-94）。
+命中整段沒送到，伺服器上的角色就一直活著；客戶端自己 Kill 的其他路徑也一樣不通知伺服器。
 
 【後果】
 - 伺服器不寫 `user … died`、不建屍體，也不送 PlayerDeath 回客戶端。
@@ -21,7 +21,8 @@ IsoPlayer.java:3439）。伺服器要收到客戶端送來的殭屍命中（只�
 Kill(nil)（DoDeath 寫 `user … died`、觸發 OnCharacterDeath，IsoPlayer.java:8349-8370、IsoGameCharacter.java:2024-2036）
 再 die()（建屍體、把 PlayerDeath 送給附近客戶端，IsoGameCharacter.java:14623-14646、IsoPlayer.java:8372-8381；
 伺服器在 hitConsequences 也是直接 die()，IsoGameCharacter.java:6222-6223）。
-伺服器自己處理過的死亡（正常路徑）到這裡時 isDead() 已經是真，什麼都不做。
+伺服器自己處理過的死亡（正常路徑）到這裡時 isDead() 已經是真，什麼都不做；判定死了、還沒建屍體的也一樣（正在倒地，
+或衝刺中死亡卡住，後者由 MDFX_SprintDeathGuard 處理）。
 伺服器上的角色出生不到 MIN_SECONDS 秒也不處理：ClientCommand 與 ConnectCoop 都是 RELIABLE、不保證順序
 （PacketTypes.java:510、ConnectCoopPacket.java:22-28），正常死亡送出的指令可能在玩家重生之後才到，連線上那時已是
 剛建的新角色。伺服器每幀替每位玩家累加存活時數（GameTime.java:539-545）；新角色由伺服器建立、不帶時數，從 0 開始
