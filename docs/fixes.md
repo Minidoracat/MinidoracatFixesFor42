@@ -2678,9 +2678,9 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 
 ### 根因（行號為 42.23.0 反編譯快照）
 
-1. 輪子壓到屍體時，原版給那個輪子一個往上的推力（`BaseVehicle.testCollisionWithProneCharacter`，`BaseVehicle.java:5325-5418`；大小＝0.065 × 車重 × 車速 × 屍體的 `modData.corpseSize`，沒有這個欄位當 1）。
+1. 輪子壓到屍體時，原版給那個輪子一個往上的推力（`BaseVehicle.testCollisionWithProneCharacter`，`BaseVehicle.java:5325-5418`；大小＝0.065 × 車重 × max(時速, 10) ÷ 10 × 屍體的 `modData.corpseSize`，沒有這個欄位當 1；時速 3 以下不推）。
 2. `BaseVehicle.update()` 每一幀先清掉推力再掃附近的屍體重算（`:3502-3511` → `breakingObjects`，`:2966-3065`）；之後的物理步套用一次、記為已套用，要等下一幀重算才會再套（`applyAllImpulsesFromProneCharacters`，`:3683-3712`）。
-3. 套用時乘上寫死的 30（`:3701` 的 `fpsScale`），沒有乘這一幀的時間。所以每秒推的次數跟著 FPS 走：60 FPS 是 30 FPS 的兩倍；物理步固定 0.01 秒（`WorldSimulation.java:80-110`），100 FPS 以上封頂在 3.3 倍。
+3. 套用時乘上寫死的 30（`:3706` 的 `fpsScale`），沒有乘這一幀的時間。所以每秒推的次數跟著 FPS 走：60 FPS 是 30 FPS 的兩倍；物理步固定 0.01 秒（`WorldSimulation.java:80-110`），100 FPS 以上封頂在 3.3 倍。
 4. 每次套用只把往上的合力夾在車重 × 0.15，翻滾的力矩沒有夾，所以同一側的輪子連續壓到屍體時，車身一路往另一側翻。
 
 ### 修法
@@ -2688,9 +2688,10 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 - **掛點**：`OnTick`。這時所有車的 `update` 已經跑完、推力已經算好，下一個物理步還沒套用（物理在 `IsoWorld.updateInternal` 裡先於車的 `update`，`IsoWorld.java:2928`、`:2984`）。
 - **做什麼**：推力大約每 1/30 秒套用一次，每次照原版力道，其餘的幀不推。累計每一幀的物理秒數（`GameTime.getPhysicsSecondsSinceLastUpdate()`，不含快轉），滿 1/30 秒就放行一次：什麼都不做，讓原版算好的推力留給下一個物理步。30 FPS 以下每一幀都放行，等於照原版。
 - **不放行的幀**：本機玩家正在開的車（加上它拖著的車），照原版的範圍把附近的屍體再掃一次。每一具暫時把 `modData.corpseSize` 設成 0，呼叫原版的 `testCollisionWithCorpse` 把這一幀的推力覆寫成 0，馬上還原欄位（原本沒有的還是沒有）。
-- **放行要等到真的用掉**：超過 100 FPS 時有些幀沒有物理步，推力還沒套用就被下一幀清掉。車的座標只有跑過物理步才會變（`BaseVehicle.java:3419-3420`），所以放行之後一直等到座標變了才算數。
+- **放行要等到真的用掉**：超過 100 FPS 時有些幀沒有物理步，推力還沒套用就被下一幀清掉。Lua 看不到物理步，用兩件事判斷：前車或拖著的車座標變了（自己模擬的車跑過物理步才寫回座標，`BaseVehicle.java:3419-3420`），或放行之後已經過了 0.01 秒（一定有一步）。
+  兩台都要看：前車停住、後車還在滑時，只看前車會一直放行，等於沒修（2026-12-25 審核抓到）。
 - **為什麼不是每幀推小一點**：第一版（`0c168af`，沒有發布）把每次的力乘上「30 ÷ FPS」。往上的合力每次套用各夾一次車重 × 0.15，縮小後還是夾到同一個上限，次數卻多三倍，懸吊被抬鬆，車就歪得更多：2026-12-25 實測 PickUpVan 在 144 FPS 歪 24.1 度，30 FPS 原版是 9.2 度。
-- **每一幀整片重掃**：漏一具，它的推力就可能留著。記住「哪些格子是空的」會漏掉剛倒下的屍體，所以不做快取。
+- **不放行的每一幀都整片重掃**：漏一具，它的推力就可能留著。記住「哪些格子是空的」會漏掉剛倒下的屍體，所以不做快取。
 - **不分車款**。原版自己的規則照舊：車速低於 3 km/h、引擎沒開都不推；放行的幀完全照原版，包括屍體自己的 `corpseSize`。
 - **讓開**：裝了 Stable Corpse Driving（Workshop 3778421142，`StableCorpseDriving`）時不啟用；多人遊戲裝了 Mass Matters: Roadkill Physics（3776615501，`DoomedRoadkillPhysics`）時也不啟用。照那個 MOD 的設定，避免兩邊重複縮小。
   單人不讓給 Mass Matters：它（1.3.0）只調 `isLocalPhysicSim()` 的車，單人的車授權停在預設的 `Server`（`BaseVehicle.java:682-686`、`:294`），在單人沒有作用。
@@ -2702,15 +2703,17 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 
 ### 診斷 log（玩家端 `console.txt`）
 
-- `limits corpse bumps under <車型> to 30 per second (30 FPS strength); logged once per session.`：第一次真的擋下推力時一行。
+- `limits corpse bumps under <車型> to 30 per second (30 FPS strength); logged once per session.`：第一次在不放行的幀壓到屍體時一行。
 - `stands aside: mod <id> already tunes corpse bumps.`：裝了上面兩個 MOD 之一，本補丁不啟用。
 - `disabled after an internal error (vanilla behaviour from here on)`：執行中出錯，之後照原版。
 
 ### 已知限制
 
 - **趴在地上的活殭屍照原版**：走同一條推力，但沒有可以調的欄位，Lua 改不到。它和屍體同時壓在同一個輪子下時，不放行的幀那個輪子不推。
-- **突然卡一下又恢復高 FPS 時**，可能連著放行兩次。
-- **沒有人開、被撞動的車，以及換駕駛的那一瞬間**照原版。
+- **卡頓的那一幀照原版只推一次**，不補；之後恢復高 FPS 時可能連著放行兩三次。FPS 在 30 上下成段跳動時，每秒會少推一點（離線算最多少約 17%）。
+- **車子只有上下彈、水平座標沒變時**，剛超過 100 FPS 時每秒最多推到 30 FPS 的 2 倍（離線算；原版是 3.3 倍）。
+- 原版算完推力之後、同一幀就腐爛或復活的屍體，會多推那一次。
+- **沒有人開、被撞動的車**照原版。
 - **裝了 Stable Corpse Driving 時，不是殭屍變成的屍體照原版**：它只調 `isZombie()` 的屍體，本補丁又整個讓給它。實測 M923 時速 55、約 106 FPS 輾一般人的屍體，側傾 62.1 度。
 - 30 FPS 時本來就有的晃動不變。
 
@@ -2740,13 +2743,13 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 - 同裝 Stable Corpse Driving（殭屍屍體，條件同上）：讓開，介入 0 次；單側 5 具 3 趟都是 0.5 度，散布 30 具 1 趟 0.3 度。
 - 同裝 Mass Matters 1.3.0：多人讓開，它自己把側傾壓到 0.4 度以內（6 趟）。單人它沒有作用（讓開時側傾 70.2 度），所以單人不讓；不讓之後單側 5 具 4 趟是 12.7～14.9 度，散布 30 具 1 趟 3.8 度（殭屍屍體，約 90～113 FPS）。
 
-**離線**：`lua scripts/test_corpse_bump_guard.lua` — 86 項，全綠。假引擎照快照的順序跑每一幀（物理步 → 車的 `update` → `OnTick`）。涵蓋 60～240 FPS 的每秒總量等於 30 FPS、FPS 忽高忽低、
-`corpseSize` 的原值與還原、同一個輪子壓到好幾具（含剛倒下的）、拖著的車看自己的車速、分割畫面兩台車、兩個相容 MOD（單人、多人）、缺 API、出錯時還原並停用。
+**離線**：`lua scripts/test_corpse_bump_guard.lua` — 113 項，全綠。假引擎照快照的順序跑每一幀（物理步 → 車的 `update` → `OnTick`，時間用 float 累加）。涵蓋 45～500 FPS 每秒推 30 次而且每次都是原版力道、FPS 忽高忽低、停很久或卡頓之後不會連推、
+`corpseSize` 的原值與還原、壓到好幾具（含剛倒下的）、拖著的車（含前車停住、後車還在滑）、分割畫面兩台車、兩個相容 MOD（單人、多人）、缺 API、出錯時還原並停用。
 
-**mutation 驗證**（`--mutants`，42 個全部抓到；先跑一次沒有突變的套件，不綠就停）。
+**mutation 驗證**（`--mutants`，51 個全部抓到；先跑一次沒有突變的套件，不綠就停）。
 
 `python scripts/check_vanilla_alignment.py` 登記 5 條（Java 指紋）：成因（推力每幀重算、大小寫死、整個套用函式不看時間；物理步固定 0.01 秒）、
-前提（物理先於車的 `update`）、依賴（物理秒數不含快轉、屍體在格子的 `staticMovingObjects`）。
+前提（物理先於車的 `update`）、依賴（跑過物理步才寫回車的座標、物理秒數不含快轉、屍體在格子的 `staticMovingObjects`）。
 
 ### 可退場條件
 

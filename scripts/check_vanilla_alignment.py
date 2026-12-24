@@ -1751,7 +1751,7 @@ FIXES = [
             + r"// float 30\.0f" + N + r"// Method zombie/core/physics/Bullet\.applyTorqueToVehicle:\(IFFF\)V",
             # 同一個方法整段都不看時間。轉紅＝官方可能補了時間修正，本修復要退場（不然會少推）
             r"public void applyAllImpulsesFromProneCharacters\(\);(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*(?=\n  \S)",
-            # testCollisionWithProneCharacter（:5325-5418）算推力時不看時間；推力＝0.065 × 車重 × 車速 × corpseSize
+            # testCollisionWithProneCharacter（:5325-5418）算推力時不看時間；推力＝0.065 × 車重 × max(時速, 10) ÷ 10 × corpseSize
             r"public int testCollisionWithProneCharacter\(zombie\.iso\.IsoMovingObject, float, float, boolean, zombie\.iso\.Vector2\);"
             r"(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*?// String corpseSize(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*?rawgetFloat:"
             r"(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*?// float 0\.065f(?:(?!\n  \S)(?!zombie/GameTime)[\s\S])*(?=\n  \S)",
@@ -1768,6 +1768,9 @@ FIXES = [
         ],
         "depends": [
             r"public int testCollisionWithCorpse\(zombie\.iso\.objects\.IsoDeadBody, boolean\);",
+            # update（:3419-3420）：跑過物理步才把 jniTransform 寫回座標，守衛靠座標有沒有變判斷推力用掉了沒
+            r"public void update\(\);" + N + r"// Field jniTransform:" + N + r"WorldSimulation\.offsetX:F" + N + r"// Method setX:\(F\)F" + N
+            + r"WorldSimulation\.offsetY:F" + N + r"// Method setY:\(F\)F" + N + r"// Method breakingObjects:\(\)V",
             r"public boolean shouldCollideWithObjects\(\);",
             r"public boolean isDriver\(zombie\.characters\.IsoGameCharacter\);",
             r"public zombie\.vehicles\.BaseVehicle getVehicleTowing\(\);",
@@ -1779,7 +1782,7 @@ FIXES = [
         "name": "MDFX_CorpseBumpGuard（成因：物理步固定 0.01 秒，每步套用一次）",
         "class": "zombie.core.physics.WorldSimulation",
         "crash": [
-            # updatePhysic（WorldSimulation.java:80-102）：推力在物理步裡套用；短於 0.01 秒的幀可能沒有物理步，所以守衛等車的座標變了才算推過
+            # updatePhysic（WorldSimulation.java:80-102）：推力在物理步裡套用；短於 0.01 秒的幀可能沒有物理步，所以守衛等車的座標變了、或過了 0.01 秒才算推過
             r"private void updatePhysic\(\);" + N + r"// Method zombie/GameTime\.getPhysicsSecondsSinceLastUpdate:\(\)F" + N + r"// float 0\.01f"
             + N + r"// Method updateVehiclePhysics:\(\)V" + N + r"// Method zombie/core/physics/Bullet\.stepSimulation:",
             r"private void updateVehiclePhysics\(\);" + N + r"// Method zombie/vehicles/BaseVehicle\.applyAllImpulsesFromProneCharacters:\(\)V",

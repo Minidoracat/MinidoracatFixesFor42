@@ -9,7 +9,7 @@
     - 輾到趴在地上、還沒死的殭屍不在這次修正內，一次輾過很多隻還是可能歪得很厲害。
     - 裝了 Stable Corpse Driving，或多人遊戲裝了 Mass Matters: Roadkill Physics 時自動停用，照那個 MOD 的設定。
 
-  > 技術要點：新增 `MDFX_CorpseBumpGuard`（玩家端與單人）。原版 `BaseVehicle` 每幀重算、每幀套用一次屍體的上推力，大小卻寫死給 30 FPS；現在駕駛那一端每 1/30 秒放行一次原版的推力，其餘的幀在 `OnTick` 把 `modData.corpseSize` 暫設 0、用原版 `testCollisionWithCorpse` 把推力歸零後立刻還原。
+  > 技術要點：新增 `MDFX_CorpseBumpGuard`（玩家端與單人）。原版 `BaseVehicle` 每幀重算屍體的上推力、下一個物理步就套用一次，大小卻寫死給 30 FPS；現在駕駛那一端每 1/30 秒放行一次原版的推力，其餘的幀在 `OnTick` 把 `modData.corpseSize` 暫設 0、用原版 `testCollisionWithCorpse` 把推力歸零後立刻還原。
 
 ## [42.23.0-0.35.0] - 2026-12-24
 

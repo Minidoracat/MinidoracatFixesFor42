@@ -5,7 +5,7 @@ MDFX_CorpseBumpGuard — 輾過地上的屍體時車子大幅側傾甚至翻覆�
 輪子壓到屍體時，原版給那個輪子一個往上的推力。BaseVehicle.update() 每一幀清掉再重算
 一次（BaseVehicle.java:3502-3511 → breakingObjects，:2966-3065 → testCollisionWithCorpse，
 :5318-5418），之後的物理步套用一次（applyAllImpulsesFromProneCharacters，:3683-3712）。
-推力大小寫死給 30 FPS（:3701 的 fpsScale = 30），套用次數卻跟著 FPS 走：60 FPS 每秒推
+推力大小寫死給 30 FPS（:3706 的 fpsScale = 30），套用次數卻跟著 FPS 走：60 FPS 每秒推
 兩倍，100 FPS 以上推 3.3 倍（物理步是 0.01 秒，每次重算最多套一次，所以到 100 封頂；
 WorldSimulation.java:80-110）。推力上限只夾往上的合力，沒有夾翻滾的力矩。
 
@@ -18,8 +18,9 @@ WorldSimulation.java:80-110）。推力上限只夾往上的合力，沒有夾�
 不做，原版算好的推力留給下一個物理步；還沒滿就把附近屍體的 modData.corpseSize（推力的乘數，
 沒有這個欄位當 1）暫時設成 0，呼叫原版的 testCollisionWithCorpse 把這一幀的推力覆寫成 0，
 馬上還原欄位。30 FPS 以下每一幀都放行，等於照原版。
-超過 100 FPS 時有些幀沒有物理步，放行的推力還沒用到就會被下一幀清掉。車的座標只有跑過物理步
-才會變（BaseVehicle.java:3419-3420），所以放行之後一直等到座標變了才算用掉。
+超過 100 FPS 時有些幀沒有物理步，放行的推力還沒用到就會被下一幀清掉，所以放行之後要等到物理步。
+Lua 看不到物理步，用兩件事判斷：前車或拖著的車座標變了（自己模擬的車跑過物理步才寫回座標，
+BaseVehicle.java:3419-3420），或放行之後已經過了 0.01 秒（一定有一步）。
 不用「每幀推小一點」：往上的合力每次套用各夾一次，縮小後還是夾到同一個上限，次數卻多三倍，車被
 抬鬆就歪得更多（2026-12-25 實測 144 FPS 的 PickUpVan 歪 24.1 度，30 FPS 是 9.2 度）。
 掃的範圍照 breakingObjects，每一具都要處理：漏一具，它的推力就留著。所以不放行的每一幀整片重掃，
@@ -35,8 +36,8 @@ isLocalPhysicSim() 的車，單人的車都不是（BaseVehicle.java:682-686、:
 【已知限制】
 - 趴在地上的活殭屍走同一條推力，但沒有可以調的欄位，照原版。它和屍體同時壓在同一個
   輪子下時，不放行的幀那個輪子不推。
-- 突然卡一下（一幀超過 1/30 秒）又恢復高 FPS 時，可能連著放行兩次。
-- 沒有人開、被撞動的車，以及換駕駛的那一瞬間，照原版。
+- 卡頓的那一幀照原版只推一次，不補；之後恢復高 FPS 時可能連著放行兩三次。
+- 沒有人開、被撞動的車照原版。
 
 【退場條件】
 官方讓這個推力不再隨 FPS 變大。Lua 看不到推力公式，遊戲更新後跑
@@ -63,6 +64,7 @@ for _, id in ipairs({ "DoomedRoadkillPhysics", "StableCorpseDriving" }) do
 end
 
 local PERIOD = 1 / 30 -- 秒：原版的推力大小寫死給 30 FPS
+local STEP = 0.01     -- 秒：物理步的長度，過了這麼久一定有一步
 local MIN_SPEED = 3   -- km/h，testCollisionWithProneCharacter 的門檻（每台車看自己的車速）
 
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
@@ -74,7 +76,8 @@ local held, heldSize -- 暫改中的 modData 與原值；中途出錯時由 onTi
 local disabled = false
 local credit = 0       -- 累計的物理秒數，滿 PERIOD 換一次放行
 local due = false      -- 放行中：原版的推力還沒套用到物理步
-local lastX, lastY = {}, {}
+local waited = 0       -- 放行之後過了幾秒
+local lastX, lastY = {}, {} -- 上一幀的座標：本機玩家 i 的車在 [i]，它拖的車在 [-1 - i]
 
 -- 把這一幀的屍體推力覆寫成 0
 local function mute(v)
@@ -112,7 +115,6 @@ local function mute(v)
         end
     end
 end
-G.mute = mute
 
 local function drivenBy(i)
     local p = getSpecificPlayer(i)
@@ -120,20 +122,31 @@ local function drivenBy(i)
     return v and v:isDriver(p) and v or nil
 end
 
+local function moved(v, key)
+    local x, y = v:getX(), v:getY()
+    local changed = x ~= lastX[key] or y ~= lastY[key]
+    lastX[key], lastY[key] = x, y
+    return changed
+end
+
 local function tick()
+    local dt = getGameTime():getPhysicsSecondsSinceLastUpdate()
     local last = getNumActivePlayers() - 1
+    waited = waited + dt
+    if waited >= STEP then due = false end
     for i = 0, last do
         local v = drivenBy(i)
         if v then
-            local x, y = v:getX(), v:getY()
-            if x ~= lastX[i] or y ~= lastY[i] then due = false end
-            lastX[i], lastY[i] = x, y
+            if moved(v, i) then due = false end
+            local towed = v:getVehicleTowing()
+            if towed and moved(towed, -1 - i) then due = false end
         end
     end
-    credit = min(credit + getGameTime():getPhysicsSecondsSinceLastUpdate(), 2 * PERIOD)
+    credit = min(credit + dt, 2 * PERIOD)
     if not due and credit >= PERIOD then
         due = true
         credit = credit - PERIOD
+        waited = 0
     end
     if due then return end
     for i = 0, last do
@@ -156,4 +169,5 @@ local function onTick()
     end
 end
 
+G.tick = onTick
 Events.OnTick.Add(onTick)

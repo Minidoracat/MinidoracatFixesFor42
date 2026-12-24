@@ -26,6 +26,7 @@ local realPrint = print
 local W
 
 local function f32(x) return (string.unpack("f", string.pack("f", x))) end
+local F001 = f32(0.01)
 local function squareKey(x, y, z) return x .. "," .. y .. "," .. z end
 
 local function arrayList(items)
@@ -112,7 +113,7 @@ function Veh:update() -- :3502-3511
     end
 end
 function Veh:physicsStep() -- :3683-3712 的力矩（力的上限另算，不影響力矩）
-    if self.speed > 0 then self.x = self.x + 1e-5 end -- 座標只有物理步會改；只移一點點，輪子壓著的屍體不變
+    if self.speed > 0 and self.axis then self[self.axis] = self[self.axis] + 1e-5 end -- 座標只有物理步會改；只移一點點，輪子壓著的屍體不變
     for i, imp in pairs(self.imp) do
         if imp.enable and not imp.applied then
             self.total[i] = (self.total[i] or 0) + imp.k
@@ -130,7 +131,7 @@ end
 -- 預設：車頭朝 +y、四輪在 (±1, ±2)、時速 30、引擎開著
 local function vehicle(opts)
     opts = opts or {}
-    local v = setmetatable({ name = opts.name or "Base.StepVan", x = opts.x or 100.5, y = opts.y or 200.5, z = opts.z or 0,
+    local v = setmetatable({ axis = "x", name = opts.name or "Base.StepVan", x = opts.x or 100.5, y = opts.y or 200.5, z = opts.z or 0,
         speed = opts.speed or 30, engine = opts.engine ~= false, driver = opts.driver, imp = {}, total = {}, pushes = {}, tests = 0,
         wheels = opts.wheels or { { 1, 2 }, { -1, 2 }, { 1, -2 }, { -1, -2 } }, script = script(opts.w or 2, opts.l or 6) }, Veh)
     W.vehicles[#W.vehicles + 1] = v
@@ -148,12 +149,14 @@ local function player(v)
 end
 
 local function frame(fps)
-    local dt = 1 / fps
-    W.dt = math.min(dt, 1 / 12) -- FPSTracking：fpsMultiplier 上限 5
-    W.acc = W.acc + W.dt
-    while W.acc >= 0.01 do
-        for _, v in ipairs(W.vehicles) do v:physicsStep() end
-        W.acc = W.acc - 0.01
+    W.dt = f32(math.min(1 / fps, 1 / 12)) -- FPSTracking：fpsMultiplier 上限 5
+    W.acc = f32(W.acc + W.dt) -- WorldSimulation.updatePhysic（:80-94）：float 累加、一次扣掉整數步
+    if W.acc >= F001 then
+        local steps = math.floor(f32(W.acc / F001))
+        W.acc = f32(W.acc - f32(steps * F001))
+        for _ = 1, steps do
+            for _, v in ipairs(W.vehicles) do v:physicsStep() end
+        end
     end
     for _, v in ipairs(W.vehicles) do v:update() end
     W.engineTests = 0
@@ -274,21 +277,46 @@ local function runSuite(src, quiet)
         local got, full = rate(ms, 1200)
         check("3 幀長輪流 " .. table.concat(ms, "、") .. " 毫秒", close(got, 1, 0.02) and full, got)
     end
+    for _, fps in ipairs({ 60, 120, 144, 240 }) do -- 只沿 y 走
+        v = one()
+        v.axis = "y"
+        for _ = 1, fps * 8 do frame(fps) end
+        check("3 往南北開也一樣，" .. fps .. " FPS", close(v.pushes[1] / 240, 1, 0.02), v.pushes[1] / 240)
+    end
+    for _, fps in ipairs({ 101, 120, 144, 240 }) do -- 上下彈跳：車速夠、水平座標不變，靠等待上限（剛過 100 FPS 時約 2 倍，原版 3.3 倍）
+        v = one()
+        v.axis = nil
+        for _ = 1, fps * 8 do frame(fps) end
+        check("3 水平座標不變時也不會每幀推，" .. fps .. " FPS", v.pushes[1] >= 240 * 0.98 and v.pushes[1] <= 240 * 2, v.pushes[1] / 240)
+    end
+    for _, c in ipairs({ { 31, 35.667, 30 }, { 28, 38.667, 12 }, { 20, 46.667, 4 } }) do -- 平均 30 FPS、成段快慢：少推一點，不多推
+        local ms = {}
+        for i = 1, 2 * c[3] do ms[i] = i <= c[3] and c[1] or c[2] end
+        local got, full = rate(ms, 1440)
+        check("3 " .. c[1] .. " 與 " .. c[2] .. " 毫秒各 " .. c[3] .. " 幀", got >= 0.85 and got <= 1.01 and full, got)
+    end
     v = one()
     W.ticks = {}
     for _ = 1, 960 do frame(120) end
     check("3 對照：沒有補丁時 120 FPS 是 3.3 倍", close(v.pushes[1] / 240, 100 / 30, 0.03), v.pushes[1] / 240)
-    v = one()
-    v.speed = 0
-    for _ = 1, 600 do frame(60) end -- 停著 10 秒
-    v.speed = 30
-    for _ = 1, 24 do frame(240) end
-    check("3 停很久再開，不會連推好幾次", v.pushes[1] <= 5, v.pushes[1])
-    v = one()
-    for _ = 1, 100 do frame(20) end
-    v.pushes = {}
-    for _ = 1, 24 do frame(240) end
-    check("3 低 FPS 之後回到高 FPS，不會連推好幾次", v.pushes[1] <= 5, v.pushes[1])
+    -- 100 毫秒內最多推幾次：30 FPS 是 3 次，前面欠著的最多再多 2 次
+    local function burst(v3, fps)
+        v3.pushes = {}
+        for _ = 1, fps // 10 do frame(fps) end
+        return v3.pushes[1]
+    end
+    for _, fps in ipairs({ 60, 120, 240 }) do
+        v = one()
+        v.speed = 0
+        for _ = 1, 600 do frame(60) end -- 停著 10 秒
+        v.speed = 30
+        local n = burst(v, fps)
+        check("3 停很久再開，不會連推好幾次，" .. fps .. " FPS", n >= 2 and n <= 4, n)
+        v = one()
+        for _ = 1, 100 do frame(20) end
+        n = burst(v, fps)
+        check("3 低 FPS 之後回到 " .. fps .. " FPS，不會連推好幾次", n >= 3 and n <= 5, n)
+    end
 
     section("4 corpseSize 的原值")
     for _, c in ipairs({ { 4, FULL * 4, "牛（4）" }, { 0, 0, "小動物（0）" }, { "big", -FULL, "不認識的值" } }) do
@@ -312,9 +340,11 @@ local function runSuite(src, quiet)
     check("5 同一個輪子壓到三具：不推", k(v) == 0, k(v))
     frame(60)
     check("5 下一幀照原版以最後一具為準", v.imp[1].by == last and close(k(v), FULL * 3), k(v))
-    last = body(v.x + 0.6, v.y + 2.6, { corpseSize = 2 }) -- 剛倒在上一幀還是空的格子
     frame(60)
-    check("5 剛倒下的那具當幀也算", k(v) == 0, k(v))
+    frame(60)
+    body(v.x - 1, v.y - 2) -- 剛倒在一直空著的格子、還沒壓到東西的左後輪
+    frame(60)
+    check("5 剛倒下的那具當幀也算", k(v, 4) == 0 and v.imp[4].enable, k(v, 4))
     v = one()
     for _, w in ipairs({ { -1, 2 }, { 1, -2 }, { -1, -2 } }) do body(v.x + w[1], v.y + w[2]) end
     frame(60)
@@ -377,6 +407,14 @@ local function runSuite(src, quiet)
     v.towing, trailer.towedBy, trailer.engine = nil, nil, true
     frame(60)
     check("7 放開之後不再處理", k(v) == 0 and trailer.tests == 0 and close(k(trailer, 4), FULL))
+    for _, fps in ipairs({ 60, 120, 144, 240 }) do
+        v = one()
+        trailer = vehicle({ y = 210.5, engine = false, driver = {}, speed = 10 })
+        trailer.towedBy, v.towing, v.speed = v, trailer, 0
+        body(trailer.x - 1, trailer.y - 2)
+        for _ = 1, fps * 8 do frame(fps) end
+        check("7 前車停住、後車還在滑，" .. fps .. " FPS：後車每秒還是 30 次", close(trailer.pushes[4] / 240, 1, 0.02), trailer.pushes[4] / 240)
+    end
     v = one()
     local v2 = vehicle({ x = 150.5 })
     player(v2)
@@ -496,14 +534,23 @@ local MUTANTS = {
     { name = "單人都不讓", subs = { { ' and (isClient() or id ~= "DoomedRoadkillPhysics") then', " and isClient() then" } } },
     { name = "形狀檢查不看 isClient", subs = { { " and isClient and getGameTime", " and getGameTime" } } },
     { name = "放行的那一幀也歸零", subs = { { "    if due then return end\n", "" } } },
-    { name = "放行只維持一幀，不等物理步", subs = { { "x ~= lastX[i] or y ~= lastY[i]", "true" } } },
-    { name = "推力用掉之後還繼續放行", subs = { { "if x ~= lastX[i] or y ~= lastY[i] then due = false end", "" } } },
-    { name = "不記座標", subs = { { "            lastX[i], lastY[i] = x, y\n", "" } } },
-    { name = "只看第一台車的座標", subs = { { "lastX[i] or y ~= lastY[i] then due = false end", "lastX[i] or y ~= lastY[i] then due = due and i > 0 end" } } },
+    { name = "放行只維持一幀，不等物理步", subs = { { "if moved(v, i) then due = false end", "due = false" } } },
+    { name = "放行不看前車座標", subs = { { "            if moved(v, i) then due = false end\n", "" } } },
+    { name = "放行不看後車座標", subs = { { "            if towed and moved(towed, -1 - i) then due = false end\n", "" } } },
+    { name = "前後車共用一格座標", subs = { { "moved(towed, -1 - i)", "moved(towed, i)" } } },
+    { name = "放行沒有等待上限", subs = { { "    if waited >= STEP then due = false end\n", "" } } },
+    { name = "等待的秒數不歸零", subs = { { "        waited = 0\n", "" } } },
+    { name = "等待不累計", subs = { { "    waited = waited + dt\n", "" } } },
+    { name = "等太久", subs = { { "local STEP = 0.01 ", "local STEP = 0.03 " } } },
+    { name = "不看 x", subs = { { "x ~= lastX[key] or y ~= lastY[key]", "y ~= lastY[key]" } } },
+    { name = "不看 y", subs = { { "x ~= lastX[key] or y ~= lastY[key]", "x ~= lastX[key]" } } },
+    { name = "不記座標", subs = { { "    lastX[key], lastY[key] = x, y\n", "" } } },
+    { name = "記住空的格子", subs = {
+        { "if sq and sq:getDeadBody() then", "G.empty = G.empty or {} local key = xx .. ',' .. yy if not (sq and sq:getDeadBody()) then G.empty[key] = true end if not G.empty[key] then" } } },
     { name = "每秒 60 次", subs = { { "local PERIOD = 1 / 30 ", "local PERIOD = 1 / 60 " } } },
     { name = "每秒 25 次", subs = { { "local PERIOD = 1 / 30 ", "local PERIOD = 1 / 25 " } } },
     { name = "還沒套用就再換一次放行", subs = { { "if not due and credit >= PERIOD then", "if credit >= PERIOD then" } } },
-    { name = "累計的秒數沒有上限", subs = { { "credit = min(credit + getGameTime():getPhysicsSecondsSinceLastUpdate(), 2 * PERIOD)", "credit = credit + getGameTime():getPhysicsSecondsSinceLastUpdate()" } } },
+    { name = "累計的秒數沒有上限", subs = { { "credit = min(credit + dt, 2 * PERIOD)", "credit = credit + dt" } } },
     { name = "放行後多出來的秒數丟掉", subs = { { "        credit = credit - PERIOD\n", "        credit = 0\n" } } },
     { name = "不看 FPS", subs = { { "getGameTime():getPhysicsSecondsSinceLastUpdate()", "1 / 60" } } },
     { name = "不看是不是駕駛", subs = { { "return v and v:isDriver(p) and v or nil", "return v or nil" } } },
