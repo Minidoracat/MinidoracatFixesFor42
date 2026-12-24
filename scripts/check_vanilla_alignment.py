@@ -152,6 +152,9 @@ for _want, _src in [(True, "math.floor(a:getZ() ) ~= math.floor( b:getZ() )"), (
 
 # 42.23 起伺服器玩家清單以 List 宣告；宣告和呼叫必須成對，不能讓舊簽章或半套修改過關。
 PLAYERS_CALL = r"// Method zombie/network/GameServer\.getPlayers:\(\)Ljava/util/List;"
+# 動作檔（media/actiongroups/player/<動作>/）：死了就倒下；已經在地上就直接躺著
+DEAD_FALLS_DOWN = r"\nto_falldown\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>falldown</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isFalse>bOnFloor</isFalse>"
+DEAD_ON_FLOOR = r"\nto_onground\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>onground</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isTrue>bOnFloor</isTrue>"
 ONLINE_PLAYERS = (r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);"
                   + N + r"// Field zombie/network/GameServer\.server:Z" + N + PLAYERS_CALL)
 WORN_SET = r"public void setWornItem\(zombie\.scripting\.objects\.ItemBodyLocation, zombie\.inventory\.InventoryItem, boolean\);"
@@ -1307,7 +1310,7 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_DeathSync（成因：伺服器只在收到命中、自己算出拖倒時 Kill）",
+        "name": "MDFX_DeathSync（成因：伺服器只在收到命中、而且是拖倒時 Kill）",
         "class": "zombie.network.fields.hit.Bite",
         "crash": [
             # process（Bite.java:89-94）：GameServer.server 時 isDeathDragDown 才 Kill(wielder)
@@ -1387,23 +1390,23 @@ FIXES = [
     {
         "name": "MDFX_SprintDeathGuard（成因：sprint 動作沒有死亡轉換）",
         "dir": "media/actiongroups/player/sprint",
-        "crash": [r"\A(?![\s\S]*bDead)(?![\s\S]*<transitionTo>(?:falldown|onground)</transitionTo>)[\s\S]*sprint\.xml\n"],
+        "crash": [r"\A(?![\s\S]*(?i:bDead))(?![\s\S]*<transitionTo>(?:falldown|onground)</transitionTo>)[\s\S]*sprint\.xml\n"],
         "depends": [
             # 許可關掉後 isSprinting() 為 false，下一次更新就離開衝刺
-            r"\nto_movement\.xml\n(?:(?!</transition>)[\s\S])*<isTrue>isMoving</isTrue>(?:(?!</transition>)[\s\S])*<isFalse>isRunning</isFalse>\s*<isFalse>isSprinting</isFalse>",
-            r"\nto_run\.xml\n(?:(?!</transition>)[\s\S])*<isTrue>isRunning</isTrue>\s*<isFalse>isSprinting</isFalse>",
+            r"\nto_movement\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>movement</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>isMoving</isTrue>(?:(?!</transition>)[\s\S])*<isFalse>isRunning</isFalse>\s*<isFalse>isSprinting</isFalse>",
+            r"\nto_run\.xml\n(?:(?!</transition>)[\s\S])*<transitionTo>run</transitionTo>(?:(?!</transition>)[\s\S])*<isTrue>isRunning</isTrue>\s*<isFalse>isSprinting</isFalse>",
             r"\nto_idle\.xml\n(?:(?!</transition>)[\s\S])*<conditions>\s*<isFalse>isMoving</isFalse>\s*</conditions>",
         ],
     },
     {
         "name": "MDFX_SprintDeathGuard（依賴：離開衝刺後，movement 看到 bDead 就倒下）",
         "dir": "media/actiongroups/player/movement",
-        "depends": [r"\nto_falldown\.xml\n(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isFalse>bOnFloor</isFalse>"],
+        "depends": [DEAD_FALLS_DOWN, DEAD_ON_FLOOR],
     },
     {
         "name": "MDFX_SprintDeathGuard（依賴：離開衝刺後，run 看到 bDead 就倒下）",
         "dir": "media/actiongroups/player/run",
-        "depends": [r"\nto_falldown\.xml\n(?:(?!</transition>)[\s\S])*<isTrue>bDead</isTrue>\s*<isFalse>bOnFloor</isFalse>"],
+        "depends": [DEAD_FALLS_DOWN, DEAD_ON_FLOOR],
     },
     {
         "name": "MDFX_SprintDeathGuard（依賴：falldown 只會到 onground，不會回到衝刺）",
@@ -1416,12 +1419,14 @@ FIXES = [
         "depends": [r"\A(?![\s\S]*<transitionTo>(?!getup</|hitreaction</))[\s\S]*\nto_getup\.xml\n(?:(?!</transition>)[\s\S])*<isFalse>bDead</isFalse>"],
     },
     {
-        "name": "MDFX_SprintDeathGuard（成因：死後照樣收下客戶端的衝刺旗標）",
+        "name": "MDFX_SprintDeathGuard（成因：死後照樣送出、收下衝刺旗標）",
         "class": "zombie.characters.NetworkPlayerVariables",
         "crash": [
-            # NetworkPlayerVariables.java:51-52：不看死活
-            r"public static void setBooleanVariables\(zombie\.characters\.IsoPlayer, zombie\.util\.flags\.ShortFlags\);(?:(?!isDead)(?!\n  \S)[\s\S])*?"
-            r"// Method zombie/characters/IsoPlayer\.setSprinting:\(Z\)V",
+            # NetworkPlayerVariables.java:17-35（客戶端送）、:46-62（伺服器收）：整支都不看死活
+            r"public static zombie\.util\.flags\.ShortFlags getBooleanVariables\(zombie\.characters\.IsoPlayer\);(?=(?:(?!\n  \S)[\s\S])*?"
+            r"// Method zombie/characters/IsoPlayer\.isSprinting:\(\)Z)(?:(?!isDead|isAlive)(?!\n  \S)[\s\S])*\n  \S",
+            r"public static void setBooleanVariables\(zombie\.characters\.IsoPlayer, zombie\.util\.flags\.ShortFlags\);(?=(?:(?!\n  \S)[\s\S])*?"
+            r"// Method zombie/characters/IsoPlayer\.setSprinting:\(Z\)V)(?:(?!isDead|isAlive)(?!\n  \S)[\s\S])*(?:\n  \S|\n\}|\Z)",
         ],
     },
     {
@@ -4304,7 +4309,7 @@ def main():
                 problems += 1
                 continue
             content = ""
-            for name in sorted(n for n in os.listdir(folder) if n.endswith(".xml")):
+            for name in sorted(n for n in os.listdir(folder) if n.lower().endswith(".xml")):  # 引擎也不分大小寫
                 with open(os.path.join(folder, name), "r", encoding="utf-8", errors="replace") as f:
                     content += f"{name}\n{f.read()}\n"
         else:

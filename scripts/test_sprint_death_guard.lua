@@ -3,9 +3,10 @@
 -- 先跑不帶 --mutants 的確認全綠：基準有紅的時候 mutants 會全部顯示 KILLED，是假的。
 -- --bench：量線上人數多時每個 tick 的時間（標準 Lua，不是遊戲的 Kahlua；只比人數的影響）。
 -- 假引擎照 42.23.0 反編譯快照與 media/actiongroups/player/，伺服器對遠端玩家每 tick 的先後：
---   收封包：死掉的客戶端每 200 毫秒再送一次 isSprinting=true（NetworkPlayerAI.java:44,303、NetworkPlayerVariables.java:52）
---   → 更新：每 tick 走一個動作轉換。衝刺只能到 movement／run／idle（都要 isSprinting() 為 false 或 isMoving 為 false），
---     其他動作看到 bDead 就到 falldown，播完到 onground，onground 對死者呼叫 die()（PlayerOnGroundState.java:29-31）
+--   收封包：死掉的客戶端還會再送 isSprinting=true（NetworkPlayerAI.java:44,303、NetworkPlayerVariables.java:52）
+--   → 更新：每 tick 走一個動作轉換，條件多的先比（ActionState.java:30-32）。衝刺只能到 movement／run／idle（都要 isSprinting()
+--     為 false 或 isMoving 為 false）；站、走、跑先看 to_sprint（3 個條件）再看 bDead（2 個條件）；其他動作看到 bDead 就到
+--     falldown，播完到 onground，onground 對死者呼叫 die()（PlayerOnGroundState.java:29-31）
 --   → 所有玩家更新完才 OnTick。
 local LUA_ROOT = "MOD/MinidoracatFixesFor42/Contents/mods/MinidoracatFixesFor42/42/media/lua/"
 
@@ -38,7 +39,7 @@ local function newWorld(o)
     sendClientCommand = function() end
     getGameTime = function() return { getMinutesPerDay = function() return 60 end } end
     Events = {
-        OnTick = not o.noEvent and { Add = function(fn) W.handlers[#W.handlers + 1] = fn end } or nil,
+        OnTick = not o.noEvent and { Add = not o.noAdd and function(fn) W.handlers[#W.handlers + 1] = fn end or nil } or nil,
         OnPlayerDeath = { Add = function() end },
         OnClientCommand = { Add = function(fn) W.commands[#W.commands + 1] = fn end },
     }
@@ -96,10 +97,10 @@ local function update(p)
         if p.downFor >= 8 then p.state = "onground" end
     elseif s == "onground" then
         if p.dead then p:die() end
+    elseif p.moving and p:isSprinting() and s ~= "hitreaction" then p.state = "sprint"
     elseif p.dead then
         p.state, p.downFor = "falldown", 0
     elseif not p.moving then p.state = "idle"
-    elseif p:isSprinting() then p.state = "sprint"
     else p.state = p.running and "run" or "movement" end
 end
 
@@ -148,9 +149,9 @@ local function runSuite(src, quiet)
     end
 
     -- 2 形狀不符：不安裝、印一行
-    for _, o in ipairs({ { noEvent = true }, { noPlayersApi = true } }) do
+    for _, o in ipairs({ { noEvent = true }, { noAdd = true }, { noPlayersApi = true } }) do
         load(o)
-        check("2 缺 " .. (o.noEvent and "OnTick" or "getOnlinePlayers") .. "：印 NOT installed、不安裝",
+        check("2 缺 " .. (o.noEvent and "OnTick" or o.noAdd and "OnTick.Add" or "getOnlinePlayers") .. "：印 NOT installed、不安裝",
             printed("NOT installed") == 1 and #W.handlers == 0 and MDFX_SprintDeathGuard == nil, W.prints[1])
     end
 
@@ -253,14 +254,28 @@ local function runSuite(src, quiet)
     step(30)
     check("10 再衝刺死一次：一具屍體、第二次介入", p.corpses == 1 and MDFX_SprintDeathGuard.stopped == 2 and MDFX_SprintDeathGuard.restored == 1)
 
-    -- 11 許可原本就是關的（別的 MOD 或原版）：死亡、救活都不碰
+    -- 進了 falldown 才被救活也一樣
+    load()
+    p = player()
+    step(5)
+    p.dead = true
+    step(4)
+    local down = p.state
+    p.dead = false
+    W.handlers[1]()
+    check("10 倒到一半才救活，許可照樣還", down == "falldown" and p.allow == true and MDFX_SprintDeathGuard.restored == 1, down)
+
+    -- 11 許可原本就是關的（別的 MOD 或原版）：死亡、救活都不碰。直接叫守衛，動作還沒倒下，擋住它的只有許可
     load()
     p = player("alice", { allow = false })
     p.dead, p.sprinting = true, true
-    step(1)
+    W.handlers[1]()
     p.dead = false
-    step(3)
-    check("11 原本沒有許可的人不多拿到", p.allow == false and p.writes == 0 and #W.prints == 0)
+    W.handlers[1]()
+    check("11 原本沒有許可的人不多拿到", p.allow == false and p.writes == 0 and #W.prints == 0 and p.state == "movement")
+    p.dead = true
+    step(30)
+    check("11 原本沒有許可的人死了照原版有屍體", p.corpses == 1 and p.writes == 0 and #W.prints == 0)
 
     -- 12 屍體建好就不再追蹤；重生的新角色不受影響
     load()
@@ -298,6 +313,19 @@ local function runSuite(src, quiet)
     step(30)
     check("14 死的有屍體、活的沒被動過、救活的拿回許可", a.corpses == 1 and b.writes == 0 and b.state == "sprint" and c.allow and c.state == "sprint")
 
+    -- 別的 MOD 一直把死者的許可打開：每次都再關，只算一次、只還一次
+    load()
+    p = player()
+    p.dead, p.sprinting = true, true
+    for _ = 1, 5 do
+        p.allow = true
+        W.handlers[1]()
+    end
+    check("14 許可被別的 MOD 重開：照樣關、只算一次", p.allow == false and MDFX_SprintDeathGuard.stopped == 1 and #W.prints == 1)
+    p.dead = false
+    W.handlers[1]()
+    check("14 許可被別的 MOD 重開：救活只還一次", p.allow and MDFX_SprintDeathGuard.restored == 1 and #W.prints == 2)
+
     -- 15 介入與歸還各自每次開機 LOG_LIMIT 行；超過照樣處理
     load()
     local ok15 = true
@@ -312,13 +340,21 @@ local function runSuite(src, quiet)
     p.dead = false
     W.handlers[1]()
     check("15 介入滿了，歸還照樣記", p.allow and printed(BACK .. ": player=") == 1)
+    for _, q in ipairs(W.players) do q.dead = false end
+    W.handlers[1]()
+    check("15 歸還 25 次都還、記 20 行、上限提示一次", MDFX_SprintDeathGuard.restored == 25 and W.players[1].allow and printed(BACK .. ": player=") == 20
+        and printed('reached LOG_LIMIT for "' .. BACK .. '"') == 1, printed(BACK))
 
     -- 16 出錯：停用、記一行、還沒歸還的許可還回去；不連累黑畫面修復
     load()
     assert(loadSource(DEATH_SYNC, "MDFX_DeathSync"))()
-    a = player("alice")
+    a, c = player("alice"), player("carol")
     step(5)
-    a.dead = true
+    a.dead, c.dead = true, true
+    W.handlers[1]()
+    a.setAllowSprint = function() error("gone") end
+    local weak = setmetatable({ player("erin") }, { __mode = "v" })
+    weak[1].dead, weak[1].sprinting = true, true
     W.handlers[1]()
     b = player("bob")
     local calls = 0
@@ -326,7 +362,10 @@ local function runSuite(src, quiet)
     local ok = pcall(W.handlers[1])
     pcall(W.handlers[1])
     check("16 錯誤不外洩、停用、只記一行", ok and calls == 1 and printed("disabled after an internal error") == 1, calls)
-    check("16 停用時把關掉的許可還回去", a.allow == true)
+    check("16 停用時把關掉的許可還回去；其中一位還不了，不影響其他人", c.allow == true and weak[1].allow == true)
+    leave(weak[1])
+    collectgarbage()
+    check("16 停用後不留著舊角色", weak[1] == nil)
     local other = player("dave")
     for i = 1, 3 do W.commands[1]("MinidoracatFixes", "clientDied", i == 1 and other or player("d" .. i)) end
     check("16 黑畫面修復照常補處理、照常記", other.corpses == 1 and printed("MDFX_DeathSync processed a death the server missed") == 3)
@@ -338,22 +377,26 @@ local MUTANTS = {
     { name = "拿掉防重複載入", subs = { { "if MDFX_SprintDeathGuard then return end", "" } } },
     { name = "不是伺服器也安裝", subs = { { ' or not isServer() then return end', ' then return end' } } },
     { name = "形狀檢查不看事件", subs = { { "if not (event and event.Add and getOnlinePlayers) then", "if not getOnlinePlayers then" } } },
+    { name = "形狀檢查不看 Add", subs = { { "if not (event and event.Add and getOnlinePlayers) then", "if not (event and getOnlinePlayers) then" } } },
     { name = "形狀檢查不看 getOnlinePlayers", subs = { { "if not (event and event.Add and getOnlinePlayers) then", "if not (event and event.Add) then" } } },
     { name = "活人也關", subs = { { "if p:isDead() and p:isSprinting()", "if p:isSprinting()" } } },
     { name = "不看旗標與許可", subs = { { "if p:isDead() and p:isSprinting() and", "if p:isDead() and" } } },
+    { name = "只看旗標、不看許可", subs = { { "if p:isDead() and p:isSprinting() and", "if p:isDead() and p.sprinting and" } } },
     { name = "屍體建好了也介入", subs = { { " and not p:isOnDeathDone()\n", "\n" } } },
     { name = "已在 falldown 也介入", subs = { { "falldown = true, ", "" } } },
     { name = "已在 onground 也介入", subs = { { ", onground = true", "" } } },
     { name = "只在 sprint 動作介入", subs = { { "not DOWN[p:getCurrentActionContextStateName()]", 'p:getCurrentActionContextStateName() == "sprint"' } } },
     { name = "不關許可", subs = { { "            p:setAllowSprint(false)\n", "" } } },
     { name = "只清旗標、不關許可（慢伺服器會衝回去）", subs = { { "p:setAllowSprint(false)", "p.sprinting = false" } } },
-    { name = "不記名單（救活不歸還）", subs = { { "            revoked[#revoked + 1] = p\n", "" } } },
+    { name = "不記名單（救活不歸還）", subs = { { "                revoked[#revoked + 1] = p\n", "" } } },
+    { name = "同一人重複進名單", subs = { { "if not held(p) then", "if true then" } } },
+    { name = "已在名單就不再關許可", subs = { { "            p:setAllowSprint(false)\n            if not held(p) then", "            if not held(p) then p:setAllowSprint(false)" } } },
     { name = "救活不歸還", subs = { { "            p:setAllowSprint(true)\n", "" } } },
     { name = "歸還後不移出名單", subs = { { "            p:setAllowSprint(true)\n            table.remove(revoked, i)\n", "            p:setAllowSprint(true)\n" } } },
     { name = "屍體建好後不移出名單", subs = { { "elseif p:isOnDeathDone() or not players:contains(p) then", "elseif not players:contains(p) then" } } },
     { name = "離線後不移出名單", subs = { { "elseif p:isOnDeathDone() or not players:contains(p) then", "elseif p:isOnDeathDone() then" } } },
     { name = "還沒倒地就移出名單", subs = { { "elseif p:isOnDeathDone() or not players:contains(p) then", "else" } } },
-    { name = "不計介入次數", subs = { { "            G.stopped = G.stopped + 1\n", "" } } },
+    { name = "不計介入次數", subs = { { "                G.stopped = G.stopped + 1\n", "" } } },
     { name = "不計歸還次數", subs = { { "            G.restored = G.restored + 1\n", "" } } },
     { name = "介入不記", subs = { { 'note(G.stopped, "let a character', 'type(G.stopped, "let a character' } } },
     { name = "歸還不記", subs = { { 'note(G.restored, "gave', 'type(G.restored, "gave' } } },
@@ -364,6 +407,8 @@ local MUTANTS = {
     { name = "出錯後不停用", subs = { { "        disabled = true\n", "" } } },
     { name = "停用後照樣執行", subs = { { "    if disabled then return end\n", "" } } },
     { name = "停用時不歸還", subs = { { "        for _, p in ipairs(revoked) do pcall(p.setAllowSprint, p, true) end\n", "" } } },
+    { name = "停用時一位還不了就全部不還", subs = { { "do pcall(p.setAllowSprint, p, true) end", "do p:setAllowSprint(true) end" } } },
+    { name = "停用後留著舊角色", subs = { { "        revoked = {} -- 不留著舊角色\n", "" } } },
     { name = "停用時不印", subs = { { '        say("disabled after', '        type("disabled after' } } },
 }
 

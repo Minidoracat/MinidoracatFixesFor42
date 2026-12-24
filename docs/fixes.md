@@ -2313,13 +2313,13 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 
 ### 根因
 
-1. 伺服器建屍體的唯一時機是角色走到「躺在地上」的動作：`PlayerOnGroundState.execute` 對死者呼叫 `die()`（`PlayerOnGroundState.java:29-31`），
-   `die()` 才 `becomeCorpse`（`IsoGameCharacter.java:14774`）。
+1. 這種死法要等角色走到「躺在地上」的動作，伺服器才建屍體：`PlayerOnGroundState.execute` 對死者呼叫 `die()`（`PlayerOnGroundState.java:29-31`），
+   `die()` 才 `becomeCorpse`（`IsoGameCharacter.java:14774-14792`）。
 2. 站著、走路、跑步、受擊等動作都有「死了就倒下」的轉換（`media/actiongroups/player/<動作>/to_falldown.xml`，條件 `bDead`）；
-   `sprint/` 沒有 `to_falldown.xml` 也沒有 `to_onground.xml`。離開衝刺只能靠 `to_movement`／`to_run`（要 `isSprinting` 為 false）或
-   `to_idle`（要 `isMoving` 為 false）。
+   `sprint/` 沒有 `to_falldown.xml` 也沒有 `to_onground.xml`。沒有別的事（受擊、撞牆、墜落）打斷時，離開衝刺要靠
+   `to_movement`／`to_run`／`to_strafe`（要 `isSprinting` 為 false）或 `to_idle`（要 `isMoving` 為 false）。
 3. 這兩個旗標在死後都不會變：`IsoPlayer.updateRemotePlayer` 對死者直接返回（`IsoPlayer.java:6721-6723`），`isMoving` 停在死前那一刻；
-   `isSprinting` 停在客戶端最後送來的值（`NetworkPlayerVariables.java:51-52`，不看死活）。伺服器上的角色就一直「死著衝刺」，
+   `isSprinting` 停在客戶端送來的值，死後送來的也還是 true（`NetworkPlayerVariables.java:23,52`，送和收都不看死活）。伺服器上的角色就一直「死著衝刺」，
    等玩家重生、舊角色被移除時，身上的東西跟著消失。
 
 ### 修法
@@ -2329,11 +2329,13 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 客戶端之後再送來衝刺旗標也沒有用，因為許可已經關掉。
 
 - 屍體建好，或角色離線、被新角色換掉：從名單移除。
-- 還沒倒完就被管理員救活：把許可還回去，照常能衝刺。
+- 還沒倒完就被救活（例如管理員補滿血）：把許可還回去，照常能衝刺。
 - 許可本來就關著的角色 `isSprinting()` 一定是 false，不會進名單，也就不會被多給一次許可。
-- 已經在 `falldown`／`onground` 的不碰：這兩個動作只會走到 `die()`，不會回到衝刺。官方補上轉換之後，角色自己會倒，本修復就不再介入、也不印東西。
+- 已經在 `falldown`／`onground` 的不碰：這兩個動作不會回到衝刺，最後都會走到 `die()`。官方補上轉換之後，看到死者時多半已經在倒，本修復就不介入、不印東西；
+  萬一搶先一步，也只是關掉死者的許可。
+- 別的 MOD 又把死者的許可打開：再關一次，同一次死亡只記一行。別的 MOD 剛好也在這段時間決定不准他衝刺的話，救活時會被本修復打開（原版沒有這種情況）。
 - 不碰生命值、不自己 `die()`、不自己建屍體：物品只走原版那一次建屍流程。
-- 事件或玩家清單的形狀不符就印 `NOT installed`、不安裝；執行中出錯（例如角色上的方法被改名）就停用，並把還沒歸還的許可還回去。
+- 事件或玩家清單的形狀不符就印 `NOT installed`、不安裝；執行中出錯（例如角色上的方法被改名）就停用，把還沒歸還的許可還回去，也不再留著那些角色。
 - 和 `MDFX_DeathSync` 各自獨立：另一個檔案、另一份計數和 log 額度，其中一個出錯或停用都不影響另一個。
 
 沒有選「直接設 `setSprinting(false)`」：客戶端還在送衝刺旗標，伺服器變慢時會被下一個封包蓋回去。沒有選「自己呼叫 `die()`」：
@@ -2348,25 +2350,28 @@ Java 端照形狀模擬（`IsoCell` 清單尾端 add、Set 去重、延後移除
 
 - `[MinidoracatFixes] MDFX_SprintDeathGuard let a character who died while sprinting fall down: player="<名>" x= y= z= n=`：讓一位衝刺中死亡的角色倒下，`n` 是這次開機的累計。
 - `[MinidoracatFixes] MDFX_SprintDeathGuard gave sprinting back to a revived character: player="<名>" …`：還沒倒完就被救活，許可已歸還。
-- 兩種訊息各最多 20 行，超過各印一次 `reached LOG_LIMIT`、照樣處理。每一行都是一次原本會丟掉全部東西的死亡，所以不照「一 session 一次」。
+- 兩種訊息各最多 20 行，超過各印一次 `reached LOG_LIMIT`、照樣處理。每一行都是一次衝刺中死亡，拿來數頻率，所以不照「一 session 一次」；
+  它只表示已取消衝刺，不表示屍體已經建好。
 - `disabled after an internal error (vanilla behaviour from here on)`：執行中出錯，之後照原版。
 
 ### 已知限制
 
 - 已經發生過的救不回來：東西在舊角色移除時就沒了。
-- 建屍體比站著死慢一點，因為要先離開衝刺再倒下（讀數見「驗證」）；玩家在屍體建好之前就完成重生的話，結果照原版。重生鈕在死亡 3 秒後才出現。
+- 建屍體比站著死慢一點，因為要先離開衝刺再倒下（讀數見「驗證」）；玩家在屍體建好之前就完成重生或斷線的話，結果照原版。重生鈕在死亡 3 秒後才出現。
+- 沒有測斷線：站著死亡時，屍體建好前就斷線也有同樣的空檔（讀碼，`GameServer.java:2545-2566` 移除角色時不補 `die()`；PvP 倒數中的延遲斷線會補，`:903-910`）。
 - 衝刺以外、同樣沒有倒地轉換的動作（翻籬笆、爬繩、爬窗等）不在範圍，沒有測。
 
 ### 驗證
 
 `lua scripts/test_sprint_death_guard.lua`：假引擎照快照模擬許可、衝刺旗標、動作轉換與 `die()`；`--mutants` 逐一抽掉每道檢查。
 
-`python scripts/check_vanilla_alignment.py` 登記 12 條：成因（`sprint/` 沒有死亡轉換、死後照樣收衝刺旗標、伺服器不更新死者的移動）、
+`python scripts/check_vanilla_alignment.py` 登記 12 條：成因（`sprint/` 沒有死亡轉換、死後照樣送出與收下衝刺旗標、伺服器不更新死者的移動）、
 依賴（`movement`／`run` 看到 `bDead` 會倒下、`falldown`／`onground` 不會回到衝刺、`onground` 才 `die()`、許可與 `isSprinting()` 的關係、玩家清單）。
+官方可能用指紋沒看的方法修好（例如客戶端死亡時清掉衝刺旗標），所以遊戲更新後也要照「可退場條件」實測一次，不能只看指紋。
 
 ### 可退場條件
 
-官方讓衝刺中的死者也會倒下（`sprint/` 加上 `to_falldown.xml`，或伺服器對死者清掉衝刺旗標）。`check_vanilla_alignment.py` 的「成因」轉 CHANGED 時，
+官方讓衝刺中的死者也會倒下（`sprint/` 加上 `to_falldown.xml`，或死後不再算衝刺）。遊戲更新後，或 `check_vanilla_alignment.py` 的「成因」轉 CHANGED 時，
 把本檔拿掉跑一次衝刺死亡：伺服器有屍體、東西都在，就移出本檔。官方修好之後本檔還在也不會出事，只是不再介入。
 
 ---

@@ -149,7 +149,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]症狀[/b]：多人遊戲裡按住衝刺時死掉。重生正常，但走回死亡地點沒有屍體，身上的衣服、背包和手上的東西全部不見。
 [*] [b]修正後[/b]：照一般死亡倒下，屍體和東西都留在死亡地點。
-[*] [b]誰要更新[/b]：伺服器更新並重新啟動就生效，玩家不用先更新。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後就生效。
 [*] [b]不受影響的[/b]：站著、走路、跑步、開車時的死亡，還有重生後的新角色。
 [*] [b]救不回來的[/b]：更新前已經不見的東西。
 [/list]
@@ -412,8 +412,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
-[*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]：有人在衝刺中死亡，已讓他照常倒下、留下屍體。
-[*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]：還沒倒完就被管理員救活，可以照常衝刺。
+[*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]：有人在衝刺中死亡，已取消他的衝刺，讓他照常倒下。
+[*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]：還沒倒完就被救活，可以照常衝刺。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
 [*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
 [/list]
