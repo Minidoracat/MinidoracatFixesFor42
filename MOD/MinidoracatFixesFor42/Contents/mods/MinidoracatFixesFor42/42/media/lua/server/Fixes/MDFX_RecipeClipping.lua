@@ -19,13 +19,13 @@ MDFX_RecipeClipping — 多人遊戲裡，語言和伺服器不同的玩家讀�
 玩家端不用改，沒裝本 MOD 的玩家一樣受惠。
 
 【和原版的差異】
-伺服器不知道玩家用什麼語言，所以語言相同的玩家也會多記代號。能做的東西一樣；只有「教同樣配方的雜誌」會多一個已讀的勾
-（ISInventoryPane.lua:2619 看的是代號），那本雜誌教的他確實都會了。
+伺服器不知道玩家用什麼語言，所以語言相同的玩家也會多記代號。能做的東西一樣；只有「教同樣配方的雜誌」在物品欄、提示與書刊圖鑑會
+顯示為已讀（ISInventoryPane.lua:2618、Literature.java:160、ISLiteratureUI.lua:101 看的是代號），那本雜誌教的他確實都會了。
 
 【時機】
-專用伺服器沒有玩家登入的 Lua 事件，所以每 CHECK_MS 看一次線上名單，新的角色物件第二次看到才補：
-玩家端要先收到自己的連線封包才認得這個角色，那個封包和配方同步之間不保證先後
-（ConnectedPacket.java reliability 3、SyncPlayerFieldsPacket.java reliability 2）。重生是新的角色物件，會再看一次。
+專用伺服器沒有玩家登入的 Lua 事件，所以每 CHECK_MS 看一次線上名單，每個角色物件補一次（重生是新的物件，會再看一次）。
+要等玩家端進到世界才送：玩家端收到自己的連線封包後才認得這個角色，太早送的配方同步會整包丟掉、不重送（SyncPlayerFieldsPacket.java:165-182）。
+進世界的證據是伺服器收過他的位置（PlayerPacket.java:197），或他坐在車上（坐車時不送位置）。
 
 【不遮蔽不認識的錯誤】
 只有自己的部分包 pcall，出錯印一次、照原版。
@@ -106,7 +106,7 @@ local function backfill(player)
         .. " recipe(s) a returning character had read from clippings but could not use. Further characters not logged this session." .. DOC)
 end
 
-local seen, lastAt = {}, nil -- seen：onlineID → { player, 看到幾次 }
+local seen, lastAt = {}, nil -- seen：onlineID → 看過的角色物件
 
 local function poll()
     local now = GameTime.getServerTimeMills() -- System.nanoTime：起點不定、可能是負的，只能拿來相減
@@ -116,11 +116,12 @@ local function poll()
     for i = 0, players:size() - 1 do
         local player = players:get(i)
         local id = player:getOnlineID()
-        local st = seen[id]
-        if not st or st.player ~= player then st = { player = player, times = 0 } end
-        current[id] = st
-        st.times = st.times + 1
-        if st.times == 2 then guarded("check a character's known recipes", backfill, player) end
+        if seen[id] == player then
+            current[id] = player
+        elseif player:getLastRemoteUpdate() > 0 or player:getVehicle() then
+            current[id] = player
+            guarded("check a character's known recipes", backfill, player)
+        end
     end
     seen = current
 end

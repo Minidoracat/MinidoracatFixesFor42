@@ -53,7 +53,8 @@ MDFX_Guard.wrap({
                     end
                 end
                 local done = originals.complete(self)
-                if done and MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end
+                -- 引擎只認布林 true 是讀完（LuaCaller.pcallBoolean），其他值會被當成拒絕
+                if done == true and MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end
                 return done
             end,
         }

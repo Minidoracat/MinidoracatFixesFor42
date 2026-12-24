@@ -88,6 +88,9 @@ local function newPlayer(id, known, books)
     function p:getAlreadyReadBook() return self.books end
     function p:hasTrait() return false end
     function p:getOnlineID() return id end
+    p.heardAt = 1 -- 伺服器最後收到位置的時間；0＝玩家端還沒進世界（IsoPlayer.java:314、PlayerPacket.java:197）
+    function p:getLastRemoteUpdate() return self.heardAt end
+    function p:getVehicle() return self.vehicle end
     return p
 end
 
@@ -248,17 +251,17 @@ local function runSuite(srcs, quiet)
     p = newPlayer(1)
     read(p, clipping("MakeSushi"))
     check("5 剪報存的已經是代號：原版就教了，不重複加、不多送、不印", p.known:size() == 1 and p.known:contains("MakeSushi") and syncs(1) == 0 and mine() == 0)
-    for _, how in ipairs({ "擋下", "拋錯" }) do
+    for _, answer in ipairs({ false, "other", 0, "拋錯" }) do -- 引擎只認布林 true 是讀完
         reset(true)
         ISReadABook.complete = function() -- 比本修復早包的其他 MOD
-            if how == "拋錯" then error("boom inner") end
-            return false
+            if answer == "拋錯" then error("boom inner") end
+            return answer
         end
         loadFix()
         p = newPlayer(1)
         local ok, ret = pcall(ISReadABook.complete, setmetatable({ character = p, item = clipping("Prepare Sushi") }, ISReadABook))
-        check("5 其他 MOD " .. how .. "這次閱讀：不教，結果原樣傳出去", p.known:size() == 0 and #W.synced == 0
-            and (how == "擋下" and ok and ret == false or not ok and tostring(ret):find("boom inner", 1, true) ~= nil), tostring(ret))
+        check("5 其他 MOD 沒讓這次閱讀完成（" .. tostring(answer) .. "）：不教，結果原樣傳出去", p.known:size() == 0 and #W.synced == 0
+            and (ok and ret == answer or not ok and tostring(ret):find("boom inner", 1, true) ~= nil), tostring(ret))
     end
 
     -- 6 登入後補一次 ───────────────────────────────────────────────
@@ -267,13 +270,15 @@ local function runSuite(srcs, quiet)
     check("6 OnTick 只掛一個", #W.ticks == 1, #W.ticks)
     local old = { "R1", "Prepare Sushi", "Prepare Pizza", "Kuchenteig zubereiten" }
     p = newPlayer(3, old)
+    p.heardAt = 0
     W.online = { p }
-    tick(5000)
-    check("6 剛上線那次先不補", p.known:size() == 4 and #W.synced == 0)
+    for _ = 1, 3 do tick(5000) end
+    check("6 玩家端還沒進世界：先不補、不送", p.known:size() == 4 and #W.synced == 0)
+    p.heardAt = 123
     tick(100)
-    check("6 間隔內不看名單", W.polls == 1, W.polls)
+    check("6 間隔內不看名單", W.polls == 3 and #W.synced == 0, W.polls)
     tick(5000)
-    check("6 第二次看到：補上兩個、同名的不補，送給本人一次", p.known:size() == 6 and p:canMake("MakeSushi", FR) and p:canMake("MakePizza", FR)
+    check("6 收到他的位置之後：補上兩個、同名的不補，送給本人一次", p.known:size() == 6 and p:canMake("MakeSushi", FR) and p:canMake("MakePizza", FR)
         and not p:canMake("MakePieDough", FR) and #W.synced == 1 and W.synced[1].mask == 1, p.known:size())
     check("6 診斷一行、帶數量", mine() == 1 and S.printed("added 2 recipe"), table.concat(S.prints, " | "))
     p.known:add("Make Cake Batter") -- 只看一次：之後才出現的名稱不補
@@ -294,6 +299,11 @@ local function runSuite(srcs, quiet)
     W.online = { never }
     for _ = 1, 3 do tick(5000) end
     check("6 沒讀過剪報的角色：不看", never.known:size() == 1 and #W.synced == 2)
+    local driver = newPlayer(6, { "Prepare Sushi" })
+    driver.heardAt, driver.vehicle = 0, {}
+    W.online = { driver }
+    tick(5000)
+    check("6 坐在車上登入的（不送位置）：照補", driver:canMake("MakeSushi", FR) and #W.synced == 3, #W.synced)
     assert(load(srcs.fix, "=MDFX_RecipeClipping.lua"))()
     S.fireBoot()
     check("6 重載檔案：不多掛 OnTick", #W.ticks == 1, #W.ticks)
@@ -327,10 +337,10 @@ local function runSuite(srcs, quiet)
     getOnlinePlayers = function() error("boom online") end
     ok = pcall(function() for _ = 1, 3 do tick(5000) end end)
     check("7 取線上名單出錯：不外洩、印一次", ok and S.printCount("boom online") == 1, table.concat(S.prints, " | "))
-    for _, name in ipairs({ "GameTime", "Translator", "getOnlinePlayers", "sendSyncPlayerFields" }) do
+    for _, name in ipairs({ "GameTime", "Translator", "getOnlinePlayers", "sendSyncPlayerFields", "getServerTimeMills", "getRecipeName" }) do
         reset(true)
         local keep = _G[name]
-        _G[name] = nil
+        if name == "getServerTimeMills" then GameTime = {} elseif name == "getRecipeName" then Translator = {} else _G[name] = nil end
         loadFix()
         check("7 引擎少了 " .. name .. "：印一行 NOT installed、不掛 OnTick、不教", S.printCount("NOT installed") == 1 and #W.ticks == 0 and MDFX_RecipeClipping == nil,
             table.concat(S.prints, " | "))
@@ -346,14 +356,17 @@ local function runSuite(srcs, quiet)
 end
 
 local MUTANTS = {
-    { name = "complete 不呼叫 learn", file = "cooldown", from = "if done and MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end", to = "" },
-    { name = "不看 learn 有沒有載入", file = "cooldown", from = "if done and MDFX_RecipeClipping then", to = "if done then" },
-    { name = "原函式沒成功也教", file = "cooldown", from = "if done and MDFX_RecipeClipping then", to = "if MDFX_RecipeClipping then" },
+    { name = "complete 不呼叫 learn", file = "cooldown", from = "if done == true and MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end", to = "" },
+    { name = "不看 learn 有沒有載入", file = "cooldown", from = "if done == true and MDFX_RecipeClipping then", to = "if done == true then" },
+    { name = "原函式沒成功也教", file = "cooldown", from = "if done == true and MDFX_RecipeClipping then", to = "if MDFX_RecipeClipping then" },
+    { name = "不是布林的真值也教", file = "cooldown", from = "if done == true and", to = "if done and" },
     { name = "原函式之前就教", file = "cooldown", from = "local done = originals.complete(self)", to = "if MDFX_RecipeClipping then MDFX_RecipeClipping.learn(self) end local done = originals.complete(self)" },
     { name = "讀完不送同步", file = "fix", from = "if added then sendSyncPlayerFields(action.character, 1) end", to = "" },
     { name = "讀完沒新學也送", file = "fix", from = "if added then sendSyncPlayerFields(action.character, 1) end", to = "sendSyncPlayerFields(action.character, 1)" },
     { name = "沒讀過剪報也補", file = "fix", from = "if not player:getAlreadyReadBook():contains(CLIPPING) then return end", to = "" },
     { name = "不驗引擎形狀", file = "fix", from = "if not (GameTime and GameTime.getServerTimeMills and Translator and Translator.getRecipeName and getOnlinePlayers and sendSyncPlayerFields) then", to = "if false then" },
+    { name = "不驗伺服器時鐘", file = "fix", from = " and GameTime.getServerTimeMills and", to = " and" },
+    { name = "不驗查配方名稱", file = "fix", from = " and Translator.getRecipeName and", to = " and" },
     { name = "OnTick 不包 pcall", file = "fix", from = 'guarded("look at who is online", poll, nil)', to = "poll()" },
     { name = "時鐘和 0 比", file = "fix", from = "if lastAt and now - lastAt < CHECK_MS then", to = "if now - (lastAt or 0) < CHECK_MS then" },
     { name = "重載檔案重複掛", file = "fix", from = "if MDFX_RecipeClipping then return end\n\nlocal CLIPPING", to = "MDFX_RecipeClipping = nil\nlocal CLIPPING" },
@@ -369,9 +382,10 @@ local MUTANTS = {
     { name = "讀剪報不包 pcall", file = "fix", from = "local ok, err = pcall(fn, arg)", to = "local ok, err = true, fn(arg)" },
     { name = "讀剪報不補代號", file = "fix", from = "elseif action.character:learnRecipe(code) then", to = "elseif false then" },
     { name = "名單不節流", file = "fix", from = "if lastAt and now - lastAt < CHECK_MS then return end", to = "" },
-    { name = "第一次看到就補", file = "fix", from = "if st.times == 2 then", to = "if st.times == 1 then" },
-    { name = "每次都檢查", file = "fix", from = "if st.times == 2 then", to = "if st.times >= 2 then" },
-    { name = "不認換了角色物件", file = "fix", from = "if not st or st.player ~= player then", to = "if not st then" },
+    { name = "不等玩家端進世界", file = "fix", from = "elseif player:getLastRemoteUpdate() > 0 or player:getVehicle() then", to = "else" },
+    { name = "坐車登入的不補", file = "fix", from = " or player:getVehicle() then", to = " then" },
+    { name = "每次都檢查", file = "fix", from = "if seen[id] == player then", to = "if false then" },
+    { name = "不認換了角色物件", file = "fix", from = "if seen[id] == player then", to = "if seen[id] then" },
     { name = "不記住看過誰", file = "fix", from = "    seen = current\n", to = "" },
     { name = "沒補到也送同步", file = "fix", from = "if added == 0 then return end", to = "" },
     { name = "補了不送同步", file = "fix", from = "sendSyncPlayerFields(player, 1) -- PF_Recipes", to = "" },

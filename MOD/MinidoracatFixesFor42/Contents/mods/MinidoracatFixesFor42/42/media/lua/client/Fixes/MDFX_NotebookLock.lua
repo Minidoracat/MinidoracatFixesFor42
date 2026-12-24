@@ -12,7 +12,7 @@ MDFX_NotebookLock — 多人遊戲裡鎖上的筆記本，離開自己手上就�
 
 【本補丁】只在多人遊戲的玩家端（isClient()）
 - 視窗因為按「確認」而關閉：鎖定狀態和開窗時不同，就送一則指令給伺服器，由伺服器設定。
-- 因為別的原因關閉（「取消」、關掉視窗、走開）：把自己那份還原成開窗時的樣子。兩種都會走 ISUIWriteJournal.destroy。
+- 因為別的原因關閉（「取消」、關掉視窗、走開），或指令沒送成：把自己那份還原成開窗時的樣子。都會走 ISUIWriteJournal.destroy。
 - 唯讀的本子沒有鎖頭按鈕，原版用手把打開會出錯（ISUIWriteJournal.lua:125-127）；鎖會留著之後，更常看到別人鎖上的本子，這裡一起接住。
 - 空白證件那類一寫就鎖死的物品（ItemTag.LOCK_ON_WRITE）不處理，照原版。
 - 出錯記一行，原版的按鈕照樣動作。
@@ -37,7 +37,7 @@ local function guarded(fn, window)
     local ok, err = pcall(fn, window)
     if not ok and not complained then
         complained = true
-        say("hit an internal error; the lock stays the vanilla way (this client only): " .. tostring(err) .. ". Further errors not logged this session.")
+        say("hit an internal error; a lock change on this client may not be kept: " .. tostring(err) .. ". Further errors not logged this session.")
     end
 end
 
@@ -56,10 +56,10 @@ end
 
 local function report(window)
     local before, now = window.MDFX_lockedBy, window.notebook:getLockedBy() or false
-    window.MDFX_lockedBy = nil
     if before == nil or before == now then return end
     G.sent = G.sent + 1 -- 序號：指令不保證照順序到，伺服器靠它略過晚到的舊指令
     sendClientCommand(window.character, MODULE, COMMAND, { id = window.notebook:getID(), lock = now ~= false, n = G.sent })
+    window.MDFX_lockedBy = nil -- 送出去了，不再還原
 end
 
 local installed = false
@@ -76,16 +76,22 @@ Events.OnGameStart.Add(function()
     cls.onClick = function(self, button, ...)
         local pressed = button.internal -- 原版按下後會把鎖頭換成另一種
         if pressed == "LOCKBOOK" or pressed == "UNLOCKBOOK" then guarded(remember, self) end
-        self.MDFX_confirming = pressed == "OK" -- 其他 MOD 可能擋下「確認」、視窗還開著，所以等真的關窗才算數
-        onClick(self, button, ...)
+        if pressed ~= "OK" then return onClick(self, button, ...) end
+        -- 其他 MOD 可能擋下「確認」或在裡面拋錯，視窗還開著：等真的關窗才算數，出來就清掉
+        self.MDFX_confirming = true
+        local ok, err = pcall(onClick, self, button, ...)
         self.MDFX_confirming = nil
+        if not ok then error(err) end
     end
     cls.destroy = function(self, ...)
-        guarded(self.MDFX_confirming and report or restore, self)
+        if self.MDFX_confirming then guarded(report, self) end
+        guarded(restore, self)
         return destroy(self, ...)
     end
     cls.setJoypadButtons = function(self, ...)
-        if self.locked and not self.lockButton then self.lockButton = { internal = "LOCKBOOK" } end -- 走原版自己寫的唯讀分支（:136-137）
-        return setJoypadButtons(self, ...)
+        if not self.locked or self.lockButton then return setJoypadButtons(self, ...) end
+        self.lockButton = { internal = "LOCKBOOK" } -- 走原版自己寫的唯讀分支（:136-137）
+        setJoypadButtons(self, ...)
+        self.lockButton = nil
     end
 end)

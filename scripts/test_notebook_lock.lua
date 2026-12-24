@@ -220,12 +220,12 @@ local function runSuite(srcs, quiet)
         check("3 其他 MOD " .. how .. "「確認」、視窗還開著：不送、不遮蔽錯誤", #W.sent == 0 and ok == (how == "擋下"))
         press(w, "CANCEL")
         check("3 其他 MOD " .. how .. "「確認」後按取消：照樣還原", it.lockedBy == nil and #W.sent == 0)
-        if how == "擋下" then
+        for _, leave in ipairs({ "close", "destroy" }) do -- 關視窗、走開
             w = open(it)
             press(w)
-            press(w, "OK")
-            w:destroy()
-            check("3 其他 MOD 擋下「確認」後走開：照樣還原", it.lockedBy == nil and #W.sent == 0)
+            pcall(press, w, "OK")
+            w[leave](w)
+            check("3 其他 MOD " .. how .. "「確認」後直接 " .. leave .. "：照樣還原、不送", it.lockedBy == nil and #W.sent == 0)
         end
     end
 
@@ -238,7 +238,7 @@ local function runSuite(srcs, quiet)
     end
     check("4 原版：手把打開唯讀的本子會出錯", readOnly(true) == false)
     client()
-    check("4 手把打開唯讀的本子：不出錯、可以翻頁", readOnly(true) and #w.joypadButtonsY == 3 and w.joypadButtonsY[3][2] == w.nextPage)
+    check("4 手把打開唯讀的本子：不出錯、可以翻頁、不留假按鈕", readOnly(true) and #w.joypadButtonsY == 3 and w.joypadButtonsY[3][2] == w.nextPage and w.lockButton == nil)
     w = open(newItem(16))
     w.deleteButton = stubUI()
     local button = w.lockButton
@@ -264,7 +264,7 @@ local function runSuite(srcs, quiet)
         press(w)
         press(w, "OK")
     end
-    check("5 自己的部分出錯：原版照跑、印一次", W.clicks == 2 and it.lockedBy == "alice" and printed("boom id") == 1, table.concat(W.prints, " | "))
+    check("5 指令沒送成：原版照跑、畫面還原成和伺服器一樣、印一次", W.clicks == 2 and it.lockedBy == nil and printed("boom id") == 1, table.concat(W.prints, " | "))
     for _, name in ipairs({ "onClick", "destroy", "setJoypadButtons", "LOCK_ON_WRITE" }) do
         reset("client")
         local from = name == "LOCK_ON_WRITE" and ItemTag or ISUIWriteJournal
@@ -380,21 +380,26 @@ local MUTANTS = {
     { name = "不驗 destroy", file = "client", from = 'type(cls.destroy) == "function"\n        and ', to = "" },
     { name = "不驗 setJoypadButtons", file = "client", from = 'type(cls.setJoypadButtons) == "function" and ', to = "" },
     { name = "不驗 LOCK_ON_WRITE", file = "client", from = "ItemTag and ItemTag.LOCK_ON_WRITE) then", to = "true) then" },
-    { name = "手把唯讀不補", file = "client", from = "if self.locked and not self.lockButton then self.lockButton", to = "if false then self.lockButton" },
-    { name = "手把連可以寫的也換掉", file = "client", from = "if self.locked and not self.lockButton then", to = "if true then" },
+    { name = "手把唯讀不補", file = "client", from = "if not self.locked or self.lockButton then", to = "if true then" },
+    { name = "手把連可以寫的也換掉", file = "client", from = "if not self.locked or self.lockButton then", to = "if false then" },
+    { name = "手把假按鈕留著", file = "client", from = "        self.lockButton = nil\n", to = "" },
     { name = "序號不加", file = "client", from = "G.sent = G.sent + 1", to = "G.sent = 1" },
     { name = "還原後不清掉", file = "client", from = "    window.MDFX_lockedBy = nil -- 同", to = "    -- 同" },
     { name = "不記開窗時的鎖", file = "client", from = 'then guarded(remember, self) end', to = "then end" },
     { name = "每次按鎖頭都重記", file = "client", from = "window.MDFX_lockedBy == nil and not window.notebook", to = "not window.notebook" },
     { name = "空白證件也處理", file = "client", from = " and not window.notebook:hasTag(ItemTag.LOCK_ON_WRITE)", to = "" },
     { name = "沒鎖和沒按過分不清", file = "client", from = "window.MDFX_lockedBy = window.notebook:getLockedBy() or false", to = "window.MDFX_lockedBy = window.notebook:getLockedBy()" },
-    { name = "取消不還原", file = "client", from = "guarded(self.MDFX_confirming and report or restore, self)", to = "if self.MDFX_confirming then guarded(report, self) end" },
-    { name = "確定也還原", file = "client", from = "guarded(self.MDFX_confirming and report or restore, self)", to = "guarded(restore, self)" },
-    { name = "按下確定就算數", file = "client", from = 'self.MDFX_confirming = pressed == "OK" --', to = 'self.MDFX_confirming = self.MDFX_confirming or pressed == "OK" --' },
+    { name = "取消不還原", file = "client", from = "        guarded(restore, self)\n", to = "" },
+    { name = "確定不送", file = "client", from = "if self.MDFX_confirming then guarded(report, self) end", to = "" },
+    { name = "送出後又還原", file = "client", from = "    window.MDFX_lockedBy = nil -- 送", to = "    -- 送" },
+    { name = "按下確定就算數", file = "client", from = "self.MDFX_confirming = true", to = "guarded(report, self)" },
     { name = "確定沒關窗也記著", file = "client", from = "        self.MDFX_confirming = nil\n", to = "" },
+    { name = "確定拋錯也記著", file = "client", from = "pcall(onClick, self, button, ...)", to = "true, onClick(self, button, ...)" },
+    { name = "吞掉原函式的錯", file = "client", from = "        if not ok then error(err) end\n", to = "" },
     { name = "沒按過鎖頭也還原", file = "client", from = "if window.MDFX_lockedBy == nil then return end", to = "" },
     { name = "還原寫成 false", file = "client", from = "setLockedBy(window.MDFX_lockedBy or nil)", to = "setLockedBy(window.MDFX_lockedBy)" },
-    { name = "取消也送", file = "client", from = "guarded(self.MDFX_confirming and report or restore, self)", to = "guarded(report, self)" },
+    { name = "取消也送", file = "client", from = "if self.MDFX_confirming then guarded(report, self) end", to = "guarded(report, self)" },
+    { name = "每個按鈕都算確定", file = "client", from = 'if pressed ~= "OK" then return onClick(self, button, ...) end', to = "" },
     { name = "沒變也送", file = "client", from = "if before == nil or before == now then return end", to = "if before == nil then return end" },
     { name = "沒按過鎖頭也送", file = "client", from = "if before == nil or before == now then return end", to = "if before == now then return end" },
     { name = "上鎖解鎖送反", file = "client", from = "lock = now ~= false", to = "lock = now == false" },

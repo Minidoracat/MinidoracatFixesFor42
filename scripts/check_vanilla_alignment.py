@@ -3979,6 +3979,16 @@ end
         ],
     },
     {
+        "name": "MDFX_RecipeClipping（依賴：伺服器收到玩家的位置才有時間，登入補學靠它等玩家端進世界）",
+        "class": "zombie.network.packets.character.PlayerPacket",
+        "depends": [r"public void processServer\([^)]*\);" + N + r"IsoPlayer\.setLastRemoteUpdate:\(J\)V"],
+    },
+    {
+        "name": "MDFX_RecipeClipping（依賴：讀得到那個時間）",
+        "class": "zombie.characters.IsoPlayer",
+        "depends": [r"public long getLastRemoteUpdate\(\);"],
+    },
+    {
         "name": "MDFX_RecipeClipping（依賴：欄位 1 是已知配方，玩家端只加不刪）",
         "class": "zombie.network.packets.SyncPlayerFieldsPacket",
         "depends": [
@@ -4039,6 +4049,11 @@ end
             r"// Method zombie/GameWindow\.ReadString:[^\n]+\s+\d+: invokevirtual #\d+\s+// Method setLockedBy:",
             r"public boolean canBeWrite\(\);",
         ],
+    },
+    {
+        "name": "MDFX_NotebookLock（依賴：一寫就鎖死的證件標記）",
+        "class": "zombie.scripting.objects.ItemTag",
+        "depends": [r"public static final zombie\.scripting\.objects\.ItemTag LOCK_ON_WRITE;"],
     },
     {
         "name": "MDFX_NotebookLock（依賴：管理員改物品的權限）",
