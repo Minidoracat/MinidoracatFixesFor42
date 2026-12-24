@@ -24,7 +24,9 @@ testCollisionWithCorpse 覆寫這一幀的推力，馬上還原欄位。倍率�
 
 【和別的 MOD】
 Mass Matters: Roadkill Physics（Workshop 3776615501）和 Stable Corpse Driving（3778421142）
-也調這個推力：裝了任何一個，本補丁就不啟用，照它們的設定。
+也調這個推力：裝了就讓開，本補丁不啟用，照它們的設定。Mass Matters 1.3.0 只調
+isLocalPhysicSim() 的車，單人的車都不是（BaseVehicle.java:682-686、:294），它在單人沒有作用，
+所以單人不讓給它（2026-12-24 實測單人讓開時 M923 照樣側傾 70 度）。
 
 【已知限制】
 - 趴在地上的活殭屍走同一條推力，但沒有可以調的欄位，照原版。它和屍體同時壓在同一個
@@ -46,14 +48,14 @@ local function say(message)
     print("[MinidoracatFixes] MDFX_CorpseBumpGuard " .. message .. " See docs/fixes.md MDFX_CorpseBumpGuard")
 end
 
-if not (Events and Events.OnTick and Events.OnTick.Add and getActivatedMods and getGameTime and getCell
+if not (Events and Events.OnTick and Events.OnTick.Add and getActivatedMods and isClient and getGameTime and getCell
         and getNumActivePlayers and getSpecificPlayer and instanceof) then
     say("NOT installed: engine API shape changed; re-check docs/fixes.md.")
     return
 end
 
 for _, id in ipairs({ "DoomedRoadkillPhysics", "StableCorpseDriving" }) do
-    if getActivatedMods():contains(id) then
+    if getActivatedMods():contains(id) and (isClient() or id ~= "DoomedRoadkillPhysics") then
         say("stands aside: mod " .. id .. " already tunes corpse bumps.")
         return
     end

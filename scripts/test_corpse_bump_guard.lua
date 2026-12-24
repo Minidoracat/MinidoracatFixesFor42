@@ -166,7 +166,7 @@ local function printed(needle)
     return n
 end
 
-local function newWorld(mods)
+local function newWorld(mods, client)
     W = { ticks = {}, prints = {}, vehicles = {}, squares = {}, players = {}, acc = 0, dt = 1 / 60, lookups = 0, sounds = 0, modDataReads = 0 }
     MDFX_CorpseBumpGuard = nil
     print = function(...)
@@ -181,6 +181,7 @@ local function newWorld(mods)
             return false
         end }
     end
+    isClient = function() return client == true end
     getGameTime = function() return { getPhysicsSecondsSinceLastUpdate = function() return W.dt end } end
     getNumActivePlayers = function() return W.numPlayers or #W.players end
     getSpecificPlayer = function(i) return W.players[i + 1] end
@@ -216,7 +217,7 @@ local function runSuite(src, quiet)
     local FULL = 0.065 * MASS * 3 -- 時速 30、corpseSize 1 的原版推力
     -- 一台車、右前輪正下方一具屍體
     local function one(opts)
-        newWorld(opts and opts.mods)
+        newWorld(opts and opts.mods, opts and opts.client)
         load()
         local v = vehicle(opts)
         local p = player(v)
@@ -391,12 +392,20 @@ local function runSuite(src, quiet)
     check("8 只有剛好落在整數的車長才可能多掃一圈", (wide or 0) <= 4, wide)
 
     section("9 和別的 MOD")
-    for _, id in ipairs({ "DoomedRoadkillPhysics", "StableCorpseDriving" }) do
-        v = one({ mods = { "Other", id } })
+    for _, c in ipairs({ { "DoomedRoadkillPhysics", true }, { "StableCorpseDriving", true }, { "StableCorpseDriving", false } }) do
+        local id, client = c[1], c[2]
+        local where = client and "多人" or "單人"
+        v = one({ mods = { "Other", id }, client = client })
         frame(60)
-        check("9 裝了 " .. id .. " 就不啟用", #W.ticks == 0 and close(k(v), FULL) and MDFX_CorpseBumpGuard == nil)
+        check("9 " .. where .. "裝了 " .. id .. " 就不啟用", #W.ticks == 0 and close(k(v), FULL) and MDFX_CorpseBumpGuard == nil)
         check("9 印一行說明讓給誰", printed("stands aside: mod " .. id) == 1 and #W.prints == 1, table.concat(W.prints, " | "))
     end
+    v = one({ mods = { "DoomedRoadkillPhysics" }, client = false })
+    frame(60)
+    check("9 單人裝了 Mass Matters 照修（它在單人沒有作用）", close(k(v), FULL / 2) and printed("stands aside") == 0, k(v))
+    v = one({ mods = { "DoomedRoadkillPhysics", "StableCorpseDriving" }, client = false })
+    frame(60)
+    check("9 單人兩個都裝時讓給 Stable Corpse Driving", #W.ticks == 0 and printed("stands aside: mod StableCorpseDriving") == 1)
     v = one({ mods = { "MinidoracatFixesFor42", "Other" } })
     frame(60)
     check("9 其他 MOD 不影響", close(k(v), FULL / 2))
@@ -413,7 +422,7 @@ local function runSuite(src, quiet)
     v.wheels = {}
     frame(60)
     check("10 附近有屍體但沒壓到，不記", #W.prints == 0 and MDFX_CorpseBumpGuard.hits == 0)
-    for _, name in ipairs({ "Events", "getActivatedMods", "getGameTime", "getCell", "getNumActivePlayers", "getSpecificPlayer", "instanceof" }) do
+    for _, name in ipairs({ "Events", "getActivatedMods", "isClient", "getGameTime", "getCell", "getNumActivePlayers", "getSpecificPlayer", "instanceof" }) do
         newWorld()
         local ticks = W.ticks
         _G[name] = nil
@@ -459,6 +468,9 @@ local MUTANTS = {
     { name = "形狀檢查不看 instanceof", subs = { { "\n        and getNumActivePlayers and getSpecificPlayer and instanceof)", "\n        and getNumActivePlayers and getSpecificPlayer)" } } },
     { name = "不讓給 Mass Matters", subs = { { '"DoomedRoadkillPhysics", ', "" } } },
     { name = "不讓給 Stable Corpse Driving", subs = { { ', "StableCorpseDriving"', "" } } },
+    { name = "單人也讓給 Mass Matters", subs = { { ' and (isClient() or id ~= "DoomedRoadkillPhysics") then', " then" } } },
+    { name = "單人都不讓", subs = { { ' and (isClient() or id ~= "DoomedRoadkillPhysics") then', " and isClient() then" } } },
+    { name = "形狀檢查不看 isClient", subs = { { " and isClient and getGameTime", " and getGameTime" } } },
     { name = "30 FPS 以下也做事", subs = { { "    if scale >= 1 then return end\n", "" } } },
     { name = "倍率沒有下限", subs = { { "    scale = max(scale, MIN_SCALE)\n", "" } } },
     { name = "下限寫成 0.25", subs = { { "local MIN_SCALE = 0.3 ", "local MIN_SCALE = 0.25 " } } },
