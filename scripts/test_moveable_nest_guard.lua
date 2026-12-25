@@ -303,17 +303,21 @@ local function runAll(srcs, quiet)
         check(printCount("MDFX_MoveableNestGuard") == 0, "fix: nothing logged when there is nothing to drop")
     end)
 
-    -- 物品最上層有 movableData 時，原版放下只攤回紀錄那份、不抄整份（:2427-2431）：搬過 6 次的家具接著這樣搬
+    -- 物品最上層有 movableData 時，原版放下只攤回紀錄那份、不抄整份（:2427-2431）：搬過 6 次的家具接著這樣搬。
+    -- 家具上剩下的那份紀錄不是前一次的（原版），而是最早那份；最上層的資料相同
     scenario(function()
         local function carried(item) item:getModData().movableData = { Machinery = { parts = { blade = { condition = 41 } } } } end
         local results = {}
         for i = 1, 2 do
             setup(srcs, i == 2)
             local _, _, o = haul(furniture(crateSprite), crateSprite, 6)
-            local seen, most = haul(o, crateSprite, 4, carried)
+            local seen, most, last = haul(o, crateSprite, 4, carried)
             for _, s in ipairs(seen) do s.record = nil end
             check(seen[4].top.movableData.Machinery.parts.blade.condition == 41, "control: the carried movableData reached the furniture")
-            check(i == 1 or most <= 2, "fix: item with movableData: never more than 2 layers, got " .. most)
+            if i == 2 then
+                check(most <= 2, "fix: item with movableData: never more than 2 layers, got " .. most)
+                check(same(last:getModData().modData, furniture(crateSprite):getModData()), "fix: item with movableData: the record left is the oldest one")
+            end
             results[i] = seen
         end
         check(same(results[1], results[2]), "fix: item with movableData: furniture and its top data are the same as vanilla")
@@ -348,6 +352,8 @@ local function runAll(srcs, quiet)
         local text = deepCopy(moved)
         text.modData = "text"
         check(save(text).modData == "text", "fix: a mod's non-table modData stays")
+        text.modData = { name = "b", health = 6, maxHealth = 9, modData = "text" }
+        check(same(save(text).modData, text.modData), "fix: a record holding a mod's non-table modData stays")
     end)
 
     -- 沒有 modData 的家具
@@ -469,6 +475,7 @@ local MUTANTS = {
         "if isRecord(oldest) and type(oldest.modData) == \"table\" then oldest = oldest.modData end" },
     { "drop without checking the furniture was moved", "if not isRecord(saved) then return end", "if type(saved) ~= \"table\" then return end" },
     { "drop whatever is called modData", "while isRecord(oldest) and", "while type(oldest) == \"table\" and" },
+    { "walk into non-table data", 'type(oldest.modData) == "table"', "oldest.modData ~= nil" },
     { "log when nothing was dropped", "if oldest == saved.modData then return end", "" },
     { "record check without table", 'type(t) == "table" and ', "" },
     { "record check without name", 'type(t.name) == "string" and ', "" },
