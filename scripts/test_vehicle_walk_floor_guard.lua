@@ -5,9 +5,10 @@
 -- start 呼叫引擎。假引擎照 42.23.0 反編譯快照寫（PathFindBehavior2.java:493-544、:262-309，IsoGameCharacter.java:13410-13414），
 -- 引擎方法裡的例外和 MethodCaller 一樣只記下來、不傳回 Lua。驗證：
 --   * 對照組（不載補丁）：上次停在二樓、或四邊全被擋，都拋錯而且目的地沒換；二樓剛好有地板時往樓上走
---   * 裝了之後同樣的情況都不拋錯，走的是車的樓層，四個位置和原版在樓層對的時候算的逐項相同（含轉了角度的車）
+--   * 裝了之後同樣的情況都不拋錯，走的是車的樓層，位置和原版在樓層對的時候算的逐項相同（含轉了角度、傾斜的車），
+--     只給站得下人的，一個都沒有才四個全給
 --   * 樓層對、四邊至少有一邊站得下：原樣交給原版一次，不改走法、不印 log；上次的終點在樓梯半路（帶小數）也算同一層
---   * 樓層對、四邊都離牆太近：不拋錯
+--   * 樓層對、四邊都離牆太近：不拋錯，改走 Nearest
 --   * 有引擎蓋的車、Tesla 自己換掉走法的車都不經過本補丁，和載入順序無關
 --   * log 一次 session 一行；重複載入不疊；形狀不符印 NOT installed、方法表不動；自己算錯時照原版
 -- --mutants：先確認沒突變時全綠，再逐一抽掉每道防線，確認至少一項檢查轉紅。
@@ -36,9 +37,9 @@ local function vec(x, y, z)
     return v
 end
 
--- 一台車：車身 2×4、重心不在正中間；angle 是車頭方向（弧度）
+-- 一台車：車身 2×4、重心不在正中間；angle 是車頭方向、roll 是側傾（弧度）
 local function newVehicle(o)
-    local v = { x = o.x or 100, y = o.y or 200, z = o.z or 0, angle = o.angle or 0 }
+    local v = { x = o.x or 100, y = o.y or 200, z = o.z or 0, angle = o.angle or 0, roll = o.roll or 0 }
     local script = {}
     function script:getExtents() return vec(2, 1.5, 4) end
     function script:getCenterOfMassOffset() return vec(0.1, 0.4, 0.25) end
@@ -46,7 +47,8 @@ local function newVehicle(o)
     function v:getScriptName() return "Base.Trailer" end
     function v:getZ() return self.z end
     function v:getWorldPos(lx, ly, lz, out)
-        local c, s = math.cos(self.angle), math.sin(self.angle)
+        local c, s, cr, sr = math.cos(self.angle), math.sin(self.angle), math.cos(self.roll), math.sin(self.roll)
+        lx, ly = lx * cr - ly * sr, lx * sr + ly * cr
         out.vx, out.vy, out.vz = self.x + lx * c - lz * s, self.y + lx * s + lz * c, self.z + ly
         return out
     end
@@ -127,13 +129,15 @@ local function newSession(src, o)
     end)
     s.behavior = setmetatable({ targetZ = o.last or 0, targets = "previous walk", goal = "None" }, { __index = methods })
 
-    local class = {}
+    local class, human, car = {}, {}, {}
+    s.human, s.car = { canStandAt = true }, { getWorldPos = true }
     s.player = {
         getPathFindBehavior2 = function() return s.behavior end,
         canStandAt = function(_, x, y, z) return s.strict(x, y, z) end,
     }
     local env = setmetatable({
-        PathFindBehavior2 = { class = class }, __classmetatables = { [class] = { __index = methods } },
+        PathFindBehavior2 = { class = class }, IsoGameCharacter = { class = human }, BaseVehicle = { class = car },
+        __classmetatables = { [class] = { __index = methods }, [human] = { __index = s.human }, [car] = { __index = s.car } },
         Vector3f = { new = function() return vec() end },
         getPlayer = function() return s.player end,
         print = function(m) s.logs[#s.logs + 1] = tostring(m) end,
@@ -160,11 +164,15 @@ local function newSession(src, o)
     return s
 end
 
--- 目的地是不是車的樓層上那四個位置（照原版順序）
+-- 目的地是不是車的樓層上站得下人的那幾個位置（照原版順序；一個都沒有就是四個全部）
 local function onOwnFloor(s)
-    local t = s.behavior.targets
-    if type(t) ~= "table" or #t ~= 4 then return false end
-    for i, q in ipairs(s.truth) do
+    local t, want = s.behavior.targets, {}
+    for _, q in ipairs(s.truth) do
+        if s.strict(q[1], q[2], floor(s.vehicle.z)) then want[#want + 1] = q end
+    end
+    if #want == 0 then want = s.truth end
+    if type(t) ~= "table" or #t ~= #want then return false end
+    for i, q in ipairs(want) do
         if math.abs(t[i][1] - q[1]) > 1e-9 or math.abs(t[i][2] - q[2]) > 1e-9 or t[i][3] ~= floor(s.vehicle.z) then return false end
     end
     return true
@@ -208,6 +216,12 @@ local function runSuite(src, quiet)
         check("上次停在二樓、車頭 " .. angle .. "：走到車的樓層那四個位置", #s.errors == 0 and onOwnFloor(s))
         check("　不呼叫原版那一段", s.originals == 0 and s.nearest == 1)
     end
+    s = newSession(src, { last = 1, roll = 0.5 })
+    s.adjacent()
+    check("上次停在二樓、車側傾 0.5：位置跟著重心高度偏", #s.errors == 0 and onOwnFloor(s) and s.nearest == 1)
+    s = newSession(src, { last = 1, blocked = { true, false, true, false } })
+    s.adjacent()
+    check("上次停在二樓、兩邊被擋：只給另外兩邊", #s.errors == 0 and onOwnFloor(s) and #s.behavior.targets == 2 and s.nearest == 1)
     for _, c in ipairs({ { last = 1, floors = { [0] = true, [1] = true } }, { last = -1 }, { last = 2 },
         { last = 0, z = 1, floors = { [0] = true, [1] = true } }, { last = 0, z = -1, floors = { [-1] = true } }, { last = 1, z = 0.2 } }) do
         s = newSession(src, c)
@@ -224,6 +238,9 @@ local function runSuite(src, quiet)
     s = newSession(src, { last = 0.6 })
     s.adjacent()
     check("上次停在樓梯半路 0.6：算同一層，照原版", s.originals == 1 and s.nearest == 0)
+    s = newSession(src, { last = -0.5, z = -1, floors = { [-1] = true } })
+    s.adjacent()
+    check("車和上次都在地下一層（-0.5）：照原版", s.originals == 1 and s.nearest == 0 and #s.errors == 0)
     for i = 1, 4 do
         local blocked = { true, true, true, true }
         blocked[i] = false
@@ -237,7 +254,7 @@ local function runSuite(src, quiet)
     check("　log 寫明沒有空的一邊", #s.logs == 1 and s.logs[1]:find("no free side", 1, true) ~= nil)
     s = newSession(src, { nearWall = ALL })
     s.adjacent()
-    check("樓層對、四邊都離牆太近：不拋錯", #s.errors == 0 and onOwnFloor(s))
+    check("樓層對、四邊都離牆太近：不拋錯，改走 Nearest", #s.errors == 0 and onOwnFloor(s) and s.originals == 0 and s.nearest == 1)
     s = newSession(src, { last = 1, blocked = ALL })
     s.adjacent()
     check("樓層不對、四邊全被擋：不拋錯", #s.errors == 0 and onOwnFloor(s))
@@ -260,9 +277,10 @@ local function runSuite(src, quiet)
     s = newSession(src, { last = 1 })
     for _ = 1, 5 do s.behavior.targetZ = 1; s.adjacent() end
     check("連續 5 次只印一行", #s.logs == 1 and s.env.MDFX_VehicleWalkFloorGuard.hits == 5)
-    check("　寫出車型與兩個樓層", s.logs[1]:find("[MinidoracatFixes] MDFX_VehicleWalkFloorGuard", 1, true) == 1
-        and s.logs[1]:find("Base.Trailer on level 0 (the last walk ended on level 1)", 1, true) ~= nil)
-    check("　不寫成原版檔的行號", not s.logs[1]:find("%.lua:%d"))
+    local line = s.logs[1] or ""
+    check("　寫出車型與兩個樓層", line:find("[MinidoracatFixes] MDFX_VehicleWalkFloorGuard", 1, true) == 1
+        and line:find("Base.Trailer on level 0 (the last walk ended on level 1)", 1, true) ~= nil)
+    check("　不寫成原版檔的行號", line ~= "" and not line:find("%.lua:%d"))
     local wrapped = s.methods.pathToVehicleAdjacent
     s.install()
     check("重複載入不再包一層", s.methods.pathToVehicleAdjacent == wrapped and #s.logs == 1)
@@ -279,6 +297,9 @@ local function runSuite(src, quiet)
         { "Vector3f 不在", function(e) e.Vector3f = nil end },
         { "Vector3f.new 不在", function(e) e.Vector3f = {} end },
         { "getPlayer 不在", function(e) e.getPlayer = nil end },
+        { "IsoGameCharacter 沒開放", function(e) e.IsoGameCharacter = nil end },
+        { "canStandAt 不在", function(_, x) x.human.canStandAt = nil end },
+        { "getWorldPos 不在", function(_, x) x.car.getWorldPos = nil end },
     }) do
         local before
         s = newSession(src, { before = function(e, x)
@@ -297,6 +318,20 @@ local function runSuite(src, quiet)
     s.adjacent()
     check("自己算錯：照原版，印一行", s.originals == 2 and s.nearest == 0 and #s.logs == 1
         and s.logs[1]:find("using vanilla", 1, true) ~= nil and s.behavior.goal == "VehicleAdjacent")
+    -- 引擎方法自己拋錯時只記 log、什麼都不回：不能拿上一邊的座標去走
+    s = newSession(src, { last = 1, floors = { [0] = true, [1] = true } })
+    local worldPos, calls = s.vehicle.getWorldPos, 0
+    s.vehicle.getWorldPos = function(...)
+        calls = calls + 1
+        if calls ~= 2 then return worldPos(...) end
+    end
+    s.adjacent()
+    check("其中一邊的座標讀不到：照原版", s.originals == 1 and s.nearest == 0)
+    -- 先走再寫 log：寫 log 出錯也已經換了目的地
+    s = newSession(src, { last = 1 })
+    s.vehicle.getScriptName = nil
+    pcall(s.adjacent)
+    check("寫 log 出錯：人已經往車走", s.nearest == 1 and onOwnFloor(s))
 
     return checks, failures
 end
@@ -304,17 +339,22 @@ end
 -- ── 突變 ───────────────────────────────────────────────────────
 local MUTANTS = {
     { name = "不防重複載入", subs = { { "if MDFX_VehicleWalkFloorGuard then return end", "" } } },
-    { name = "不檢查 PathFindBehavior2", subs = { { "local class = PathFindBehavior2 and PathFindBehavior2.class", "local class = PathFindBehavior2.class" } } },
-    { name = "不檢查 __classmetatables", subs = { { "local meta = __classmetatables and ", "local meta = " } } },
-    { name = "不檢查方法表", subs = { { "local methods = meta and meta.__index", "local methods = meta.__index" } } },
-    { name = "不檢查 pathToVehicleAdjacent", subs = { { "if not (original and methods.pathToNearestTable", "if not (methods and methods.pathToNearestTable" } } },
+    { name = "不檢查類別有沒有開放", subs = { { "local meta = class and ", "local meta = " } } },
+    { name = "不檢查 __classmetatables", subs = { { "class and __classmetatables and ", "class and " } } },
+    { name = "不檢查方法表", subs = { { "return meta and meta.__index or {}", "return meta.__index" } } },
+    { name = "不檢查 pathToVehicleAdjacent", subs = { { "if not (original and methods.pathToNearestTable", "if not (methods.pathToNearestTable" } } },
+    { name = "不檢查 canStandAt", subs = { { " and methodsOf(IsoGameCharacter).canStandAt", "" } } },
+    { name = "不檢查 getWorldPos", subs = { { " and methodsOf(BaseVehicle).getWorldPos", "" } } },
     { name = "不檢查 pathToNearestTable", subs = { { " and methods.pathToNearestTable", "" } } },
     { name = "不檢查 getTargetZ", subs = { { " and methods.getTargetZ", "" } } },
     { name = "不檢查 Vector3f", subs = { { " and Vector3f and Vector3f.new", " and Vector3f.new" } } },
     { name = "不檢查 Vector3f.new", subs = { { " and Vector3f and Vector3f.new", " and Vector3f" } } },
     { name = "不檢查 getPlayer", subs = { { " and getPlayer) then", ") then" } } },
     { name = "離車身的距離不對", subs = { { "local CLEAR = 0.3", "local CLEAR = 0.5" } } },
-    { name = "不加重心偏移", subs = { { "center:x() + side[1], center:y(), center:z() + side[2]", "side[1], 0, side[2]" } } },
+    { name = "不加重心偏移", subs = { { "center:x() + side[1], center:y(), center:z() + side[2]", "side[1], center:y(), side[2]" } } },
+    { name = "不看重心高度", subs = { { "side[1], center:y(), center:z()", "side[1], 0, center:z()" } } },
+    { name = "不看 getWorldPos 有沒有回傳", subs = { { "local spot = vehicle:getWorldPos", "local spot = at; vehicle:getWorldPos" } } },
+    { name = "在別的樓層問站不站得下", subs = { { "player:canStandAt(x, y, z)", "player:canStandAt(x, y, 0)" } } },
     { name = "寬和長對調", subs = { { "size:x() / 2 + CLEAR, size:z() / 2 + CLEAR", "size:z() / 2 + CLEAR, size:x() / 2 + CLEAR" } } },
     { name = "車的樓層不取整數", subs = { { "local z = math.floor(vehicle:getZ())", "local z = vehicle:getZ()" } } },
     { name = "少算一邊", subs = { { ", { 0, dz } }", " }" } } },
@@ -322,8 +362,10 @@ local MUTANTS = {
     { name = "不看有沒有空的一邊", subs = { { "if free and last == z then", "if last == z then" } } },
     { name = "一律不走原版", subs = { { "if free and last == z then", "if false then" } } },
     { name = "上次的樓層不取整數", subs = { { "math.floor(self:getTargetZ())", "self:getTargetZ()" } } },
-    { name = "要四邊都空才算", subs = { { "local spots, free = {}, false", "local spots, free = {}, true" }, { "free = free or player", "free = free and player" } } },
-    { name = "只看最後一邊", subs = { { "free = free or player", "free = player" } } },
+    { name = "要四邊都空才算", subs = { { "local any = #free > 0", "local any = #free == 12" } } },
+    { name = "被擋的邊也給", subs = { { "return any and free or all, z, any", "return all, z, any" } } },
+    { name = "都被擋時什麼都不給", subs = { { "return any and free or all, z, any", "return free, z, any" } } },
+    { name = "先寫 log 再走", subs = { { "    self:pathToNearestTable(spots)\n", "" }, { "logged once per session.\")\n    end\n", "logged once per session.\")\n    end\n    self:pathToNearestTable(spots)\n" } } },
     { name = "什麼都不走", subs = { { "    self:pathToNearestTable(spots)\n", "" } } },
     { name = "走完又叫原版", subs = { { "    self:pathToNearestTable(spots)\n", "    self:pathToNearestTable(spots)\n    original(self, vehicle)\n" } } },
     { name = "每次都印", subs = { { "if G.hits == 1 then", "if true then" } } },

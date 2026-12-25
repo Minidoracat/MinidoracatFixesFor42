@@ -221,7 +221,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]誰要更新[/b]：伺服器和要上鎖的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家還是可以讀別人鎖上的本子，自己上的鎖不會存；用手把打開時會遇到原版的錯誤，更新後就不會。
 [*] [b]不包含[/b]：空白身分證這類寫了就不能再改的東西照原版。
 [/list]
-=== 🧰 車輛：掉到地面下、輾過屍體、車門與收音機
+=== 🧰 車輛：掉到地面下、輾過屍體、維修介面、車門與收音機
 [h3]多人遊戲開車時，車掉到地面下[/h3]
 [list]
 [*] [b]症狀[/b]：常見於高速行駛、碰撞，或畫面突然被拉回之後。畫面突然全黑、只剩介面與小地圖，下車後車身陷在地面下，重新登入也一樣。
@@ -236,6 +236,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不變的[/b]：30 FPS 以下和原版相同。輾到趴在地上、還沒死的殭屍也照原版，一次輾過很多隻還是可能大幅側傾。
 [*] [b]和其他 MOD[/b]：裝了 Stable Corpse Driving，或多人遊戲裝了 Mass Matters: Roadkill Physics 時，這項會自動停用，照那個 MOD 的設定。
 [*] [b]誰要更新[/b]：多人遊戲在伺服器更新並重新啟動後，玩家連線下載到新版就生效。
+[/list]
+[h3]上過樓之後，拖車和燒毀的車打不開維修介面[/h3]
+[list]
+[*] [b]症狀[/b]：對拖車或燒毀的車按 V、選「車輛資訊」，人物倒退走開，介面不開，右下角跳錯誤。換一邊再按、重複按都一樣。
+[*] [b]什麼時候會遇到[/b]：在樓上用過會讓人物自己走過去的動作（例如右鍵「走到」、開抽屜），再用鍵盤走下樓。之後在一樓自動走過一次就會恢復。
+[*] [b]原因[/b]：遊戲找車子旁邊能站的位置時，用的是人物上一次自動走路的樓層，不是車子的樓層。
+[*] [b]修正後[/b]：照車子所在的樓層找，介面正常打開。單人、多人都有效。
+[*] [b]四邊都被擋住時[/b]：旁邊緊貼著別的車，人物會走到那台車旁邊，介面照樣打開。被木箱這類走不過去的東西圍住，人物會停在原地，清出一邊就能維修。兩種都不會再出錯。
+[*] [b]不變的[/b]：有引擎蓋的車本來就不會遇到，照原版。
 [/list]
 [h3]車門只鎖到一半[/h3]
 [list]
@@ -418,6 +427,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]筆記本的鎖[/td][td]伺服器、玩家[/td][td]MDFX_NotebookLock[/td][/tr]
 [tr][td]車掉到地面下[/td][td]玩家[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]輾過屍體[/td][td]玩家、單人[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
+[tr][td]拖車與燒毀車的維修介面[/td][td]玩家、單人[/td][td]MDFX_VehicleWalkFloorGuard[/td][/tr]
 [tr][td]車門只鎖一半[/td][td]伺服器[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]賽車收音機[/td][td]伺服器、玩家、單人[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]同車收聽廣播[/td][td]玩家[/td][td]MDFX_VehicleRadioReception[/td][/tr]
@@ -467,6 +477,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
+[*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]：修正第一次生效。人物照車子的樓層找位置站。後面有 no free side 表示車子四邊都被擋住。
+[*] [b]MDFX_VehicleWalkFloorGuard could not work out the spots[/b]：算不出車子旁邊的位置，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
 [*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]：有人在衝刺中死亡，已取消他的衝刺，讓他照常倒下。

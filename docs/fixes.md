@@ -2904,6 +2904,67 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 
 ---
 
+## MDFX_VehicleWalkFloorGuard — 在別的樓層自動走過路之後，拖車與燒毀的車打不開維修介面
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `client/Fixes/MDFX_VehicleWalkFloorGuard.lua` |
+| 影響版本 | Build 42.23.0 實測（反編譯快照 `42.23.0-20261214`）；更早的版本沒有實測 |
+| 端 | 按維修的那一端：多人客戶端與單人（專用伺服器不執行 `client/`，也不替玩家算這段路） |
+| 類型 | 原版**用錯樓層**：檢查車旁能不能站時，拿上一次自動走路終點的樓層，不是車的樓層 |
+| 狀態 | 已實作，尚未發布 |
+| 回報 | [issue #7](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/7) |
+
+### 症狀
+
+對沒有引擎蓋的車（拖車、燒毀的車）按 V 選「車輛資訊」，介面不開，人物倒退走開或停在旁邊，右下角跳錯誤。換一邊、重複按都一樣，要在一樓自動走過一次（例如右鍵「走到」）才恢復。`console.txt`：
+
+```text
+java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
+    at gnu.trove.list.array.TFloatArrayList.get
+    at zombie.pathfind.PathFindBehavior2.pathToVehicleAdjacent
+```
+
+### 根因（行號為 42.23.0 反編譯快照）
+
+1. 沒有引擎蓋的車沒有「引擎」站位，維修時改走到車身四邊之一（`ISVehicleMenu.lua:1002-1005` → `ISPathFindAction` 的 `VehicleAdjacent` → `PathFindBehavior2.pathToVehicleAdjacent`，`PathFindBehavior2.java:493-544`）。
+2. 這個方法把四邊中點外 0.3 格的位置逐一拿去問能不能站（`:510`、`:517`、`:524`、`:531`），樓層用 `this.targetZ`。這時新的目的地還沒設，`targetZ` 是**上一次**自動走路的終點。有引擎蓋的車走 `pathToVehicleArea`，用的是 `vehicle.getZ()`（`:559`），所以沒事。
+3. 上一次停在二樓、車在一樓：二樓那四個位置沒有地板，全部不能站，清單是空的，`locations.get(0)`（`:537`）拋例外。
+4. 引擎方法拋的例外只寫進 log，不會傳回 Lua；走路動作繼續跑，人物就沿著上一次的路線走（已經走過頭，所以常常是倒退走）。
+5. 樓層對、但車子四邊都被擋住時，清單一樣是空的，跳同一個錯。
+6. 讀程式碼推論、沒有實測：車子四邊的正上方剛好有地板時不會跳錯，但人物會往樓上走。
+
+### 修法
+
+- **掛點**：引擎方法表裡的 `pathToVehicleAdjacent`（`__classmetatables[PathFindBehavior2.class].__index`）。沒有引擎蓋的車維修和其他 MOD 直接呼叫都經過這裡；別的 MOD 先把走法換掉時不會走到這裡，和載入順序無關。
+- **照原版的情況**：上一次自動走路的樓層就是車的樓層，而且四邊至少一邊站得下人，原樣呼叫原版。
+- **其餘的情況**：用車的樓層算出同樣四個位置，和原版一樣只留站得下人的，交給原版的 `pathToNearestTable`（`:283-309`，`ISPathFindAction` 的 `Nearest` 用的就是它），走到最近、走得到的一個。
+- **四邊都站不下**：四個位置都交給它。尋路會把站不了的終點移到障礙物邊上：擋路的是別的車時，人物走到那台車旁邊，介面照樣打開；是實心木箱時走不到，走路動作照原版的方式失敗收掉，人物停在原地。
+- **站不站得下**用 `IsoGameCharacter.canStandAt` 問（`IsoGameCharacter.java:13410-13414`）。它比原版這裡的檢查嚴（離牆，或離沒有地板、有實心物的格子與樓梯邊不到 0.3 格，也算站不下；`LineClearCollideMain.java:60-211`），所以它說有位置時，原版的清單一定不是空的。
+- **不用 `pcall` 接原版的例外**：引擎方法的例外不會傳回 Lua，接不到。
+- **自保**：自己算位置的那段在 `pcall` 裡，出錯就照原版並印一行；缺 API 印 `NOT installed`、不安裝。先換目的地再寫 log，寫 log 出錯也不影響走路。
+
+### 與原版的差異
+
+原本會跳錯的兩種情況（樓層不同、四邊都站不下）改成走到車旁，或走不到時停在原地。使用者 2026-12-25 選定（卡 #655，方案 A）。
+另外兩個小差異，都不影響介面打開：
+
+- 樓層對、但四邊都站得很緊（各離牆、缺地板的格子、實心物或樓梯邊不到 0.3 格）時，原版還會挑一個走，本修復改交給 `pathToNearestTable` 用同樣四個位置去找，終點可能是另一邊。
+- 本修復介入、而且人離目的地不到半格時，原版會讓人先面向車再側移（`PathFindBehavior2.java:955-963`、`:1287-1297`，只認 `VehicleAdjacent`），這時不會；走到之後開介面的動作仍會轉向車。
+
+### 診斷 log（玩家端 `console.txt`）
+
+- `sent the player to the <車型> on level <車的樓層> (the last walk ended on level <上一次的樓層>[, no free side]); logged once per session.`：第一次介入時一行。`no free side`＝四邊都站不下。
+- `could not work out the spots around the vehicle; using vanilla: …`：自己算位置時出錯，照原版。
+- `NOT installed: engine API shape changed`：缺引擎 API，照原版。
+
+### 已知限制
+
+- **四邊都被走不過去的東西擋住時仍然不能維修**（例如實心木箱）：人物停在原地、介面不開，清出一邊就可以。
+- 只修 `pathToVehicleAdjacent`。車子本身在別的樓層、中間沒有路可走時，照原版走路失敗。
+
+---
+
 ## MDFX_CorpseBumpGuard — 輾過地上的屍體時車子大幅側傾甚至翻覆，FPS 越高越嚴重
 
 | 項目 | 內容 |

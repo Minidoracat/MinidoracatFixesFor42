@@ -1969,11 +1969,11 @@ FIXES = [
         "name": "MDFX_VehicleWalkFloorGuard（成因：走到車的四邊時看上一次自動走路的樓層，清單空的照樣取第 0 個）",
         "class": "zombie.pathfind.PathFindBehavior2",
         "crash": [
-            # pathToVehicleAdjacent（42.23.0 PathFindBehavior2.java:493-544）：四個位置各用 this.targetZ 的樓層問 canStandAt，
-            # 到 setData 為止沒看車的樓層。轉紅＝官方可能改用車的樓層，回頭評估退場
+            # pathToVehicleAdjacent（42.23.0 PathFindBehavior2.java:493-544）：四個位置各用 this.targetZ 的樓層問
+            # canStandAt（忽略這台車、不忽略門、可貼牆），到 setData 為止沒看車的樓層。轉紅＝官方可能改用車的樓層，回頭評估退場
             r"public void pathToVehicleAdjacent\(zombie\.vehicles\.BaseVehicle\);"
             r"(?:(?:(?!\n  \S)(?!// Method setData:)(?!BaseVehicle\.getZ:)[\s\S])*?// Field targetZ:F\s+\d+: invokestatic\s+#\d+\s+"
-            r"// Method zombie/core/math/PZMath\.fastfloor:\(F\)I(?:(?!\n  \S)(?!// Method setData:)(?!BaseVehicle\.getZ:)[\s\S])*?"
+            r"// Method zombie/core/math/PZMath\.fastfloor:\(F\)I\s+\d+: aload_1\s+\d+: iconst_0\s+\d+: iconst_1\s+\d+: invokevirtual #\d+\s+"
             r"// Method zombie/pathfind/PolygonalMap2\.canStandAt:\(FFILzombie/iso/IsoMovingObject;ZZ\)Z){4}"
             r"(?:(?!\n  \S)(?!BaseVehicle\.getZ:)[\s\S])*?// Method setData:\(FFF\)V",
             # 同一段到 setData 為止沒問清單是不是空的。轉紅＝官方可能補了空清單的處理；只補這個、樓層沒改時本修復還要留著
@@ -2016,13 +2016,13 @@ FIXES = [
     {
         "name": "MDFX_VehicleWalkFloorGuard（成因：沒有引擎蓋的車走 pathToVehicleAdjacent）",
         "file": "media/lua/client/Vehicles/ISUI/ISVehicleMenu.lua",
-        "crash": [r"else\s+-- Burned vehicles and trailers don't have a hood\s+ISTimedActionQueue\.add\(ISPathFindAction:pathToVehicleAdjacent\(playerObj, vehicle\)\)\s+end"
-                  r"\s+ISTimedActionQueue\.add\(ISOpenMechanicsUIAction:new\(playerObj, vehicle, engineHood\)\)"],
+        "crash": [LuaShape("else ISTimedActionQueue.add(ISPathFindAction:pathToVehicleAdjacent(playerObj, vehicle)) end"
+                           " ISTimedActionQueue.add(ISOpenMechanicsUIAction:new(playerObj, vehicle, engineHood))")],
     },
     {
         "name": "MDFX_VehicleWalkFloorGuard（成因：走路動作直接呼叫引擎）",
         "file": "media/lua/client/Vehicles/TimedActions/ISPathFindAction.lua",
-        "crash": [r"if self\.goal\[1\] == 'VehicleAdjacent' then\s+self\.character:getPathFindBehavior2\(\):pathToVehicleAdjacent\(self\.goal\[2\]\)\s+end"],
+        "crash": [LuaShape("if self.goal[1] == 'VehicleAdjacent' then self.character:getPathFindBehavior2():pathToVehicleAdjacent(self.goal[2]) end")],
     },
     {
         "name": "MDFX_BasementVoidGuard（成因：所在格先換成下一步那一格，位移縮短後 doStairs 仍照它算高度）",
