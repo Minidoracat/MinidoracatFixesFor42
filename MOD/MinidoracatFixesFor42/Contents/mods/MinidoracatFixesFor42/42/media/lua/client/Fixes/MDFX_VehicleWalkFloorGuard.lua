@@ -14,9 +14,9 @@ ArrayIndexOutOfBoundsException，新的目的地沒有設進去。人物沿著�
 
 【本補丁】
 包住引擎方法表裡的 pathToVehicleAdjacent。樓層對、四邊至少有一邊站得下人：原樣交給原版。其餘的情況用車的
-樓層算出同樣四個位置，和原版一樣只留站得下人的，交給原版的 pathToNearestTable（走到最近、走得到的一個；
-ISPathFindAction 的 Nearest 用的就是它），不呼叫會拋錯的那一段。四邊都站不下時四個都給它：走得到擋路的東西旁邊
-就走過去，走不到就由原版的走路動作自己失敗收掉。
+樓層算出同樣四個位置，交給原版的 pathToNearestTable（走到最近、走得到的一個；ISPathFindAction 的 Nearest 用的
+就是它），不呼叫會拋錯的那一段。站不了的位置也給它：尋路會把終點移到障礙物邊上，先篩掉的話，剩下的位置走不到時
+就沒有別的可選。四個都走不到時，原版的走路動作自己失敗收掉。
 站不站得下用 IsoGameCharacter.canStandAt（:13410-13414）問，它比原版這裡的檢查嚴（離牆、離站不了的格子 0.3 格內
 也算站不下），所以它說有位置時，原版的清單一定不是空的。不能改用 pcall 接：引擎方法裡的例外只會記進 log，不會傳回 Lua。
 包在方法表而不是 ISPathFindAction.start，別的 MOD 先把走法換掉（Tesla 的 53 呎拖車）時不會走到這裡，和載入順序
@@ -51,25 +51,23 @@ local CLEAR = 0.3 -- 格：四個位置離車身多遠，同原版
 local G = { hits = 0 }
 MDFX_VehicleWalkFloorGuard = G
 
--- 回傳：車四邊站得下人的位置（x, y, 車的樓層 …；一個都沒有就四個全給）、車的樓層、有沒有一個站得下人
+-- 回傳：原版四個位置（x, y, 車的樓層 …）、車的樓層、有沒有一個站得下人
 local function spotsOf(vehicle)
     local script = vehicle:getScript()
     local size, center = script:getExtents(), script:getCenterOfMassOffset()
     local dx, dz = size:x() / 2 + CLEAR, size:z() / 2 + CLEAR
     local z = math.floor(vehicle:getZ())
     local player, at = getPlayer(), Vector3f.new()
-    local all, free = {}, {}
+    local spots, free = {}, false
     for _, side in ipairs({ { -dx, 0 }, { dx, 0 }, { 0, -dz }, { 0, dz } }) do
         local spot = vehicle:getWorldPos(center:x() + side[1], center:y(), center:z() + side[2], at)
         local x, y = spot:x(), spot:y()
-        local open = player:canStandAt(x, y, z)
-        for _, n in ipairs({ x, y, z }) do
-            all[#all + 1] = n
-            if open then free[#free + 1] = n end
-        end
+        spots[#spots + 1] = x
+        spots[#spots + 1] = y
+        spots[#spots + 1] = z
+        free = free or player:canStandAt(x, y, z)
     end
-    local any = #free > 0
-    return any and free or all, z, any
+    return spots, z, free
 end
 
 methods.pathToVehicleAdjacent = function(self, vehicle)

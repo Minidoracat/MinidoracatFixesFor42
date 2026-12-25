@@ -243,7 +243,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]When it happens[/b]: upstairs you did something that makes your character walk on their own (right-click "Walk to", opening a drawer), then you came down using the keyboard. It clears up after one such walk on the ground floor.
 [*] [b]Cause[/b]: to find a place to stand next to the vehicle, the game uses the floor of your last automatic walk instead of the vehicle's floor.
 [*] [b]After the fix[/b]: it uses the vehicle's floor and the window opens as usual, in singleplayer and multiplayer.
-[*] [b]All four sides blocked[/b]: with other cars parked tight around it, your character walks up to those cars and the window still opens. If crates or the like box it in, your character stays put until you clear one side. Neither case gives an error any more.
+[*] [b]All four sides blocked[/b]: with other cars parked tight around it, your character walks to the nearest spot they can reach and the window still opens. If crates or the like leave no way up to the vehicle, your character stays put until you clear a path. Neither case gives an error any more.
 [*] [b]Unchanged[/b]: vehicles with a hood never had this problem and follow vanilla.
 [/list]
 [h3]Vehicle doors only lock halfway[/h3]
