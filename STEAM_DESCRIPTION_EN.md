@@ -29,6 +29,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
 [*] Animals stay in the trailer while its back is over water, instead of being unloaded there
 [*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
+[*] Putting a chicken into a hen house with no free place makes the chicken in your hands disappear
 [*] In multiplayer, predator fish like the muskellunge never bite, even while you reel in
 [*] In multiplayer, re-reading a novel, magazine or comic you just read still cures boredom
 [*] In multiplayer, reading a cooking recipe clipping doesn't teach you the dish
