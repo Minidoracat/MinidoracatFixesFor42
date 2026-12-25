@@ -2504,7 +2504,7 @@ end
         "name": "MDFX_HutchFullGuard（成因與依賴：引擎怎麼算有沒有空位）",
         "class": "zombie.iso.objects.IsoHutch",
         "crash": [
-            # IsoHutch.java:771-790，從頭逐條連著比：已經在裡面就回 false、沒有偏好格才抽一格、偏好的那格被占又抽不到別的空格就回 false。
+            # IsoHutch.java:771-793，從頭逐條連著比到寫進 animalInside：已經在裡面就回 false、沒有偏好格才抽一格、偏好的那格被占又抽不到別的空格就回 false，其餘一律放進去。
             # 官方在中間加任何拒絕條件（隻數、範圍）都會對不上
             r"public boolean addAnimalInside\(zombie\.characters\.animals\.IsoAnimal\);\s+Code:\s+0: aload_0\s+1: aload_1\s+2: iconst_1\s+"
             r"3: invokevirtual #\d+\s+// Method addAnimalInside:\(Lzombie/characters/animals/IsoAnimal;Z\)Z\s+6: ireturn",
@@ -2516,8 +2516,12 @@ end
             r"\d+: aload_1\s+\d+: invokevirtual #\d+\s+// Method \S+\.getData:\S+\s+\d+: iconst_0\s+\d+: aload_0\s+\d+: invokevirtual #\d+\s+// Method getMaxAnimals:\(\)I\s+"
             r"\d+: invokestatic\s+#\d+\s+// Method zombie/core/random/Rand\.Next:\(II\)I\s+\d+: invokevirtual #\d+\s+// Method \S+\.setPreferredHutchPosition:\(I\)V\s+"
             r"\2: aload_0\s+\d+: aload_1\s+\d+: invokevirtual #\d+\s+// Method \S+\.getData:\S+\s+\d+: invokevirtual #\d+\s+// Method \S+\.getPreferredHutchPosition:\(\)I\s+\d+: invokevirtual #\d+\s+"
-            r"// Method isHutchPositionOccupied:\(I\)Z\s+\d+: ifeq\s+\d+\s+\d+: aload_0\s+\d+: invokevirtual #\d+\s+// Method pickRandomUnoccupiedHutchPosition:\(\)I\s+"
-            r"\d+: istore_3\s+\d+: iload_3\s+\d+: iconst_m1\s+\d+: if_icmpne\s+\d+\s+\d+: iconst_0\s+\d+: ireturn",
+            r"// Method isHutchPositionOccupied:\(I\)Z\s+\d+: ifeq\s+(\d+)\s+\d+: aload_0\s+\d+: invokevirtual #\d+\s+// Method pickRandomUnoccupiedHutchPosition:\(\)I\s+"
+            r"\d+: istore_3\s+\d+: iload_3\s+\d+: iconst_m1\s+\d+: if_icmpne\s+(\d+)\s+\d+: iconst_0\s+\d+: ireturn\s+"
+            r"\4: aload_1\s+\d+: invokevirtual #\d+\s+// Method \S+\.getData:\S+\s+\d+: iload_3\s+\d+: invokevirtual #\d+\s+// Method \S+\.setPreferredHutchPosition:\(I\)V\s+"
+            r"\3: aload_0\s+\d+: getfield\s+#\d+\s+// Field animalInside:\S+\s+\d+: aload_1\s+\d+: invokevirtual #\d+\s+// Method \S+\.getData:\S+\s+"
+            r"\d+: invokevirtual #\d+\s+// Method \S+\.getPreferredHutchPosition:\(\)I\s+\d+: invokestatic\s+#\d+\s+// Method java/lang/Integer\.valueOf:\S+\s+\d+: aload_1\s+"
+            r"\d+: invokevirtual #\d+\s+// Method java/util/HashMap\.put:",
         ],
         "depends": [
             # 守衛的 hasRoom 照抄這三支（:763-773、:807-822）；規則變了要跟著改
@@ -2529,7 +2533,8 @@ end
             + N + r"// Method zombie/characters/animals/datas/AnimalData\.getPreferredHutchPosition:\(\)I\s+\d+: iload_1\s+\d+: if_icmpne",
             r"private int pickRandomUnoccupiedHutchPosition\(\);" + N + r"\d+: iconst_0\s+\d+: istore_2\s+\d+: iload_2\s+\d+: aload_0\s+\d+: invokevirtual #\d+\s+"
             r"// Method getMaxAnimals:\(\)I\s+\d+: if_icmpge" + N + r"// Method isHutchPositionOccupied:\(I\)Z\s+\d+: ifne",
-            # Lua 讀得到的三支（:1064-1070、:1120-1122）；沒有那個巢箱時回 null
+            # Lua 讀得到的幾支（:1060-1070、:1120-1122）；沒有那個巢箱時回 null
+            r"public java\.util\.HashMap<java\.lang\.Integer, zombie\.characters\.animals\.IsoAnimal> getAnimalInside\(\);",
             r"public zombie\.characters\.animals\.IsoAnimal getAnimal\(java\.lang\.Integer\);" + N + r"// Field animalInside:",
             r"public zombie\.iso\.objects\.IsoDeadBody getDeadBody\(java\.lang\.Integer\);" + N + r"// Field deadBodiesInside:",
             r"public zombie\.characters\.animals\.IsoAnimal getAnimalInNestBox\(java\.lang\.Integer\);" + N + r"ifnull\s+(\d+)" + N + r"\1: aconst_null",

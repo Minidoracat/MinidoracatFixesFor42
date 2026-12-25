@@ -123,7 +123,8 @@ end
 
 -- 動物、玩家、雞舍的全部可見狀態，兩次相同才算沒動過
 local function state(a, p, h)
-    local parts = { a.preferred, a.hutchPos, a.itemId, a.stay, tostring(a.hutch ~= nil), tostring(p.item and p.primary == p.item), tostring(p.item and p.secondary == p.item),
+    local function hand(i) return i == nil and "empty" or i == p.item and "item" or "other" end
+    local parts = { a.preferred, a.hutchPos, a.itemId, a.stay, tostring(a.hutch ~= nil), hand(p.primary), hand(p.secondary),
         p.removed, tostring(p.item ~= nil and p.items[p.item] == true), h.syncs, h:count() }
     for i = 0, MAX do parts[#parts + 1] = h.inside[i] and (h.inside[i] == a and "me" or "x") or "-" end
     for i = 1, #parts do parts[i] = tostring(parts[i]) end
