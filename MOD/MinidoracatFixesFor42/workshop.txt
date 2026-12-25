@@ -19,6 +19,7 @@ description=[*] Mod settings reset after a restart, or all vanish at once
 description=[*] The farming save gets wiped and crops stop growing
 description=[*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)
 description=[*] Milking gives nothing and the action hangs
+description=[*] Butchering a big animal with a high meat gene gives several times too much meat
 description=[*] New windows can't go back on a north or south wall
 description=[*] A boulder with missing pieces can't be broken with a sledgehammer
 description=[*] Stepping onto the stairs from the side drops you outside the basement walls

@@ -24,6 +24,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]壞屍體不會補出肉[/b]：補了等於改平衡。正常動物的產出不變。
 [*] [b]方便服主追查[/b]：每次開機第一次遇到時，記錄檔有一行 butcher aborted，含動物種類，可以找出來源 MOD。
 [/list]
+[h3]屠宰時給的肉比該有的多[/h3]
+[list]
+[*] [b]症狀[/b]：體型大、肉量基因又高的動物，屠宰出來的件數比遊戲原本抽到的多，肉量基因被管理員調到 10 的小牛可以多到 3 倍。
+[*] [b]修正後[/b]：抽到幾件就給幾件，其他 MOD 加的部位也一樣。體型和肉量基因高的動物，肉還是比較多。
+[*] [b]一般動物不變[/b]：會少拿一些的主要是肉量很高的兔子和豬。屠宰技能滿級、直接在地上處理時，最多少約 18%。
+[*] [b]過了產期的懷孕動物[/b]：死後屠宰會掉出死胎，以前可以比成年的還大。現在最多和足月的一樣大。
+[*] [b]不會改的[/b]：動物的基因，還有已經拿到的肉。
+[/list]
 [h3]撫摸的動物剛死亡或消失時，伺服器出錯[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲撫摸動物的約 3 秒裡，動物死亡、被移除或離開同步範圍，伺服器留下錯誤訊息。
@@ -373,6 +381,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [table]
 [tr][th]修正[/th][th]在哪裡執行[/th][th]記錄檔搜尋[/th][/tr]
 [tr][td]動物屍體[/td][td]伺服器、單人[/td][td]MDFX_ButcherMeatRatio[/td][/tr]
+[tr][td]屠宰多給的肉、死胎[/td][td]伺服器、單人[/td][td]MDFX_ButcherYieldCap[/td][/tr]
 [tr][td]撫摸[/td][td]伺服器[/td][td]MDFX_PetAnimalGuard[/td][/tr]
 [tr][td]擠奶[/td][td]伺服器[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
 [tr][td]餵水[/td][td]伺服器[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
@@ -432,6 +441,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]could not send the server state back[/b]：拒絕照樣生效，那位玩家畫面上的數值要等下一次同步才更新。
 [*] [b]could not sync radio[/b]：賽車收音機同步失敗。
 [*] [b]NOT installed 那一行有 not vanilla[/b]：其他 MOD 已改寫作物同步、作物定期檢查或重複踩爛的通知，這一項讓給對方，不用回報。
+[*] [b]MDFX_ButcherYieldCap: a meat quality chance of …[/b]：修正第一次生效。這次屠宰只給抽到的件數，沒有多給。
+[*] [b]MDFX_ButcherYieldCap: a … died at … times its full pregnancy[/b]：修正第一次生效。母畜過了產期才死，死胎照足月的大小。
 [*] [b]far-future nextGrowing check disabled[/b]：多半是其他 MOD 改了作物的生長排程。恢復停住的作物時，只依最後澆水時間判斷。
 [*] [b]MDFX_SleepThermoGuard disabled: something else …[/b]：別的 MOD 也在調整體溫計算，這次開機不再介入。
 [*] [b]MDFX_VehicleRadioReception disabled[/b]：這次連線改回原版的更新方式。

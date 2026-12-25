@@ -24,6 +24,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Broken corpses still give no meat[/b]: giving some would change the balance. Normal animals give the same as before.
 [*] [b]For admins[/b]: the first time per start, the log gets a butcher aborted line with the animal type, so you can trace the source mod.
 [/list]
+[h3]Butchering gives more meat than it should[/h3]
+[list]
+[*] [b]Symptom[/b]: a big animal with a high meat gene gives more pieces than the game rolled for it. A calf whose meat gene an admin set to 10 can give 3 times as many.
+[*] [b]After the fix[/b]: you get exactly the pieces that were rolled, including parts added by other mods. Bigger animals with better meat genes still give more meat.
+[*] [b]Ordinary animals are unchanged[/b]: mostly rabbits and pigs with very high meat genes give a little less, at most about 18% less at max Butchering when processed on the ground.
+[*] [b]Pregnant animals past their due date[/b]: butchering one drops stillborn young, which could be bigger than an adult. Now they are at most full-term size.
+[*] [b]What it doesn't touch[/b]: the animals' genes, and meat you already have.
+[/list]
 [h3]Server error when a petted animal just died or despawned[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, if the animal dies, despawns or leaves sync range during the 3 seconds or so of petting, the server logs an error.
@@ -373,6 +381,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [table]
 [tr][th]Fix[/th][th]Runs on[/th][th]Search the log for[/th][/tr]
 [tr][td]Animal corpses[/td][td]Server, SP[/td][td]MDFX_ButcherMeatRatio[/td][/tr]
+[tr][td]Extra meat, stillborn young[/td][td]Server, SP[/td][td]MDFX_ButcherYieldCap[/td][/tr]
 [tr][td]Petting[/td][td]Server[/td][td]MDFX_PetAnimalGuard[/td][/tr]
 [tr][td]Milking[/td][td]Server[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
 [tr][td]Watering[/td][td]Server[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
@@ -432,6 +441,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]could not send the server state back[/b]: the refusal still holds. The values on that player's screen update at the next sync.
 [*] [b]could not sync radio[/b]: syncing the race car radio failed.
 [*] [b]A NOT installed line that says not vanilla[/b]: another mod rewrote crop sync, the regular crop check or the repeat trampling reports, so this one fix steps aside. No need to report it.
+[*] [b]MDFX_ButcherYieldCap: a meat quality chance of …[/b]: the fix acted for the first time. This butchering gave only the pieces it rolled, with no extras.
+[*] [b]MDFX_ButcherYieldCap: a … died at … times its full pregnancy[/b]: the fix acted for the first time. The mother died past her due date, and the stillborn young got the full-term size.
 [*] [b]far-future nextGrowing check disabled[/b]: most likely another mod changed the growing schedule. Stuck crops are then found only by their last watering time.
 [*] [b]MDFX_SleepThermoGuard disabled: something else …[/b]: another mod also adjusts the body temperature calculation, so this fix stays off until the next start.
 [*] [b]MDFX_VehicleRadioReception disabled[/b]: vanilla's own refresh schedule is used for this connection.
