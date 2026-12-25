@@ -2480,6 +2480,61 @@ end
             r"4: putfield\s+#\d+\s+// Field endTime:J",
         ],
     },
+    # ── MDFX_HutchFullGuard：雞舍沒有空位時，放雞的動作照樣把手上的動物移除 ─────────────
+    {
+        "name": "MDFX_HutchFullGuard（缺陷：不看放進去了沒就移除手上的動物）",
+        "file": "media/lua/shared/TimedActions/Animals/ISPutAnimalInHutch.lua",
+        "crash": [
+            # :32-41 整支。行變了＝官方可能已經看回傳值或先查空位，重跑 E2E hutch-full 對照組
+            LuaShape("""function ISPutAnimalInHutch:complete()
+                local animal = self.character:getPrimaryHandItem();
+                animal:getAnimal():getBehavior():setHourBeforeLeavingHutch(1);
+                self.hutch:addAnimalInside(animal:getAnimal());
+                sendRemoveItemFromContainer(self.character:getInventory(), animal);
+                self.character:getInventory():Remove(animal);
+                self.character:setPrimaryHandItem(nil);
+                self.character:setSecondaryHandItem(nil);
+                return true
+            end"""),
+        ],
+        "depends": [LuaShape("o.hutch = hutch;")],
+        "exithint": [r"(?:if|=)\s*(?:not\s+)?self\.hutch:addAnimalInside"],
+    },
+    {
+        "name": "MDFX_HutchFullGuard（成因與依賴：引擎怎麼算有沒有空位）",
+        "class": "zombie.iso.objects.IsoHutch",
+        "crash": [
+            # IsoHutch.java:784-790：偏好的那格被占、又抽不到別的空格就回 false，什麼都不放
+            r"public boolean addAnimalInside\(zombie\.characters\.animals\.IsoAnimal, boolean\);" + N
+            + r"// Method isHutchPositionOccupied:\(I\)Z\s+\d+: ifeq\s+\d+\s+\d+: aload_0\s+\d+: invokevirtual #\d+\s+// Method pickRandomUnoccupiedHutchPosition:\(\)I\s+"
+            r"\d+: istore_3\s+\d+: iload_3\s+\d+: iconst_m1\s+\d+: if_icmpne\s+\d+\s+\d+: iconst_0\s+\d+: ireturn",
+        ],
+        "depends": [
+            # 守衛的 hasRoom 照抄這三支（:763-773、:807-822）；規則變了要跟著改
+            r"private boolean isHutchPositionOccupied\(int\);" + N + r"// Field animalInside:" + N + r"ifnonnull\s+(\d+)" + N
+            + r"// Field deadBodiesInside:" + N + r"ifnonnull\s+\1" + N + r"// Method checkNestBoxPrefPosition:\(I\)Z\s+\d+: ifeq\s+\d+\s+\1: iconst_1",
+            r"private boolean checkNestBoxPrefPosition\(int\);\s+Code:\s+0: iconst_0" + N + r"// Method getMaxNestBox:\(\)I\s+\d+: iconst_1\s+\d+: iadd\s+\d+: if_icmpge"
+            + N + r"// Method zombie/characters/animals/datas/AnimalData\.getPreferredHutchPosition:\(\)I\s+\d+: iload_1\s+\d+: if_icmpne",
+            r"private int pickRandomUnoccupiedHutchPosition\(\);" + N + r"\d+: iconst_0\s+\d+: istore_2\s+\d+: iload_2\s+\d+: aload_0\s+\d+: invokevirtual #\d+\s+"
+            r"// Method getMaxAnimals:\(\)I\s+\d+: if_icmpge" + N + r"// Method isHutchPositionOccupied:\(I\)Z\s+\d+: ifne",
+            # Lua 讀得到的三支（:1064-1070、:1120-1122）；沒有那個巢箱時回 null
+            r"public zombie\.characters\.animals\.IsoAnimal getAnimal\(java\.lang\.Integer\);" + N + r"// Field animalInside:",
+            r"public zombie\.iso\.objects\.IsoDeadBody getDeadBody\(java\.lang\.Integer\);" + N + r"// Field deadBodiesInside:",
+            r"public zombie\.characters\.animals\.IsoAnimal getAnimalInNestBox\(java\.lang\.Integer\);" + N + r"ifnull\s+(\d+)" + N + r"\1: aconst_null",
+            r"public int getMaxAnimals\(\);",
+            r"public int getMaxNestBox\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_HutchFullGuard（依賴：動物偏好的格子）",
+        "class": "zombie.characters.animals.datas.AnimalData",
+        "depends": [r"public int getPreferredHutchPosition\(\);"],
+    },
+    {
+        "name": "MDFX_HutchFullGuard（成因：右鍵選單只比隻數，不算巢箱裡母雞留著的位置）",
+        "file": "media/lua/client/ISUI/Hutch/ISHutchMenu.lua",
+        "crash": [LuaShape("if hutch:getAnimalInside():size() >= hutch:getMaxAnimals() then")],
+    },
     # ── MDFX_ConsumedContainerGuard：配方把裝著東西的容器物品當材料用掉，裡面的東西跟著消失 ─────────────
     {
         "name": "MDFX_ConsumedContainerGuard（成因：集雨桶的垃圾袋那一行沒有 IsEmpty）",
@@ -4289,7 +4344,7 @@ end
         "depends": [r"public boolean isWaterSquare\(\);"],
     },
     {
-        "name": "MDFX_TrailerAnimalWaterGuard（依賴：伺服器不跑 Lua 的 isValid，complete 回 false 就 Reject）",
+        "name": "MDFX_TrailerAnimalWaterGuard、MDFX_HutchFullGuard（依賴：伺服器不跑 Lua 的 isValid，complete 回 false 就 Reject）",
         "class": "zombie.core.NetTimedAction",
         "depends": [
             r"\n  boolean isValid\(\);\s+Code:\s+0: iconst_0\s+1: ireturn",
@@ -4297,7 +4352,7 @@ end
         ],
     },
     {
-        "name": "MDFX_TrailerAnimalWaterGuard（依賴：完成時回 false，伺服器回 Reject 給玩家）",
+        "name": "MDFX_TrailerAnimalWaterGuard、MDFX_HutchFullGuard（依賴：完成時回 false，伺服器回 Reject 給玩家）",
         "class": "zombie.core.ActionManager",
         "depends": [
             # ActionManager.java:73-102：perform() 為 false 就跳到設 Reject 的那一段
