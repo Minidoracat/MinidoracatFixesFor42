@@ -62,7 +62,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]症狀[/b]：抱著雞要放進雞舍，動作完成時剛好沒有空位，雞沒進去，手上那隻也不見了。單人和多人都會。
 [*] [b]什麼時候會遇到[/b]：走過去的途中雞舍被放滿、兩個人搶最後一格，或有母雞正在巢箱裡下蛋。她的位置還留著，選單卻以為有空位。
-[*] [b]修正後[/b]：雞留在手上，可以放回地上，或等有空位再放；多人遊戲時，排在後面的動作要重新排。有空位時和原版相同。
+[*] [b]修正後[/b]：雞留在手上，角色頭上顯示雞舍已滿。可以放回地上，或等有空位再放；多人遊戲時，排在後面的動作要重新排。有空位時和原版相同。
 [*] [b]救不回來的[/b]：更新前已經不見的雞。
 [/list]
 [h3]拖車車尾在水上時，不能卸下動物[/h3]
@@ -464,6 +464,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_NotebookLock refused[/b]：不符合條件，沒有改。每個連線最多 5 行。
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]：修正第一次生效。雞舍沒有空位，雞留在手上。
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]：查看雞舍空位時出錯，這次照原版處理。
+[*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。

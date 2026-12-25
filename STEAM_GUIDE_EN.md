@@ -62,7 +62,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: you put the chicken in your hands into a hen house, but there is no free place left when the action finishes. The chicken doesn't go in, and it is gone from your hands too. This happens in singleplayer and multiplayer.
 [*] [b]When it happens[/b]: the hen house fills up while you walk over, two players go for the last place, or a hen is laying in a nest box. Her place is still reserved, but the menu thinks it is free.
-[*] [b]After the fix[/b]: the chicken stays in your hands. Put it back on the ground, or try again when there is room. In multiplayer, any actions you had queued after it are cancelled, so queue them again. With a free place, everything works as in vanilla.
+[*] [b]After the fix[/b]: the chicken stays in your hands, and a message above your character says the hutch is full. Put it back on the ground, or try again when there is room. In multiplayer, any actions you had queued after it are cancelled, so queue them again. With a free place, everything works as in vanilla.
 [*] [b]Can't be restored[/b]: chickens that disappeared before the update.
 [/list]
 [h3]Animals can't be unloaded while the back of the trailer is over water[/h3]
@@ -464,6 +464,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_NotebookLock refused[/b]: the change didn't meet the conditions, so nothing was changed. Up to 5 lines per connection.
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
+[*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.

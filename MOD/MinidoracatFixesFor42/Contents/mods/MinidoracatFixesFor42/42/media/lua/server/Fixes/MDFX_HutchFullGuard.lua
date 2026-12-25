@@ -18,25 +18,50 @@ MDFX_HutchFullGuard — 雞舍沒有空位時，手上的雞留在手上（多�
 （`LuaTimedActionNew.stop` → `ISBaseTimedAction:stop`，和原版被伺服器拒絕的動作一樣）。單人不看回傳值，後面排著的動作照做。
 有空位、手上不是動物、不是雞舍，或同一隻已經在這座雞舍裡時，一律原樣呼叫原函式。
 
+擋下時在那位玩家頭上顯示原版選單用的那句「雞舍滿了」（`IGUI_PutAnimalInHutch_HutchFull`，作者 2026-12-25 選的）。
+多人遊戲由伺服器送指令、只給那位玩家，字由他自己的遊戲查，才會是他的語言（伺服器直接叫 `HaloTextHelper` 會是伺服器的語言）；
+同一句還在頭上時，引擎不會再疊一次（HaloTextHelper.java:151-179）。
+
 【零行為差異】
 放得進去時完全照原版（包含一小時內不會自己走出來的設定）。改道的那一次，原版只會讓動物消失。
 
 【不遮蔽不認識的錯誤】
-「看有沒有空位」和讀座標寫診斷包 `pcall`；前者出錯時印一次、照原版做，後者出錯照樣擋下；原函式不包，它的錯與回傳值原樣外洩。
+「看有沒有空位」、讀座標寫診斷和送出提示包 `pcall`；第一項出錯時印一次、照原版做，後兩項出錯照樣擋下；原函式不包，它的錯與回傳值原樣外洩。
+玩家端收到指令的那段不包：引擎逐個保護事件回呼（Event.java:53-65），出錯不影響別人，也和放雞無關。
 
 【安裝機制】
 不走 `MDFX_Guard.wrap`：那支只在專用伺服器安裝，單人也要修。marker 是 wrapper 本身，重複載入不再包；
 `OnInitGlobalModData` 復查一次，後載 MOD 整支換掉 `complete` 時把他的版本當原函式再包一層。
-單人進場時才載入 server/，`OnGameBoot` 已經過了，所以不掛那個事件。多人客戶端也會載入 server/，但不執行 `complete`，檔頭直接結束。
+單人進場時才載入 server/，`OnGameBoot` 已經過了，所以不掛那個事件。多人客戶端也會載入 server/，但不執行 `complete`，只接上面那個指令就結束。
 
 【退場條件】
 官方讓 `complete` 在放不進去時不移除手上的動物（看 `addAnimalInside` 的回傳值，或自己先查有沒有空位）。
 遊戲更新後跑 `python scripts/check_vanilla_alignment.py` 確認 vanilla 形狀是否已變。
 ]]
 
-if type(isClient) ~= "function" or isClient() then return end
+if type(isClient) ~= "function" then return end
 
 local NAME = "MDFX_HutchFullGuard"
+
+local function show(player)
+    HaloTextHelper.addBadText(player, getText("IGUI_PutAnimalInHutch_HutchFull"))
+end
+
+if isClient() then
+    Events.OnServerCommand.Add(function(module, command, args)
+        local player = module == NAME and command == "full" and getSpecificPlayer(args.player)
+        if player then show(player) end -- 角色剛死、還沒重生時那個座位是空的
+    end)
+    return
+end
+
+local function tell(player)
+    if isServer() then
+        sendServerCommand(player, NAME, "full", { player = player:getPlayerNum() })
+    else
+        show(player)
+    end
+end
 
 local function warnOnce(key, message)
     MDFX_Guard.warnOnce(NAME .. ":" .. key, NAME .. message .. " See docs/fixes.md " .. NAME)
@@ -80,6 +105,8 @@ local function wrap(original)
                 local _, at = pcall(where, hutch)
                 warnOnce("full", ": the hen house at " .. tostring(at)
                     .. " had no free place left, so the animal stays in the player's hands. Further occurrences not logged this session.")
+                local told, why = pcall(tell, self.character)
+                if not told then warnOnce("tell", " could not show that the hen house is full: " .. tostring(why) .. ".") end
                 return false
             end
         end

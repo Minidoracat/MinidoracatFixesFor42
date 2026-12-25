@@ -12,7 +12,8 @@
 --   * 屍體占的格、巢箱母雞留的格不算空；母雞留的格剛好只剩那一格時也不放；上限 0 的雞舍和引擎一樣看第 0 格
 --   * 手上不是動物、不是雞舍、同一隻已經在雞舍裡、檢查拋錯時原樣交給原函式；原函式自己的錯與回傳值原樣外洩
 --   * 讀不到座標時照樣擋下、照樣印
---   * 單人（isServer() 為假）同樣生效、多人客戶端不安裝；重複載入不疊；後載 MOD 替換或再包一層都照樣有效；形狀不符印 NOT installed
+--   * 擋下時提示一次：單人直接顯示；多人只送給那位玩家，由他的遊戲顯示原版那一句；有空位不提示，提示出錯照樣擋下
+--   * 單人（isServer() 為假）同樣生效、多人客戶端不包裝；重複載入不疊；後載 MOD 替換或再包一層都照樣有效；形狀不符印 NOT installed
 -- --mutants：先確認沒突變時全綠，再逐一抽掉每道防線，確認至少一項檢查轉紅。
 
 local S = dofile("scripts/_stub.lua")
@@ -117,6 +118,7 @@ local function newPlayer(animal, class)
     function p:getPrimaryHandItem() return self.primary end
     function p:setPrimaryHandItem(i) self.primary = i end
     function p:setSecondaryHandItem(i) self.secondary = i end
+    function p:getPlayerNum() return self.num or 0 end
     p.item = item
     return p
 end
@@ -151,8 +153,14 @@ local function runSuite(srcs, quiet)
     local function resetEnv(asServer)
         S.reset({ server = asServer ~= false })
         isClient = function() return false end
-        W = { original = 0, removePackets = 0, init = {} }
-        Events = { OnInitGlobalModData = { Add = function(fn) W.init[#W.init + 1] = fn end } }
+        W = { original = 0, removePackets = 0, init = {}, sent = {}, halo = {}, commands = {} }
+        Events = { OnInitGlobalModData = { Add = function(fn) W.init[#W.init + 1] = fn end },
+            OnServerCommand = { Add = function(fn) W.commands[#W.commands + 1] = fn end } }
+        sendServerCommand = function(player, module, command, args)
+            W.sent[#W.sent + 1] = { player = player, module = module, command = command, args = args }
+        end
+        getText = function(key) return "<" .. key .. ">" end
+        HaloTextHelper = { addBadText = function(player, text) W.halo[#W.halo + 1] = { player = player, text = text } end }
         require = function() end
         sendRemoveItemFromContainer = function() W.removePackets = W.removePackets + 1 end
         ISBaseTimedAction = {}
@@ -203,11 +211,20 @@ local function runSuite(srcs, quiet)
         for _, preferred in ipairs({ -1, 5 }) do
             h, a = fill(newHutch(), MAX), newAnimal(preferred)
             p = newPlayer(a)
+            p.num = preferred == 5 and 1 or 0 -- 第二次由分割畫面的第二位玩家放
             local before = state(a, p, h)
             ok, ret = put(p, h)
             check("1 偏好格 " .. preferred .. "：回 false、原函式不被呼叫", ok and ret == false and W.original == 0, tostring(ret))
             check("1 偏好格 " .. preferred .. "：動物、手上、背包、雞舍逐項不變、不送移除封包",
                 state(a, p, h) == before and W.removePackets == 0, state(a, p, h))
+        end
+        if side[1] then
+            check("1 每次擋下送一次提示、只給那位玩家，伺服器自己不顯示", #W.sent == 2 and #W.halo == 0 and W.sent[2].player == p
+                and W.sent[2].module == "MDFX_HutchFullGuard" and W.sent[2].command == "full"
+                and W.sent[1].args.player == 0 and W.sent[2].args.player == 1)
+        else
+            check("1 每次擋下在那位玩家頭上顯示一次原版那句，不送指令", #W.halo == 2 and #W.sent == 0 and W.halo[2].player == p
+                and W.halo[2].text == "<IGUI_PutAnimalInHutch_HutchFull>")
         end
         check("1 診斷一行、帶座標與條目名", full() == 1 and S.printed("100,200,0") and S.printed("See docs/fixes.md MDFX_HutchFullGuard"),
             table.concat(S.prints, " | "))
@@ -237,7 +254,7 @@ local function runSuite(srcs, quiet)
         end
         local want = run(false)
         local got, calls, lines, an, hut = run(true)
-        check("2 " .. name, got == want and calls == 1 and lines == 0 and an.hutch == hut and an.stay == 1, got .. " / " .. want)
+        check("2 " .. name, got == want and calls == 1 and lines == 0 and #W.sent + #W.halo == 0 and an.hutch == hut and an.stay == 1, got .. " / " .. want)
     end
     scenario("空雞舍", function() return newHutch(), newAnimal() end)
     scenario("只剩一格（最後一格）", function() return fill(newHutch(), MAX - 1), newAnimal() end)
@@ -334,6 +351,19 @@ local function runSuite(srcs, quiet)
     check("4 讀不到座標：照樣擋下、印一行帶原因", ok and ret == false and state(a, p, h) == held and full() == 1 and S.printed("boom where"),
         table.concat(S.prints, " | "))
 
+    for _, side in ipairs({ { true, "伺服器" }, { false, "單人" } }) do
+        resetEnv(side[1])
+        loadFix()
+        sendServerCommand, HaloTextHelper = nil, nil
+        h, a = fill(newHutch(), MAX), newAnimal()
+        p = newPlayer(a)
+        held = state(a, p, h)
+        ok, ret = put(p, h)
+        put(p, h)
+        check("4 提示出錯（" .. side[2] .. "）：照樣擋下、印一次", ok and ret == false and state(a, p, h) == held
+            and S.printCount("could not show that the hen house is full") == 1 and full() == 1, table.concat(S.prints, " | "))
+    end
+
     -- 5 ───────────────────────────────────────────────────────────
     section("[5] 不吞不認識的錯誤與回傳值")
     resetEnv()
@@ -379,10 +409,22 @@ local function runSuite(srcs, quiet)
     p = newPlayer(a)
     ok, ret = put(p, h)
     check("6 後載 MOD 包一層再呼叫：有空位只放一次", ok and ret == true and W.original == 1 and h:count() == 4 and p.removed == 1)
+
     resetEnv(false)
     isClient = function() return true end
+    local locals = { [0] = {}, [1] = {} }
+    getSpecificPlayer = function(num) return locals[num] end
     loadFix()
-    check("6 多人客戶端：不安裝、不掛事件", ISPutAnimalInHutch.complete == vanillaComplete and #W.init == 0)
+    check("6 多人客戶端：不包裝、只接指令", ISPutAnimalInHutch.complete == vanillaComplete and #W.init == 0 and #W.commands == 1)
+    local receive = W.commands[1] or function() end
+    receive("MDFX_HutchFullGuard", "full", { player = 1 })
+    check("6 多人客戶端收到指令：在那位玩家頭上顯示原版那句", #W.halo == 1 and W.halo[1].player == locals[1]
+        and W.halo[1].text == "<IGUI_PutAnimalInHutch_HutchFull>")
+    receive("ui", "full", { player = 0 })
+    receive("MDFX_HutchFullGuard", "other", { player = 0 })
+    check("6 多人客戶端：別的指令不理", #W.halo == 1)
+    ok = pcall(receive, "MDFX_HutchFullGuard", "full", { player = 2 })
+    check("6 多人客戶端：座位空著（剛死、還沒重生）就不顯示", ok and #W.halo == 1)
 
     -- 7 ───────────────────────────────────────────────────────────
     section("[7] vanilla 形狀不符")
@@ -413,7 +455,18 @@ local MUTANTS = {
     { name = "沒有偏好格也當成有空位", from = "    if preferred == -1 then preferred = 0 end\n", to = "" },
     { name = "已經在裡面也當成沒有空位", from = "    if hutch:getAnimalInside():containsValue(animal) then return true end\n", to = "" },
     { name = "讀座標不包 pcall", from = "pcall(where, hutch)", to = "true, where(hutch)" },
-    { name = "多人客戶端也安裝", from = 'if type(isClient) ~= "function" or isClient() then return end', to = "" },
+    { name = "多人客戶端也安裝", from = "    end)\n    return\nend\n", to = "    end)\nend\n" },
+    { name = "不提示", from = "pcall(tell, self.character)", to = "true" },
+    { name = "提示不包 pcall", from = "pcall(tell, self.character)", to = "true, tell(self.character)" },
+    { name = "提示出錯不印", from = 'warnOnce("tell", ', to = '(function() end)("tell", ' },
+    { name = "伺服器自己顯示（伺服器的語言）", from = "    if isServer() then\n", to = "    if false then\n" },
+    { name = "送給所有人", from = "sendServerCommand(player, NAME", to = "sendServerCommand(NAME" },
+    { name = "客戶端不分模組", from = "module == NAME and command", to = "command" },
+    { name = "客戶端不分指令", from = 'module == NAME and command == "full"', to = "module == NAME" },
+    { name = "一律顯示在第一位玩家頭上", from = "getSpecificPlayer(args.player)", to = "getSpecificPlayer(0)" },
+    { name = "一律送第一位玩家的編號", from = "player:getPlayerNum()", to = "0" },
+    { name = "座位空著也顯示", from = "        if player then show(player) end", to = "        if player ~= false then show(player) end" },
+    { name = "顯示別的字", from = 'getText("IGUI_PutAnimalInHutch_HutchFull")', to = '"full"' },
     { name = "漏看第一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 1, hutch:getMaxAnimals() - 1 do" },
     { name = "漏看最後一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 0, hutch:getMaxAnimals() - 2 do" },
     { name = "多看一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 0, hutch:getMaxAnimals() do" },

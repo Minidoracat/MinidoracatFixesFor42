@@ -1556,19 +1556,20 @@ marker），某一個形狀變了只影響它自己。
 |------|------|
 | 狀態 | **現役**（42.23.0-0.38.0 起） |
 | 檔案 | `server/Fixes/MDFX_HutchFullGuard.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人伺服器與單人；多人客戶端不執行這個動作的完成端，檔案開頭就結束。伺服器更新並重新啟動後生效，玩家不用更新。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人伺服器與單人；多人客戶端不執行這個動作的完成端，只負責顯示提示。伺服器更新並重新啟動後生效；玩家端還是舊版時雞一樣留在手上，只是看不到提示。 |
 | 症狀 | 抱著雞放進雞舍，動作完成時剛好沒有空位：雞沒進雞舍，手上那隻也不見了。 |
 | 根因 | 引擎的 `addAnimalInside` 找不到空位時什麼都不放、回 false（`IsoHutch.java:775-805`）；原版 `ISPutAnimalInHutch:complete`（`shared/TimedActions/Animals/ISPutAnimalInHutch.lua:32-41`）不看回傳值，接著就把手上的動物移除、清空兩手、回 true。同一件事從動物自己走進去的那條路（`BaseAnimalBehavior.enterHutch`，`:457-468`）有看回傳值。 |
 | 什麼時候會遇到 | 1. 按下之後、放好之前，最後一格被占走：走過去的途中有別隻進去，或兩個人同時放。<br>2. 沒有人搶也會：母雞在巢箱裡下蛋時，她在棲架上的位置還保留著（`isHutchPositionOccupied`，`:807-809`），右鍵選單只比棲架上的隻數（`ISHutchMenu.lua:57`）。棲架 19 隻加巢箱裡 1 隻時選單照樣能按，引擎卻沒有空位。 |
 | 執行端 | 多人遊戲只有伺服器跑 `complete`（`NetTimedAction.java:132-139`），也不跑 Lua 的 `isValid`（`:117-120`）；回 false 時送出拒絕（`ActionManager.java:73-102`），玩家端取消這個動作。單人由遊戲自己跑，不看 `complete` 的回傳值（`IsoGameCharacter.java:9205-9217`）。 |
 | 修法 | 包 `complete`，在呼叫原函式之前照引擎的規則（`:763-773`、`:775-822`）看有沒有空位：先看牠偏好的那一格，再看其餘每一格；有動物、有屍體、或巢箱裡的母雞留著的格子都不算空。沒有空位就回 false、不呼叫原函式。先看、不先試放：試放失敗前，原版已經改了離舍時間，引擎也可能已改牠偏好的格子。 |
 | 和原版的差異 | 只有沒有空位那一次不同：原版讓雞消失，這裡讓雞留在手上。多人遊戲時，排在這個動作後面的動作也跟著取消（和原版被伺服器拒絕的動作一樣）；單人照做。有空位時原樣呼叫原函式。 |
-| 限制 | 放不進去時畫面上沒有提示，只看得到雞還在手上。已經不見的雞救不回來。 |
+| 提示 | 擋下時在放的那位玩家頭上顯示原版選單用的那句 `IGUI_PutAnimalInHutch_HutchFull`（繁中「籠子已滿.」、英文「Hutch is full.」）。多人由伺服器用 `sendServerCommand` 只送給那位玩家，字由他的遊戲查，所以是他自己的語言；在伺服器直接叫 `HaloTextHelper` 的話會是伺服器的語言。同一句還在頭上時引擎不會再疊一次（`HaloTextHelper.java:151-179`）。提示出錯時照樣擋下。 |
+| 限制 | 已經不見的雞救不回來。 |
 | 和其他 MOD | 讀碼（2026-12-25，本機訂閱的 731 個 Workshop 項目全文搜尋）：沒有第三方 MOD 包這支函式；P4 Tidy Up Meister（2769706949）只把動作名稱列進清單。別的 MOD 改了雞舍的格數或巢箱數時，照那座雞舍自己的數字算。讀碼推測：`MDFX_HutchNullSlotGuard` 會清掉玩家端的空格資料，母雞進巢箱後選單的隻數少一，比原版更常按得下去，所以兩支要一起在。 |
 
 ### 驗證與退場
 
-- 離線：`lua scripts/test_hutch_full_guard.lua [--mutants]`（載入原版 `ISPutAnimalInHutch.lua` 本身，55 項、27 個突變全部抓到）；對版：`python scripts/check_vanilla_alignment.py`。
+- 離線：`lua scripts/test_hutch_full_guard.lua [--mutants]`（載入原版 `ISPutAnimalInHutch.lua` 本身，62 項、38 個突變全部抓到）；對版：`python scripts/check_vanilla_alignment.py`。
 - 實機（42.23.0，2026-12-25，原版雞舍，上限 20 隻；`fixes-e2e` 的 `hutch-full`）。每次都在動作完成後查雞舍隻數、那隻雞在伺服器的位置、玩家兩手：
 
   | 條件 | 沒有本修復 | 有本修復 |
@@ -1582,13 +1583,15 @@ marker），某一個形狀變了只影響它自己。
   | 單人：雞舍 10 隻，照常放 | 放進去 3／3 | 相同 5／5 |
 
   放不進去之後：放回地上 21／21（多人 12、單人 9）、騰出一格後再放進去 5／5（多人 4、單人 1）。抱著雞時兩端都關掉再開 1／1：雞還在手上，已滿 20 隻時跳過選單直接放照擋，騰出一格後放得進去。每次那隻雞都只在一個地方，沒有多出來或少掉。修正組與原版組都沒有新的錯誤訊息。
-- 沒測：真實網路延遲、三人以上同時放、雞以外的動物、MOD 的雞舍、42.20～42.22。
+  提示（同日另跑 4 輪：單人 1、多人 2、兩人搶 1；伺服器是英文）：被擋 21 次（單人 6、多人 12、兩人搶 3），放的那位每次剛好看到一次；放得進去 9 次都沒有提示。兩人搶時搶到的那位畫面上沒有字，沒搶到的看到自己語言的那句（繁中 1 次、英文 2 次）。第一句還在頭上時再被擋（單人 1、多人 2），兩次各提示一次、字沒有疊在一起。
+- 沒測：真實網路延遲、三人以上同時放、同機分割畫面的第二位玩家（只有離線測試）、雞以外的動物、MOD 的雞舍、42.20～42.22。
 - 退場：官方讓 `ISPutAnimalInHutch:complete` 在放不進去時不移除手上的動物（看 `addAnimalInside` 的回傳值，或自己先查空位）。
 
 ### Log
 
 - `[MinidoracatFixes] MDFX_HutchFullGuard: the hen house at x,y,z had no free place left, so the animal stays in the player's hands. …`——第一次擋下時一行，每次開機一次。
 - `… could not check the hen house for a free place; vanilla behavior kept: <錯誤>. …`——看空位時出錯，那次照原版做；每次開機一行。
+- `… could not show that the hen house is full: <錯誤>. …`——提示沒顯示出來，雞照樣留在手上；每次開機一行。
 - `… NOT installed: vanilla ISPutAnimalInHutch shape changed. …`——要回頭對版。
 
 ---

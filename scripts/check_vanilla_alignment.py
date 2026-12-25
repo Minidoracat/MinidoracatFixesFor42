@@ -2618,6 +2618,11 @@ end
         "file": "media/lua/client/ISUI/Hutch/ISHutchMenu.lua",
         "crash": [LuaShape("if hutch:getAnimalInside():size() >= hutch:getMaxAnimals() then")],
     },
+    {
+        "name": "MDFX_HutchFullGuard（依賴：擋下時顯示的字「雞舍滿了」）",
+        "file": "media/lua/shared/Translate/EN/IG_UI.json",
+        "depends": [r'"IGUI_PutAnimalInHutch_HutchFull": "Hutch is full\."'],
+    },
     # ── MDFX_ConsumedContainerGuard：配方把裝著東西的容器物品當材料用掉，裡面的東西跟著消失 ─────────────
     {
         "name": "MDFX_ConsumedContainerGuard（成因：集雨桶的垃圾袋那一行沒有 IsEmpty）",
@@ -4463,7 +4468,7 @@ end
         "depends": [r'"Fluid_Name_Water": "Water"'],
     },
     {
-        "name": "MDFX_TrailerAnimalWaterGuard（依賴：頭上的字）",
+        "name": "MDFX_TrailerAnimalWaterGuard、MDFX_HutchFullGuard（依賴：頭上的字）",
         "class": "zombie.characters.HaloTextHelper",
         "depends": [r"public static void addBadText\(zombie\.characters\.IsoPlayer, java\.lang\.String\);"],
     },
