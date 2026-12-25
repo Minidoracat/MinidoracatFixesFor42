@@ -18,6 +18,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Milking gives nothing and the action hangs
 [*] Butchering a big animal with a high meat gene gives several times too much meat
 [*] New windows can't go back on a north or south wall
+[*] A piece of furniture you have moved many times disappears
 [*] A boulder with missing pieces can't be broken with a sledgehammer
 [*] Stepping onto the stairs from the side drops you outside the basement walls
 [*] Basement floors are pitch black

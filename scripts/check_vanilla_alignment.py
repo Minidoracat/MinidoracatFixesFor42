@@ -2079,6 +2079,38 @@ FIXES = [
             r"if\s+item\s+and\s+\(self:canPlaceMoveableInternal\(_character,\s*_square,\s*item\)\s+or\s+_forceAllow\)\s+then",
         ],
     },
+    # ── MDFX_MoveableNestGuard：搬家具時，遊戲會把舊紀錄一層層包起來 ─────────────
+    {
+        "name": "MDFX_MoveableNestGuard",
+        "file": "media/lua/shared/Moveables/ISMoveableSpriteProps.lua",
+        "crash": [
+            # 撿起（saveThumpableParameters :1330-1332）把家具整份資料複製進物品。行變了＝官方可能已經不存舊紀錄
+            LuaShape("""if _object:hasModData() then
+                _table.modData = copyTable(_object:getModData())
+            end"""),
+            # 放下（placeMoveableInternal :2431-2434）把物品整份資料抄上家具，連剛攤回的那份一起
+            LuaShape("""if obj and _item and _item:hasModData() and _item:getModData().movableData == nil then
+                for key, value in pairs(_item:getModData()) do
+                    obj:getModData()[key] = value"""),
+        ],
+        "depends": [
+            # 包裝目標、參數順序，以及認原版紀錄用的三個欄位（:1306-1309）
+            LuaShape("""function ISMoveableSpriteProps:saveThumpableParameters(_table, _object)
+                _table.name = _object:getName() or ""
+                _table.health = _object:getHealth()
+                _table.maxHealth = _object:getMaxHealth()"""),
+            # 拿掉的那份在上一次放下時已經攤回家具（restoreThumpableParameters :1346-1348）
+            LuaShape("""if type(modData.modData) == "table" then
+                for key, value in pairs(modData.modData) do
+                    obj:getModData()[key] = value"""),
+            # 兩個呼叫點：整組收成一件（:1291-1293）與一般撿起（:1404-1405）
+            LuaShape("""if instanceof(obj, "IsoThumpable") then
+                self:saveThumpableParameters(item:getModData(), obj);"""),
+            LuaShape("""if instanceof(_object, "IsoThumpable") then
+                self:saveThumpableParameters(item:getModData(), _object);"""),
+        ],
+        "exithint": [r"modData\.modData\s*=\s*nil"],
+    },
     # ── MDFX_StaleWornGuard：放到地上（或別的容器）的物品還留在穿戴清單，伺服器定期拿掉 ─────────────
     {
         "name": "MDFX_StaleWornGuard（成因：伺服器放下物品時不碰穿戴）",
