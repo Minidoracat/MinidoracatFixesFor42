@@ -58,6 +58,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]症狀[/b]：多人遊戲撿到一半巢被清空（別人先撿走、小雞孵化），伺服器出現 IndexOutOfBoundsException，照樣給畜牧經驗，蛋卻沒拿到。
 [*] [b]修正後[/b]：巢空了就結束動作，不拿蛋也不給經驗。巢裡有蛋時和原版相同。
 [/list]
+[h3]雞舍沒有空位時把雞放進去，手上那隻雞不見[/h3]
+[list]
+[*] [b]症狀[/b]：抱著雞要放進雞舍，動作完成時剛好沒有空位，雞沒進去，手上那隻也不見了。單人和多人都會。
+[*] [b]什麼時候會遇到[/b]：走過去的途中雞舍被放滿、兩個人搶最後一格，或有母雞正在巢箱裡下蛋。她的位置還留著，選單卻以為有空位。
+[*] [b]修正後[/b]：雞留在手上，可以放回地上，或等有空位再放；多人遊戲時，排在後面的動作要重新排。有空位時和原版相同。
+[*] [b]救不回來的[/b]：更新前已經不見的雞。
+[/list]
 [h3]拖車車尾在水上時，不能卸下動物[/h3]
 [list]
 [*] [b]修正後[/b]：水上放不了動物，所以卸下或抓取前會先看車尾後面那一格。是水就不能卸，動物留在車上，頭上會顯示「門被擋住了. (水)」。
@@ -387,6 +394,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]餵水[/td][td]伺服器[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
 [tr][td]牽繩、拴樹、裝拖車、手餵[/td][td]伺服器[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]撿蛋[/td][td]伺服器[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
+[tr][td]放雞進滿的雞舍[/td][td]伺服器、單人[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]裝彈[/td][td]伺服器、玩家、單人[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
@@ -454,6 +462,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_RecipeClipping: … left as is[/b]：剪報上的菜名分不出是哪一種，或是其他 MOD 加的配方，照原版。
 [*] [b]MDFX_NotebookLock: stored a notebook lock change[/b]：修正第一次生效。伺服器存下了筆記本的鎖。
 [*] [b]MDFX_NotebookLock refused[/b]：不符合條件，沒有改。每個連線最多 5 行。
+[*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]：修正第一次生效。雞舍沒有空位，雞留在手上。
+[*] [b]MDFX_HutchFullGuard could not check the hen house[/b]：查看雞舍空位時出錯，這次照原版處理。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。

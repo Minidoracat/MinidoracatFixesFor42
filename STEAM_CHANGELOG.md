@@ -7,7 +7,8 @@
 [*] Ordinary animals give the same as before. Rabbits and pigs with very high meat genes give up to about a fifth less at max Butchering when processed on the ground.
 [*] Animals dead for 12 to 13 in-game hours no longer give the extra piece or two the game could add at max Butchering.
 [*] A pregnant animal that dies long past its due date no longer drops a stillborn bigger than an adult. It is now full-term size at most.
-[*] In multiplayer this works once the server has updated and restarted. Meat you already have and huge stillborns already on the ground do not change.
+[*] Putting a chicken into a hen house with no free place no longer makes it vanish. It stays in your hands, in singleplayer and multiplayer.
+[*] In multiplayer these fixes work once the server has updated and restarted. Meat, huge stillborns and chickens from before the update do not change.
 [/list]
 
 [h3]🔧 修正[/h3]
@@ -22,5 +23,11 @@
 [*] [b]過了產期的懷孕動物死後，屠宰掉出比成年還大的死胎[/b]：現在死胎最多和足月的一樣大，再拿去屠宰也不會多出一大批肉。伺服器更新並重新啟動後生效，單人遊戲同樣生效。
 [list]
 [*] 已經掉在地上的巨大死胎不會縮小。
+[/list]
+[*] [b]雞舍沒有空位時把雞放進去，手上那隻雞會不見[/b]：現在放不進去，雞就留在手上，可以放回地上，或等雞舍有空位再放。伺服器更新並重新啟動後生效，玩家不用另外做什麼；單人遊戲同樣生效。
+[list]
+[*] 以前會不見的情況：走過去的途中雞舍被放滿、兩個人搶最後一格，或有母雞正在巢箱裡下蛋（她的位置還留著，看起來卻像有空位）。
+[*] 雞舍有空位時和以前一樣。
+[*] 已經不見的雞救不回來。
 [/list]
 [/list]

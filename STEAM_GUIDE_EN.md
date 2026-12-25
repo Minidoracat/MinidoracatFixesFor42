@@ -58,6 +58,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: in multiplayer, if the nest empties while you collect (someone else took the eggs, a chick hatched), the server logs an IndexOutOfBoundsException and still gives Animal Care XP, but no egg.
 [*] [b]After the fix[/b]: once the nest is empty the action ends, with no egg and no XP. With eggs in the nest it works as in vanilla.
 [/list]
+[h3]Putting a chicken into a hen house with no free place makes it disappear[/h3]
+[list]
+[*] [b]Symptom[/b]: you put the chicken in your hands into a hen house, but there is no free place left when the action finishes. The chicken doesn't go in, and it is gone from your hands too. This happens in singleplayer and multiplayer.
+[*] [b]When it happens[/b]: the hen house fills up while you walk over, two players go for the last place, or a hen is laying in a nest box. Her place is still reserved, but the menu thinks it is free.
+[*] [b]After the fix[/b]: the chicken stays in your hands. Put it back on the ground, or try again when there is room. In multiplayer, any actions you had queued after it are cancelled, so queue them again. With a free place, everything works as in vanilla.
+[*] [b]Can't be restored[/b]: chickens that disappeared before the update.
+[/list]
 [h3]Animals can't be unloaded while the back of the trailer is over water[/h3]
 [list]
 [*] [b]After the fix[/b]: animals can't be placed on water, so the tile behind the trailer is checked before you unload or grab one. If it is water, the animals stay in the trailer and "The door is blocked. (Water)" appears above your head.
@@ -387,6 +394,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Watering[/td][td]Server[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
 [tr][td]Leashing, tying, trailer, hand-feeding[/td][td]Server[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
+[tr][td]Chicken into a full hen house[/td][td]Server, SP[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]Reloading[/td][td]Server, players, SP[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
@@ -454,6 +462,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_RecipeClipping: … left as is[/b]: the name on the clipping fits more than one dish, or another mod added the recipe. Vanilla handling was kept.
 [*] [b]MDFX_NotebookLock: stored a notebook lock change[/b]: the fix acted for the first time. The server stored a notebook lock.
 [*] [b]MDFX_NotebookLock refused[/b]: the change didn't meet the conditions, so nothing was changed. Up to 5 lines per connection.
+[*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
+[*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.
