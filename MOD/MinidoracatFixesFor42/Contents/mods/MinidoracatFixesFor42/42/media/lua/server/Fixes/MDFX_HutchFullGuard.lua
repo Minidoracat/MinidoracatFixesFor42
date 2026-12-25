@@ -48,7 +48,8 @@ end
 
 if isClient() then
     Events.OnServerCommand.Add(function(module, command, args)
-        if module == NAME and command == "full" then show(getSpecificPlayer(args.player)) end
+        local player = module == NAME and command == "full" and getSpecificPlayer(args.player)
+        if player then show(player) end -- 角色剛死、還沒重生時那個座位是空的
     end)
     return
 end

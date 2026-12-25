@@ -211,6 +211,7 @@ local function runSuite(srcs, quiet)
         for _, preferred in ipairs({ -1, 5 }) do
             h, a = fill(newHutch(), MAX), newAnimal(preferred)
             p = newPlayer(a)
+            p.num = preferred == 5 and 1 or 0 -- 第二次由分割畫面的第二位玩家放
             local before = state(a, p, h)
             ok, ret = put(p, h)
             check("1 偏好格 " .. preferred .. "：回 false、原函式不被呼叫", ok and ret == false and W.original == 0, tostring(ret))
@@ -219,7 +220,8 @@ local function runSuite(srcs, quiet)
         end
         if side[1] then
             check("1 每次擋下送一次提示、只給那位玩家，伺服器自己不顯示", #W.sent == 2 and #W.halo == 0 and W.sent[2].player == p
-                and W.sent[2].module == "MDFX_HutchFullGuard" and W.sent[2].command == "full" and W.sent[2].args.player == 0)
+                and W.sent[2].module == "MDFX_HutchFullGuard" and W.sent[2].command == "full"
+                and W.sent[1].args.player == 0 and W.sent[2].args.player == 1)
         else
             check("1 每次擋下在那位玩家頭上顯示一次原版那句，不送指令", #W.halo == 2 and #W.sent == 0 and W.halo[2].player == p
                 and W.halo[2].text == "<IGUI_PutAnimalInHutch_HutchFull>")
@@ -421,6 +423,8 @@ local function runSuite(srcs, quiet)
     receive("ui", "full", { player = 0 })
     receive("MDFX_HutchFullGuard", "other", { player = 0 })
     check("6 多人客戶端：別的指令不理", #W.halo == 1)
+    ok = pcall(receive, "MDFX_HutchFullGuard", "full", { player = 2 })
+    check("6 多人客戶端：座位空著（剛死、還沒重生）就不顯示", ok and #W.halo == 1)
 
     -- 7 ───────────────────────────────────────────────────────────
     section("[7] vanilla 形狀不符")
@@ -457,9 +461,11 @@ local MUTANTS = {
     { name = "提示出錯不印", from = 'warnOnce("tell", ', to = '(function() end)("tell", ' },
     { name = "伺服器自己顯示（伺服器的語言）", from = "    if isServer() then\n", to = "    if false then\n" },
     { name = "送給所有人", from = "sendServerCommand(player, NAME", to = "sendServerCommand(NAME" },
-    { name = "客戶端不分模組", from = "if module == NAME and command", to = "if command" },
+    { name = "客戶端不分模組", from = "module == NAME and command", to = "command" },
     { name = "客戶端不分指令", from = 'module == NAME and command == "full"', to = "module == NAME" },
     { name = "一律顯示在第一位玩家頭上", from = "getSpecificPlayer(args.player)", to = "getSpecificPlayer(0)" },
+    { name = "一律送第一位玩家的編號", from = "player:getPlayerNum()", to = "0" },
+    { name = "座位空著也顯示", from = "        if player then show(player) end", to = "        if player ~= false then show(player) end" },
     { name = "顯示別的字", from = 'getText("IGUI_PutAnimalInHutch_HutchFull")', to = '"full"' },
     { name = "漏看第一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 1, hutch:getMaxAnimals() - 1 do" },
     { name = "漏看最後一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 0, hutch:getMaxAnimals() - 2 do" },
