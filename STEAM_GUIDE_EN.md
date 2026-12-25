@@ -28,7 +28,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: a big animal with a high meat gene gives more pieces than the game rolled for it. A calf whose meat gene an admin set to 10 can give 3 times as many.
 [*] [b]After the fix[/b]: you get exactly the pieces that were rolled, including parts added by other mods. Bigger animals with better meat genes still give more meat.
-[*] [b]Ordinary animals are unchanged[/b]: mostly rabbits and pigs with very high meat genes give a little less, at most about 18% less at max Butchering when processed on the ground. For animals dead for 12 to 13 in-game hours, the game counts slightly more meat, so max Butchering could give a piece or two extra. That is gone too.
+[*] [b]Ordinary animals are unchanged[/b]: mostly rabbits and pigs with very high meat genes give a little less, up to roughly a fifth less at max Butchering when processed on the ground (for example 20 pieces instead of 25; a small cut of two or three pieces loses one). For animals dead for 12 to 13 in-game hours, the game counts slightly more meat, so max Butchering could give a piece or two extra. That is gone too.
 [*] [b]Pregnant animals past their due date[/b]: butchering one drops stillborn young, which could be bigger than an adult. Now they are at most full-term size.
 [*] [b]What it doesn't touch[/b]: the animals' genes, and meat you already have.
 [/list]

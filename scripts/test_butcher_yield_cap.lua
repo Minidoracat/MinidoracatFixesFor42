@@ -13,7 +13,8 @@
 --   * 整條真的路徑：地上屠宰、吊著取肉、骨架取骨；和 MDFX_ButcherMeatRatio 兩種載入順序、重複載入都只包一層，兩邊都有效；單人同樣生效
 --   * 只包原版檔自己的函式：別的 MOD 先換掉、形狀不符、查不到來源都只停那一支；後載 MOD 包我們照常、換掉就不接回去
 --   * 除 marker 外不動既有成員；多出來的參數照傳；診斷各一行、正常動物不印
---   * 原函式的錯與回傳值原樣外洩；讀屍體資料出錯時照原版
+--   * 原版七種肉都是三級、基本機率 20／50／無（少了這個前提，1.4 那條線與「最後一級拿走剩下的」都不成立）
+--   * 原函式的錯（同一個物件）與回傳值原樣外洩；讀屍體資料出錯時照原版
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 -- 這裡驗不到的：Kahlua 少傳參數的舊值（標準 Lua 一定補 nil），用遊戲 jar 的 Kahlua 另外量過，見 docs/fixes.md。
 
@@ -232,6 +233,13 @@ local function runSuite(srcs, quiet)
     -- 0 ───────────────────────────────────────────────────────────
     section("[0] 對照組：原版")
     world(false)
+    local kinds, odd = 0, {}
+    for item, def in pairs(AnimalPartsDefinitions.meat) do
+        local v = def.variants
+        kinds = kinds + 1
+        if #v ~= 3 or v[1].baseChance ~= 20 or v[2].baseChance ~= 50 or v[3].baseChance ~= nil then odd[#odd + 1] = item end
+    end
+    check("0 原版至少七種肉，都分三級、基本機率 20／50／無", kinds >= 7 and #odd == 0, kinds .. " " .. table.concat(odd, ","))
     local out = {}
     for i, x in ipairs(PRODUCTS) do out[i] = hundred(x) end
     check("0 給 100 件，體型 × 基因 0.3～11.8 出來的件數和實機相同", table.concat(out, " ") == "100 100 100 100 114 123 116 100 129 171 337", table.concat(out, " "))
@@ -294,13 +302,21 @@ local function runSuite(srcs, quiet)
     world(true)
     player.skill = 7 -- 7 級的倍率剛好是 1
     check("2 剛好 100 不變、不印", ButcheringUtil.getPartChance(100, 1, 1, player) == 100 and #S.prints == 0)
+    local step = 2 ^ -46 -- 100 附近相鄰兩個 double 的間距
+    check("2 100 的前一個數照原樣、後一個數就回 100", ButcheringUtil.getPartChance(100 - step, 1, 1, player) == 100 - step
+        and ButcheringUtil.getPartChance(100 + step, 1, 1, player) == 100)
     player.skill = 10
     check("2 剛超過就回 100", ButcheringUtil.getPartChance(70.1, 1, 1, player) == 100)
     check("2 超過回 100", ButcheringUtil.getPartChance(71, 1, 1, player) == 100 and ButcheringUtil.getPartChance(20, 11.8, 1, player) == 100)
     check("2 100 以下原樣", math.abs(ButcheringUtil.getPartChance(20, 1.18, 0.55, player) - 20 * 1.18 * 0.55 * 10 / 7) < 1e-9)
     check("2 最後一級（沒有基本機率）回 100", ButcheringUtil.getPartChance(nil, 1, 1, player) == 100)
     check("2 無限大回 100", ButcheringUtil.getPartChance(20, math.huge, 1, player) == 100)
-    check("2 原函式的錯原樣外洩", not pcall(ButcheringUtil.getPartChance, 20, nil, 1, player))
+    resetEnv()
+    SENTINEL = {}
+    from("util", "function ButcheringUtil.getPartChance() error(SENTINEL) end")
+    run("fix")
+    local ok, err = pcall(ButcheringUtil.getPartChance, 20, nil, 1, player)
+    check("2 原函式的錯原樣外洩", not ok and err == SENTINEL, err)
     resetEnv()
     from("util", 'function ButcheringUtil.getPartChance(...) seen = { n = select("#", ...), ... } return "n/a" end')
     run("fix")
@@ -322,13 +338,18 @@ local function runSuite(srcs, quiet)
     check("3 沒懷孕：不生、比例不動", count == 0 and c.md.pregnancyTime == 12.625)
     c = newCarcass(1, 0.55, { wasPregnant = true, pregnancyTime = "bad" })
     W.caught = 0
-    local ok = realPcall(ButcheringUtil.addAnimalPart, { item = "Base.AnimalBone", nb = 1 }, player, c, true)
+    ok = realPcall(ButcheringUtil.addAnimalPart, { item = "Base.AnimalBone", nb = 1 }, player, c, true)
     check("3 比例不是數字：不動它、自己不多出錯，原版的錯照樣外洩", not ok and c.md.pregnancyTime == "bad" and W.caught == 0, W.caught)
     c = newCarcass(1, 0.55, { wasPregnant = true, pregnancyTime = 3, babiesNbr = 0 })
     local reads, real = 0, c.getModData
     c.getModData = function(self) reads = reads + 1 if reads == 1 then error("boom") end return real(self) end
     ok = pcall(ButcheringUtil.addAnimalPart, { item = "Base.AnimalBone", nb = 1 }, player, c, true)
     check("3 讀屍體資料出錯：照原版做完", ok and reads > 1)
+    resetEnv()
+    from("util", "function ButcheringUtil.addAnimalPart() error(SENTINEL) end")
+    run("fix")
+    ok, err = pcall(ButcheringUtil.addAnimalPart, "part", player, newCarcass(1, 1, { wasPregnant = true, pregnancyTime = "bad" }), true)
+    check("3 原函式的錯原樣外洩", not ok and err == SENTINEL, err)
     resetEnv()
     from("util", 'function ButcheringUtil.addAnimalPart(...) seen = { n = select("#", ...), ... } return "text" end')
     run("fix")
@@ -465,6 +486,11 @@ local MUTANTS = {
     { name = "封頂值改 110", from = "return 100\n", to = "return 110\n" },
     { name = "低於 100 也改 100", from = "chance > 100", to = "chance > 60" },
     { name = "超過 101 才封", from = "chance > 100", to = "chance > 101" },
+    { name = "超過 100.1 才封", from = "chance > 100", to = "chance > 100.1" },
+    { name = "參數缺值時自己拋錯", from = "local chance = original(...)", to = 'if select(2, ...) == nil then error("wrapper") end local chance = original(...)' },
+    { name = "比例不是數字時自己拋錯", from = "pcall(capStillbornSize, carcass)", to = 'pcall(capStillbornSize, carcass) if carcass:getModData().pregnancyTime == "bad" then error("wrapper") end' },
+    { name = "原版某種肉的第二級變 80%", src = "parts", from = '{item = "Base.Venison", baseChance = 50', to = '{item = "Base.Venison", baseChance = 80' },
+    { name = "原版某種肉的最後一級有機率", src = "parts", from = '{item = "Base.Venison", hungerBoost = 1', to = '{item = "Base.Venison", baseChance = 80, hungerBoost = 1' },
     { name = "只封 10 級", from = "chance > 100", to = "chance > 100 and select(4, ...):getPerkLevel() == 10" },
     { name = "死亡 12～13 小時照原版", from = "chance > 100", to = "chance > 108.4" },
     { name = "不看回傳是不是數字", from = 'type(chance) == "number" and ', to = "" },
@@ -499,10 +525,11 @@ local function mutate(m)
         srcs.fix = ""
         return srcs
     end
-    local s, e = srcs.fix:find(m.from, 1, true)
+    local key = m.src or "fix"
+    local s, e = srcs[key]:find(m.from, 1, true)
     if not s then return nil, "pattern not found: " .. m.from end
-    if srcs.fix:find(m.from, e + 1, true) then return nil, "pattern not unique: " .. m.from end
-    srcs.fix = srcs.fix:sub(1, s - 1) .. m.to .. srcs.fix:sub(e + 1)
+    if srcs[key]:find(m.from, e + 1, true) then return nil, "pattern not unique: " .. m.from end
+    srcs[key] = srcs[key]:sub(1, s - 1) .. m.to .. srcs[key]:sub(e + 1)
     return srcs
 end
 
