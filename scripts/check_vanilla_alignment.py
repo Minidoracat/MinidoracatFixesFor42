@@ -1966,6 +1966,65 @@ FIXES = [
         ],
     },
     {
+        "name": "MDFX_VehicleWalkFloorGuard（成因：走到車的四邊時看上一次自動走路的樓層，清單空的照樣取第 0 個）",
+        "class": "zombie.pathfind.PathFindBehavior2",
+        "crash": [
+            # pathToVehicleAdjacent（42.23.0 PathFindBehavior2.java:493-544）：四個位置各用 this.targetZ 的樓層問 canStandAt，
+            # 到 setData 為止沒看車的樓層。轉紅＝官方可能改用車的樓層，回頭評估退場
+            r"public void pathToVehicleAdjacent\(zombie\.vehicles\.BaseVehicle\);"
+            r"(?:(?:(?!\n  \S)(?!// Method setData:)(?!BaseVehicle\.getZ:)[\s\S])*?// Field targetZ:F\s+\d+: invokestatic\s+#\d+\s+"
+            r"// Method zombie/core/math/PZMath\.fastfloor:\(F\)I(?:(?!\n  \S)(?!// Method setData:)(?!BaseVehicle\.getZ:)[\s\S])*?"
+            r"// Method zombie/pathfind/PolygonalMap2\.canStandAt:\(FFILzombie/iso/IsoMovingObject;ZZ\)Z){4}"
+            r"(?:(?!\n  \S)(?!BaseVehicle\.getZ:)[\s\S])*?// Method setData:\(FFF\)V",
+            # 同一段到 setData 為止沒問清單是不是空的。轉紅＝官方可能補了空清單的處理；只補這個、樓層沒改時本修復還要留著
+            r"public void pathToVehicleAdjacent\(zombie\.vehicles\.BaseVehicle\);"
+            r"(?:(?!\n  \S)(?!TFloatArrayList\.(?:isEmpty|size):)[\s\S])*?// Method setData:\(FFF\)V",
+        ],
+        "formula": [
+            # 四個位置：重心 ± (車寬或車長 ÷ 2 + 0.3)，各轉成世界座標。守衛照抄（CLEAR）
+            r"public void pathToVehicleAdjacent\(zombie\.vehicles\.BaseVehicle\);" + N + r"VehicleScript\.getExtents:" + N
+            + r"VehicleScript\.getCenterOfMassOffset:(?:" + N + r"fconst_2\s+\d+: fdiv\s+\d+: f(?:add|sub)\s+\d+: ldc(?:_w)?\s+#\d+\s+// float 0\.3f){4}"
+            + r"(?:" + N + r"// Method zombie/vehicles/BaseVehicle\.getWorldPos:\(FFFLorg/joml/Vector3f;\)Lorg/joml/Vector3f;){4}",
+        ],
+        "depends": [
+            # 走到最近的一個（:262-309）：goal 變 Location，樓層用給它的
+            r"public void pathToNearestTable\(se\.krka\.kahlua\.vm\.KahluaTable\);" + N + r"// Method pathToNearest:\(Lgnu/trove/list/array/TFloatArrayList;\)V",
+            r"public void pathToNearest\(gnu\.trove\.list\.array\.TFloatArrayList\);" + N + r"Goal\.Location:" + N + r"// Method setData:\(FFF\)V",
+            r"public float getTargetZ\(\);\s+Code:\s+0: aload_0\s+1: getfield\s+#\d+\s+// Field targetZ:F\s+4: freturn",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleWalkFloorGuard（前提：IsoGameCharacter.canStandAt 比原版這裡的檢查嚴）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "depends": [
+            # 旗標 17（忽略門、可站在邊上，不含 2＝可貼牆）、不忽略任何車（:13410-13414）；原版這裡是可貼牆、忽略那台車。
+            # 改了的話，它說站得下時原版的清單可能還是空的
+            r"public boolean canStandAt\(float, float, float\);" + N + r"bipush\s+17\s" + N + r"PZMath\.fastfloor:\(F\)I\s+\d+: aconst_null" + N
+            + r"// Method zombie/pathfind/PolygonalMap2\.canStandAt:\(FFILzombie/vehicles/BaseVehicle;I\)Z",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleWalkFloorGuard（依賴：PathFindBehavior2 曝露給 Lua）",
+        "class": "zombie.Lua.LuaManager$Exposer",
+        "depends": [r"// class zombie/pathfind/PathFindBehavior2\s+\d+: invokevirtual #\d+\s+// Method setExposed:"],
+    },
+    {
+        "name": "MDFX_VehicleWalkFloorGuard（依賴：引擎方法表在 __classmetatables）",
+        "class": "se.krka.kahlua.vm.KahluaUtil",
+        "depends": [r"// String __classmetatables"],
+    },
+    {
+        "name": "MDFX_VehicleWalkFloorGuard（成因：沒有引擎蓋的車走 pathToVehicleAdjacent）",
+        "file": "media/lua/client/Vehicles/ISUI/ISVehicleMenu.lua",
+        "crash": [r"else\s+-- Burned vehicles and trailers don't have a hood\s+ISTimedActionQueue\.add\(ISPathFindAction:pathToVehicleAdjacent\(playerObj, vehicle\)\)\s+end"
+                  r"\s+ISTimedActionQueue\.add\(ISOpenMechanicsUIAction:new\(playerObj, vehicle, engineHood\)\)"],
+    },
+    {
+        "name": "MDFX_VehicleWalkFloorGuard（成因：走路動作直接呼叫引擎）",
+        "file": "media/lua/client/Vehicles/TimedActions/ISPathFindAction.lua",
+        "crash": [r"if self\.goal\[1\] == 'VehicleAdjacent' then\s+self\.character:getPathFindBehavior2\(\):pathToVehicleAdjacent\(self\.goal\[2\]\)\s+end"],
+    },
+    {
         "name": "MDFX_BasementVoidGuard（成因：所在格先換成下一步那一格，位移縮短後 doStairs 仍照它算高度）",
         "class": "zombie.iso.IsoMovingObject",
         "crash": [
