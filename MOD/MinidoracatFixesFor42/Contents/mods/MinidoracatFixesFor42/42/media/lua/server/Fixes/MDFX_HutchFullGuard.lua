@@ -14,24 +14,27 @@ MDFX_HutchFullGuard — 雞舍沒有空位時，手上的雞留在手上（多�
 
 【本補丁】
 包裝 `ISPutAnimalInHutch.complete`（多人遊戲由伺服器執行，單人由遊戲自己執行）。動作完成那一刻先照引擎的規則看有沒有空位：
-沒有就回 false、不呼叫原函式，動物物品、雞舍與動物自己的資料都不動；多人遊戲走原版的 Reject，玩家端只是取消動作。
-有空位、手上不是動物或雞舍不在時，一律原樣呼叫原函式。
+沒有就回 false、不呼叫原函式，動物物品、雞舍與動物自己的資料都不動；多人遊戲走原版的 Reject，玩家端取消這個動作和後面排著的動作
+（`LuaTimedActionNew.stop` → `ISBaseTimedAction:stop`，和原版被伺服器拒絕的動作一樣）。單人不看回傳值，後面排著的動作照做。
+有空位、手上不是動物、不是雞舍，或同一隻已經在這座雞舍裡時，一律原樣呼叫原函式。
 
 【零行為差異】
 放得進去時完全照原版（包含一小時內不會自己走出來的設定）。改道的那一次，原版只會讓動物消失。
 
 【不遮蔽不認識的錯誤】
-只有「看有沒有空位」那一步包 `pcall`，出錯時印一次、照原版做；原函式不包，它的錯與回傳值原樣外洩。
+「看有沒有空位」和讀座標寫診斷包 `pcall`；前者出錯時印一次、照原版做，後者出錯照樣擋下；原函式不包，它的錯與回傳值原樣外洩。
 
 【安裝機制】
 不走 `MDFX_Guard.wrap`：那支只在專用伺服器安裝，單人也要修。marker 是 wrapper 本身，重複載入不再包；
 `OnInitGlobalModData` 復查一次，後載 MOD 整支換掉 `complete` 時把他的版本當原函式再包一層。
-單人進場時才載入 server/，`OnGameBoot` 已經過了，所以不掛那個事件。
+單人進場時才載入 server/，`OnGameBoot` 已經過了，所以不掛那個事件。多人客戶端也會載入 server/，但不執行 `complete`，檔頭直接結束。
 
 【退場條件】
 官方讓 `complete` 在放不進去時不移除手上的動物（看 `addAnimalInside` 的回傳值，或自己先查有沒有空位）。
 遊戲更新後跑 `python scripts/check_vanilla_alignment.py` 確認 vanilla 形狀是否已變。
 ]]
+
+if type(isClient) ~= "function" or isClient() then return end
 
 local NAME = "MDFX_HutchFullGuard"
 
@@ -39,9 +42,11 @@ local function warnOnce(key, message)
     MDFX_Guard.warnOnce(NAME .. ":" .. key, NAME .. message .. " See docs/fixes.md " .. NAME)
 end
 
--- 和引擎的 addAnimalInside 同一套（IsoHutch.java:784-791、807-822）：先看牠偏好的那一格，再看其餘每一格；
+-- 和引擎的 addAnimalInside 同一套（IsoHutch.java:776-791、807-822）：先看牠偏好的那一格，再看其餘每一格；
 -- 有動物、有屍體，或巢箱裡的母雞留著的格子都不算空
 local function hasRoom(hutch, animal)
+    -- 已經在裡面時引擎也回 false，但動物沒有不見：原版移除手上多出來的那份才對，留著反而變兩份
+    if hutch:getAnimalInside():containsValue(animal) then return true end
     local reserved = {}
     for i = 0, hutch:getMaxNestBox() do
         local hen = hutch:getAnimalInNestBox(i)
@@ -51,22 +56,29 @@ local function hasRoom(hutch, animal)
         return not reserved[pos] and not hutch:getAnimal(pos) and not hutch:getDeadBody(pos)
     end
     local preferred = animal:getData():getPreferredHutchPosition()
-    if preferred ~= -1 and isFree(preferred) then return true end
+    -- 沒有偏好格時引擎抽 Rand.Next(0, 上限)；上限是 0（MOD 的雞舍）也會抽到第 0 格
+    if preferred == -1 then preferred = 0 end
+    if isFree(preferred) then return true end
     for pos = 0, hutch:getMaxAnimals() - 1 do
         if isFree(pos) then return true end
     end
     return false
 end
 
+local function where(hutch)
+    return hutch:getX() .. "," .. hutch:getY() .. "," .. hutch:getZ()
+end
+
 local function wrap(original)
     return function(self)
         local item, hutch = self.character:getPrimaryHandItem(), self.hutch
-        if hutch and item and instanceof(item, "AnimalInventoryItem") then
+        if instanceof(hutch, "IsoHutch") and instanceof(item, "AnimalInventoryItem") then
             local ok, room = pcall(hasRoom, hutch, item:getAnimal())
             if not ok then
                 warnOnce("check", " could not check the hen house for a free place; vanilla behavior kept: " .. tostring(room) .. ".")
             elseif not room then
-                warnOnce("full", ": the hen house at " .. hutch:getX() .. "," .. hutch:getY() .. "," .. hutch:getZ()
+                local _, at = pcall(where, hutch)
+                warnOnce("full", ": the hen house at " .. tostring(at)
                     .. " had no free place left, so the animal stays in the player's hands. Further occurrences not logged this session.")
                 return false
             end

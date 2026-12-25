@@ -9,10 +9,11 @@
 --   * 沒有空位：回 false、原函式不被呼叫、手上、背包、動物與雞舍的資料逐項不變、診斷一行（連續 5 次仍一行）
 --   * 被擋下之後騰出一格，同一隻放得進去
 --   * 還有空位（含只剩一格、偏好格超出範圍但沒人）：和不載補丁的結果逐項相同
---   * 屍體占的格、巢箱母雞留的格不算空；母雞留的格剛好只剩那一格時也不放
---   * 手上不是動物、沒有雞舍、檢查拋錯時原樣交給原函式；原函式自己的錯與回傳值原樣外洩
---   * 單人（isServer() 為假）同樣生效；重複載入不疊；後載 MOD 替換後 OnInitGlobalModData 再包一層；形狀不符印 NOT installed
--- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
+--   * 屍體占的格、巢箱母雞留的格不算空；母雞留的格剛好只剩那一格時也不放；上限 0 的雞舍和引擎一樣看第 0 格
+--   * 手上不是動物、不是雞舍、同一隻已經在雞舍裡、檢查拋錯時原樣交給原函式；原函式自己的錯與回傳值原樣外洩
+--   * 讀不到座標時照樣擋下、照樣印
+--   * 單人（isServer() 為假）同樣生效、多人客戶端不安裝；重複載入不疊；後載 MOD 替換或再包一層都照樣有效；形狀不符印 NOT installed
+-- --mutants：先確認沒突變時全綠，再逐一抽掉每道防線，確認至少一項檢查轉紅。
 
 local S = dofile("scripts/_stub.lua")
 local realPrint = S.realPrint
@@ -46,12 +47,20 @@ local function newAnimal(preferred)
     return a
 end
 
-local function newHutch()
-    local h = { inside = {}, dead = {}, nest = {}, syncs = 0 }
+local function newHutch(max)
+    max = max or MAX
+    local h = { _class = "IsoHutch", inside = {}, dead = {}, nest = {}, syncs = 0 }
     function h:getX() return 100 end
     function h:getY() return 200 end
     function h:getZ() return 0 end
-    function h:getMaxAnimals() return MAX end
+    function h:getMaxAnimals() return max end
+    function h:holds(a)
+        for _, other in pairs(self.inside) do
+            if other == a then return true end
+        end
+        return false
+    end
+    function h:getAnimalInside() return { containsValue = function(_, a) return h:holds(a) end } end
     function h:getMaxNestBox() return NEST end
     function h:getAnimal(i) return self.inside[i] end
     function h:getDeadBody(i) return self.dead[i] end
@@ -64,13 +73,11 @@ local function newHutch()
         return false
     end
     function h:addAnimalInside(a)
-        for _, other in pairs(self.inside) do
-            if other == a then return false end
-        end
-        if a.preferred == -1 then a.preferred = 7 end -- Rand.Next(0, max)：固定一格，兩組可比對
+        if self:holds(a) then return false end
+        if a.preferred == -1 then a.preferred = max > 7 and 7 or 0 end -- Rand.Next(0, max)：固定一格，兩組可比對；max 0 也回 0
         if self:occupied(a.preferred) then
             local free
-            for p = 0, MAX - 1 do
+            for p = 0, max - 1 do
                 if not self:occupied(p) then free = p break end
             end
             if not free then return false end
@@ -78,6 +85,7 @@ local function newHutch()
         end
         self.inside[a.preferred] = a
         a.hutch, a.hutchPos = self, a.preferred
+        a.itemId = 0 -- :796
         self.syncs = self.syncs + 1
         return true
     end
@@ -99,7 +107,10 @@ end
 local function newPlayer(animal, class)
     local item = animal and { _class = class or "AnimalInventoryItem", id = "item", getAnimal = function() return animal end } or nil
     local p = { _class = "IsoPlayer", primary = item, secondary = item, items = {}, removed = 0 }
-    if item then p.items[item] = true end
+    if item then
+        p.items[item] = true
+        animal.itemId = 77 -- 抱在手上時是那個物品的編號（AnimalInventoryItem.java:117-120）
+    end
     local inv = {}
     function inv:Remove(i) p.items[i] = nil p.removed = p.removed + 1 end
     function p:getInventory() return inv end
@@ -112,7 +123,7 @@ end
 
 -- 動物、玩家、雞舍的全部可見狀態，兩次相同才算沒動過
 local function state(a, p, h)
-    local parts = { a.preferred, a.hutchPos, a.itemId, a.stay, tostring(a.hutch ~= nil), tostring(p.primary ~= nil), tostring(p.secondary ~= nil),
+    local parts = { a.preferred, a.hutchPos, a.itemId, a.stay, tostring(a.hutch ~= nil), tostring(p.item and p.primary == p.item), tostring(p.item and p.secondary == p.item),
         p.removed, tostring(p.item ~= nil and p.items[p.item] == true), h.syncs, h:count() }
     for i = 0, MAX do parts[#parts + 1] = h.inside[i] and (h.inside[i] == a and "me" or "x") or "-" end
     for i = 1, #parts do parts[i] = tostring(parts[i]) end
@@ -138,6 +149,7 @@ local function runSuite(srcs, quiet)
     local W, vanillaComplete
     local function resetEnv(asServer)
         S.reset({ server = asServer ~= false })
+        isClient = function() return false end
         W = { original = 0, removePackets = 0, init = {} }
         Events = { OnInitGlobalModData = { Add = function(fn) W.init[#W.init + 1] = fn end } }
         require = function() end
@@ -245,6 +257,12 @@ local function runSuite(srcs, quiet)
         hut.nest[1] = newAnimal(-1)
         return hut, newAnimal()
     end)
+    scenario("上限 0 的 MOD 雞舍，第 0 格空著", function() return newHutch(0), newAnimal() end)
+    scenario("滿的雞舍，手上那隻已經在裡面", function()
+        local hut, an = fill(newHutch(), MAX), newAnimal(5)
+        hut.inside[5], an.hutch = an, hut
+        return hut, an
+    end)
 
     -- 3 ───────────────────────────────────────────────────────────
     section("[3] 占著格子的不只棲架上的動物")
@@ -274,6 +292,7 @@ local function runSuite(srcs, quiet)
         hut.nest[0] = newAnimal(MAX - 1)
         return hut, newAnimal(MAX - 1)
     end)
+    blocked("上限 0 的 MOD 雞舍，第 0 格有動物", function() return fill(newHutch(0), 1), newAnimal() end)
     blocked("偏好格上是屍體", function()
         local hut = fill(newHutch(), MAX - 1)
         hut.dead[MAX - 1] = {}
@@ -293,13 +312,25 @@ local function runSuite(srcs, quiet)
     check("4 手上不是動物物品：交給原版", W.original == 2 and #S.prints == 0, table.concat(S.prints, " | "))
     ok = put(newPlayer(newAnimal()), nil)
     check("4 沒有雞舍：交給原版，原版的錯外洩", not ok and W.original == 3 and #S.prints == 0, table.concat(S.prints, " | "))
+    ok = put(newPlayer(newAnimal()), { _class = "IsoObject" })
+    check("4 不是雞舍的物件：交給原版，原版的錯外洩", not ok and W.original == 4 and #S.prints == 0, table.concat(S.prints, " | "))
     h, a = fill(newHutch(), 3), newAnimal()
     h.getDeadBody = function() error("boom check") end
     p = newPlayer(a)
     ok, ret = put(p, h)
-    check("4 檢查拋錯：照原版放進去", ok and ret == true and W.original == 4 and a.hutch == h and p.primary == nil)
+    check("4 檢查拋錯：照原版放進去", ok and ret == true and W.original == 5 and a.hutch == h and p.primary == nil)
     put(newPlayer(newAnimal()), h)
     check("4 檢查拋錯：印一次、帶原因", S.printCount("could not check the hen house") == 1 and S.printed("boom check") and #S.prints == 1,
+        table.concat(S.prints, " | "))
+
+    resetEnv()
+    loadFix()
+    h, a = fill(newHutch(), MAX), newAnimal()
+    h.getX = function() error("boom where") end
+    p = newPlayer(a)
+    local held = state(a, p, h)
+    ok, ret = put(p, h)
+    check("4 讀不到座標：照樣擋下、印一行帶原因", ok and ret == false and state(a, p, h) == held and full() == 1 and S.printed("boom where"),
         table.concat(S.prints, " | "))
 
     -- 5 ───────────────────────────────────────────────────────────
@@ -334,6 +365,23 @@ local function runSuite(srcs, quiet)
     check("6 被別的 MOD 換掉後，沒有空位仍擋下", ok and ret == false and others == 0)
     put(newPlayer(newAnimal()), newHutch())
     check("6 有空位時交給那個 MOD 的版本", others == 1)
+    resetEnv()
+    loadFix()
+    local inner = ISPutAnimalInHutch.complete
+    ISPutAnimalInHutch.complete = function(self) return inner(self) end
+    fireInit()
+    h, a = fill(newHutch(), MAX), newAnimal()
+    p = newPlayer(a)
+    ok, ret = put(p, h)
+    check("6 後載 MOD 包一層再呼叫：沒有空位擋下、印一行", ok and ret == false and p.primary == p.item and W.original == 0 and full() == 1)
+    h, a = fill(newHutch(), 3), newAnimal()
+    p = newPlayer(a)
+    ok, ret = put(p, h)
+    check("6 後載 MOD 包一層再呼叫：有空位只放一次", ok and ret == true and W.original == 1 and h:count() == 4 and p.removed == 1)
+    resetEnv(false)
+    isClient = function() return true end
+    loadFix()
+    check("6 多人客戶端：不安裝、不掛事件", ISPutAnimalInHutch.complete == vanillaComplete and #W.init == 0)
 
     -- 7 ───────────────────────────────────────────────────────────
     section("[7] vanilla 形狀不符")
@@ -360,14 +408,17 @@ local MUTANTS = {
     { name = "少看第一個巢箱", from = "for i = 0, hutch:getMaxNestBox() do", to = "for i = 1, hutch:getMaxNestBox() do" },
     { name = "不算棲架上的動物", from = "not hutch:getAnimal(pos) and ", to = "" },
     { name = "不算屍體", from = " and not hutch:getDeadBody(pos)", to = "" },
-    { name = "不看偏好格", from = "if preferred ~= -1 and isFree(preferred) then return true end", to = "" },
-    { name = "沒有偏好格也當成有空位", from = "preferred ~= -1 and ", to = "" },
+    { name = "不看偏好格", from = "    if isFree(preferred) then return true end\n", to = "" },
+    { name = "沒有偏好格也當成有空位", from = "    if preferred == -1 then preferred = 0 end\n", to = "" },
+    { name = "已經在裡面也當成沒有空位", from = "    if hutch:getAnimalInside():containsValue(animal) then return true end\n", to = "" },
+    { name = "讀座標不包 pcall", from = "pcall(where, hutch)", to = "true, where(hutch)" },
+    { name = "多人客戶端也安裝", from = 'if type(isClient) ~= "function" or isClient() then return end', to = "" },
     { name = "漏看第一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 1, hutch:getMaxAnimals() - 1 do" },
     { name = "漏看最後一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 0, hutch:getMaxAnimals() - 2 do" },
     { name = "多看一格", from = "for pos = 0, hutch:getMaxAnimals() - 1 do", to = "for pos = 0, hutch:getMaxAnimals() do" },
     { name = "檢查不包 pcall", from = "pcall(hasRoom, hutch, item:getAnimal())", to = "true, hasRoom(hutch, item:getAnimal())" },
     { name = "檢查出錯當成滿了", from = "elseif not room then", to = "end if not ok or not room then" },
-    { name = "不看雞舍是不是 nil", from = "if hutch and item and ", to = "if item and " },
+    { name = "不看是不是雞舍", from = 'if instanceof(hutch, "IsoHutch") and ', to = "if " },
     { name = "不看是不是動物物品", from = ' and instanceof(item, "AnimalInventoryItem")', to = "" },
     { name = "不印診斷", from = 'warnOnce("full", ', to = '(function() end)("full", ' },
     { name = "檢查出錯不印", from = 'warnOnce("check", ', to = '(function() end)("check", ' },
@@ -388,6 +439,13 @@ local function mutate(m)
 end
 
 if arg and arg[1] == "--mutants" then
+    -- 先確認沒突變的套件全綠：共同的失敗會讓每個突變都被算成抓到
+    local okBase, baseChecks, baseFailures = pcall(runSuite, SOURCES, true)
+    print = realPrint
+    if not okBase or baseFailures ~= 0 then
+        realPrint("BASELINE FAILED — " .. (okBase and (baseFailures .. "/" .. baseChecks .. " 項失敗") or ("套件拋錯：" .. tostring(baseChecks))))
+        os.exit(1)
+    end
     local survived, broken = 0, 0
     for _, m in ipairs(MUTANTS) do
         local srcs, why = mutate(m)
@@ -397,12 +455,14 @@ if arg and arg[1] == "--mutants" then
         else
             local ok, checks, failures = pcall(runSuite, srcs, true)
             print = realPrint
-            if ok and failures == 0 then
+            if not ok then
+                broken = broken + 1
+                realPrint("  BROKEN    " .. m.name .. " — 套件拋錯：" .. tostring(checks))
+            elseif failures == 0 then
                 survived = survived + 1
                 realPrint(string.format("  SURVIVED  %s（%d 項全綠）", m.name, checks))
             else
-                realPrint(string.format("  KILLED    %s（%s）", m.name,
-                    ok and (failures .. "/" .. checks .. " 項轉紅") or ("拋錯 " .. tostring(checks))))
+                realPrint(string.format("  KILLED    %s（%d/%d 項轉紅）", m.name, failures, checks))
             end
         end
     end
