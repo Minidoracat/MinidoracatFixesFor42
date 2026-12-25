@@ -170,7 +170,7 @@ carcass=nil 時診斷不再進 `pcall` 取 `AnimalType`：正式服 42.21 實見
 | 檔案 | `server/Fixes/MDFX_ButcherYieldCap.lua` |
 | 影響版本 | Build 42.23.0（議題 [#5](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/5)） |
 | 端 | server 與單人（沒有 `isServer()` 閘門；原版只在這兩端呼叫這兩支函式） |
-| 狀態 | **現役**（未發版） |
+| 狀態 | **現役**（42.23.0-0.38.0 起） |
 
 ### 症狀
 
