@@ -264,6 +264,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: windows from the four window sets added in Build 42, taken off with a crowbar, always show red on their own frame. Only north and south walls are affected. Older windows are fine.
 [*] [b]After the fix[/b]: they go back in. The frame, the existing-window check, the Carpentry level and the tools needed are the same as in vanilla.
 [/list]
+[h3]Furniture you have moved many times disappears[/h3]
+[list]
+[*] [b]Symptom[/b]: you keep moving the same piece of furniture, and after many moves it is gone. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: it stays, no matter how often you move it. Condition, padlock, name and the charge of a lamp travel with it as in vanilla.
+[*] [b]Can't be recovered[/b]: furniture that disappeared before the update.
+[/list]
 [h3]Large objects with missing pieces can't be destroyed with a sledgehammer[/h3]
 [list]
 [*] [b]Symptom[/b]: when an object that covers several squares (a 2x2 boulder, a two-square bench and the like) lacks some pieces, the sledgehammer action finishes and wears the tool, but the object stays. The usual case is a boulder that only half spawned. Happens in singleplayer and multiplayer.
@@ -422,6 +428,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Race car radio[/td][td]Server, players, SP[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]Listening to a radio together[/td][td]Players[/td][td]MDFX_VehicleRadioReception[/td][/tr]
 [tr][td]New windows[/td][td]Server, players, SP[/td][td]MDFX_WindowFaceGuard[/td][/tr]
+[tr][td]Furniture moved many times[/td][td]Server, players, SP[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -465,6 +472,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
+[*] [b]MDFX_MoveableNestGuard: dropped the leftover record of an earlier move from …[/b]: the fix acted for the first time. It dropped what an earlier move had left on a piece of furniture; the furniture itself is unchanged. Normal on any server or save where furniture gets moved.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.
