@@ -226,6 +226,8 @@ FIXES = [
                 nb = nb - nbToGive;
                 percRest = percRest - chance;
                 for j=0,nbToGive-1 do"""),
+            # :412：剩下的扣到 0 以下就結束，所以封在 100% 就剛好給完
+            LuaShape("if nb <= 0 then return text; end"),
             # :48、:243：懷孕天數 ÷ 孕期，再 ÷ 2 當體型
             LuaShape('modData["pregnancyTime"] = died:getData():getPregnancyTime() / died:getData():getPregnantPeriod();'),
             LuaShape('baby:getData():setSizeForced(carcass:getModData()["pregnancyTime"] / 2)'),
@@ -241,6 +243,10 @@ FIXES = [
                     text = text .. ButcheringUtil.giveMeatModified(AnimalPartsDefinitions.meat[part.item], nb, player, meatRatio, carcass, fromGround, rotten, deathAge);"""),
             # :100、:227、:475：三個呼叫點都帶 part、player、carcass；取骨那一處少傳第四個
             LuaShape("function ButcheringUtil.addAnimalPart(part, player, carcass, fromGround)"),
+            # :304-309：死亡 12～13 小時倍率反而放大，1.4 以下也會超過 100%
+            LuaShape("if deathAge > 12 then local delta = deathAge / 13; minNb = minNb / delta; maxNb = maxNb / delta; meatRatio = meatRatio / delta;"),
+            # :359-362：每一級的件數四捨五入
+            LuaShape("function roundButcher(x) return x>=0 and math.floor(x+0.5) or math.ceil(x-0.5) end"),
             LuaShape("ButcheringUtil.addAnimalPart(v, player, carcass, true);"),
             LuaShape("ButcheringUtil.addAnimalPart(v, player, carcass);"),
         ],

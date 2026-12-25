@@ -8,9 +8,11 @@
 --   * 裝上後：同樣的抽值都剛好 100 件；體型 × 基因 × 等級 × 鉤上／地上的整張表，件數＝抽到的件數
 --   * 沒有一級超過 100% 的組合：件數、三級的順序、經驗、每件的飢餓值和原版逐件相同；骨頭、沒有品質分級的部位也相同
 --   * 其他 MOD 加的部位（Vanilla Foods Expanded 的寫法）一樣封住
---   * 死胎：比例 ≤ 1 照原版，超過的體型 0.5；沒懷孕、比例不是數字時不動屍體；生完照原版清掉、第二個部位不再生
---   * 整條真的路徑：地上屠宰、吊著取肉、骨架取骨；和 MDFX_ButcherMeatRatio 兩種載入順序、重複載入、進世界復查都只包一層，兩邊都有效
---   * 後載 MOD 整支替換後復查重新包；形狀不符只停那一支；除 marker 外不動既有成員；診斷各一行、正常動物不印
+--   * 死亡 12～13 小時（原版把肉量倍率放大）：對照組 1.389 的兔子抽 24 給 25，裝上後 24；其餘時數照原版
+--   * 死胎：比例 ≤ 1 照原版，超過的體型 0.5；沒懷孕、比例不是數字時不動屍體、自己不多出錯；生完照原版清掉、第二個部位不再生
+--   * 整條真的路徑：地上屠宰、吊著取肉、骨架取骨；和 MDFX_ButcherMeatRatio 兩種載入順序、重複載入都只包一層，兩邊都有效；單人同樣生效
+--   * 只包原版檔自己的函式：別的 MOD 先換掉、形狀不符、查不到來源都只停那一支；後載 MOD 包我們照常、換掉就不接回去
+--   * 除 marker 外不動既有成員；多出來的參數照傳；診斷各一行、正常動物不印
 --   * 原函式的錯與回傳值原樣外洩；讀屍體資料出錯時照原版
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 -- 這裡驗不到的：Kahlua 少傳參數的舊值（標準 Lua 一定補 nil），用遊戲 jar 的 Kahlua 另外量過，見 docs/fixes.md。
@@ -35,9 +37,18 @@ local SOURCES = {
     fix = readFile(S.SERVER_FIXES .. "MDFX_ButcherYieldCap.lua"),
 }
 
-local W -- 這一輪：抽件數的紀錄、給出的東西、死胎體型、亂數序列、進世界事件
+local W -- 這一輪：抽件數的紀錄、給出的東西、死胎體型、亂數序列、pcall 接住的錯
 
 local function noop() end
+local realPcall = pcall
+
+-- load 的塊名 → 引擎 getFilenameOfClosure 會回的路徑；不在表上的就是別的 MOD
+local PATHS = {
+    util = "D:\\PZ\\media\\lua\\shared\\Definitions\\animal\\ButcheringUtil.lua",
+    override = "D:/Workshop/123/mods/Foo/42/media/lua/shared/Definitions/animal/ButcheringUtil.lua", -- 同路徑覆蓋原版檔的 MOD
+    foo = "D:/Workshop/123/mods/Foo/42/media/lua/shared/foo.lua",
+    user = "C:/Users/me/Zomboid/Lua/foo.lua", -- 不在 /mods/ 底下，也不是原版檔
+}
 
 -- 物品：食物的五個營養值與新鮮度照存；名字含 Bone 的不是食物
 local function newItem(fullType)
@@ -77,7 +88,7 @@ function square:removeCorpse() W.removed = W.removed + 1 end
 local function newCarcass(size, gene, more)
     local md = { AnimalType = "cowcalf", AnimalBreed = "holstein", meatRatio = gene, parts = true, BloodQty = 0, headless = true }
     for k, v in pairs(more or {}) do md[k] = v end
-    local c = { _class = "IsoDeadBody", md = md, sent = 0, invalidateCorpse = noop, changeRotStage = noop }
+    local c = { _class = md.hooked and "IsoAnimal" or "IsoDeadBody", md = md, sent = 0, invalidateCorpse = noop, changeRotStage = noop }
     function c:getModData() return md end
     function c:getAnimalSize() return size end
     function c:getAnimalType() return md.AnimalType end
@@ -106,12 +117,21 @@ local function runSuite(srcs, quiet)
         if not quiet then realPrint(title) end
     end
     local function run(name) assert(load(srcs[name], "=" .. name))() end
+    local function from(name, code) assert(load(code, "=" .. name))() end -- 來源算在 name 頭上的函式
 
-    local function resetEnv()
-        S.reset({ server = true })
-        W = { given = {}, rolls = {}, babies = {}, xp = 0, removed = 0, seed = 1, init = {} }
-        Events.OnInitGlobalModData = { Add = function(fn) W.init[#W.init + 1] = fn end }
+    local function resetEnv(server)
+        S.reset({ server = server ~= false })
+        W = { given = {}, rolls = {}, babies = {}, xp = 0, removed = 0, seed = 1, caught = 0 }
         isClient = function() return false end
+        pcall = function(...)
+            local r = table.pack(realPcall(...))
+            if not r[1] then W.caught = W.caught + 1 end
+            return table.unpack(r, 1, r.n)
+        end
+        getFilenameOfClosure = function(fn)
+            local name = debug.getinfo(fn, "S").source:sub(2)
+            return PATHS[name] or PATHS.foo
+        end
         require = noop
         Perks = { Butchering = 1 }
         DebugType = {}
@@ -154,11 +174,10 @@ local function runSuite(srcs, quiet)
         ButcheringUtil.isHookUsingSameCharacter = function() return true end
         ButcheringUtil.setUsingPlayerForHook = noop
     end
-    local function world(withFix)
-        resetEnv()
+    local function world(withFix, server)
+        resetEnv(server)
         if withFix then run("fix") end
     end
-    local function enterWorld() for _, fn in ipairs(W.init) do fn() end end
 
     -- 切一個部位，回傳給了幾件、抽到幾件、每件的名字與飢餓值、經驗
     local function cut(part, size, gene, skill, fromGround, more)
@@ -178,7 +197,7 @@ local function runSuite(srcs, quiet)
     end
     local STEAK = { item = "Base.Steak", minNb = 2, maxNb = 5 }
     local PRODUCTS = { 0.3, 0.6, 1, 1.4, 1.8, 2.45, 3, 3.5, 4.5, 6, 11.8 }
-    local SIZES, GENES, SKILLS = { 0.3, 0.6, 1, 1.18, 2.5, 6.3 }, { 0.1, 0.55, 1, 1.4, 1.9, 10 }, { 0, 3, 7, 10 }
+    local SIZES, GENES, SKILLS = { 0.3, 0.6, 1, 1.18, 2.5, 6.3 }, { 0.1, 0.55, 1, 1.4, 1.9, 10 }, { 0, 3, 7, 9, 10 }
     local function grid(part)
         local r = {}
         for _, size in ipairs(SIZES) do for _, gene in ipairs(GENES) do for _, skill in ipairs(SKILLS) do for _, ground in ipairs({ true, false }) do
@@ -186,6 +205,16 @@ local function runSuite(srcs, quiet)
                 local n, rolled, seq = cut(part, size, gene, skill, ground)
                 r[#r + 1] = { n = n, rolled = rolled, seq = seq, over = 50 * size * gene * skill / 7 > 100.000001 }
             end
+        end end end end
+        return r
+    end
+    local AGES = { 0, 12, 12.125, 12.5, 12.9, 13, 24 }
+    local function deathGrid() -- 兔子體型 1.12；死亡時數只在 12～13 之間把倍率放大
+        local r = {}
+        for _, gene in ipairs({ 1, 1.24, 1.5 }) do for _, skill in ipairs({ 7, 9, 10 }) do for _, age in ipairs(AGES) do for _, ground in ipairs({ true, false }) do
+            local n, rolled, seq = cut({ item = "Base.Rabbitmeat", nb = 24 }, 1.12, gene, skill, ground, { deathAge = age })
+            local ratio = age > 12 and gene / (age / 13) or gene
+            r[#r + 1] = { n = n, rolled = rolled, seq = seq, over = 50 * 1.12 * ratio * skill / 7 > 100.000001 }
         end end end end
         return r
     end
@@ -214,7 +243,15 @@ local function runSuite(srcs, quiet)
         if r.n > r.rolled then more = more + 1 end
         if r.over then over = over + 1 end
     end
-    check("0 整張表裡原版真的有多給的組合", more > 40 and over > more, more .. "/" .. over)
+    check("0 整張表裡原版真的有多給的組合", more > 60 and over > more, more .. "/" .. over)
+    local vanillaDeath = deathGrid()
+    local RABBIT = { item = "Base.Rabbitmeat", nb = 24 }
+    local function rabbits() -- 體型 1.12 × 基因 1.24＝1.389，10 級、地上、抽 24 件
+        local r = {}
+        for i, age in ipairs(AGES) do r[i] = (cut(RABBIT, 1.12, 1.24, 10, true, { deathAge = age })) end
+        return table.concat(r, " ")
+    end
+    check("0 乘積 1.389 的兔子抽 24 件：只有死亡 12.125 小時給 25", rabbits() == "24 24 25 24 24 24 24", rabbits())
 
     -- 1 ───────────────────────────────────────────────────────────
     section("[1] 件數＝抽到的件數")
@@ -234,6 +271,13 @@ local function runSuite(srcs, quiet)
     check("1 抽到幾件照原版", changed == 0, changed)
     check("1 沒有一級超過 100% 的組合：每一件、順序、飢餓值、經驗都和原版相同", touched == 0, touched)
     check("1 沒有任何一組比原版多", extra == 0, extra)
+    wrong, touched = 0, 0
+    for i, r in ipairs(deathGrid()) do
+        if r.n ~= r.rolled then wrong = wrong + 1 end
+        if not vanillaDeath[i].over and r.seq ~= vanillaDeath[i].seq then touched = touched + 1 end
+    end
+    check("1 死亡 0～24 小時 " .. #vanillaDeath .. " 組：件數都等於抽到的件數，沒超過 100% 的逐件相同", wrong == 0 and touched == 0, wrong .. "/" .. touched)
+    check("1 乘積 1.389 的兔子抽 24 件：每個死亡時數都給 24", rabbits() == "24 24 24 24 24 24 24", rabbits())
     touched = 0
     for i, r in ipairs(grid({ item = "Base.AnimalFat", minNb = 1, maxNb = 3 })) do if r.seq ~= vanillaFat[i].seq then touched = touched + 1 end end
     for i, r in ipairs(grid({ item = "Base.LargeBone", minNb = 4, maxNb = 8 })) do if r.seq ~= vanillaBone[i].seq then touched = touched + 1 end end
@@ -251,15 +295,18 @@ local function runSuite(srcs, quiet)
     player.skill = 7 -- 7 級的倍率剛好是 1
     check("2 剛好 100 不變、不印", ButcheringUtil.getPartChance(100, 1, 1, player) == 100 and #S.prints == 0)
     player.skill = 10
+    check("2 剛超過就回 100", ButcheringUtil.getPartChance(70.1, 1, 1, player) == 100)
     check("2 超過回 100", ButcheringUtil.getPartChance(71, 1, 1, player) == 100 and ButcheringUtil.getPartChance(20, 11.8, 1, player) == 100)
     check("2 100 以下原樣", math.abs(ButcheringUtil.getPartChance(20, 1.18, 0.55, player) - 20 * 1.18 * 0.55 * 10 / 7) < 1e-9)
     check("2 最後一級（沒有基本機率）回 100", ButcheringUtil.getPartChance(nil, 1, 1, player) == 100)
     check("2 無限大回 100", ButcheringUtil.getPartChance(20, math.huge, 1, player) == 100)
     check("2 原函式的錯原樣外洩", not pcall(ButcheringUtil.getPartChance, 20, nil, 1, player))
     resetEnv()
-    ButcheringUtil.getPartChance = function() return "n/a" end
+    from("util", 'function ButcheringUtil.getPartChance(...) seen = { n = select("#", ...), ... } return "n/a" end')
     run("fix")
     check("2 回傳不是數字時原樣透傳", ButcheringUtil.getPartChance(20, 1, 1, player) == "n/a")
+    ButcheringUtil.getPartChance(nil, 2, 3, player, "new")
+    check("2 官方以後多加的參數照傳", seen.n == 5 and seen[1] == nil and seen[2] == 2 and seen[4] == player and seen[5] == "new", seen.n)
 
     -- 3 ───────────────────────────────────────────────────────────
     section("[3] 死胎")
@@ -267,23 +314,23 @@ local function runSuite(srcs, quiet)
     check("3 比例 0.2：照原版不生死胎", select(2, stillborn(0.2)) == 0)
     check("3 比例 0.31、0.9、1：體型照原版", stillborn(0.31) == 0.155 and stillborn(0.9) == 0.45 and stillborn(1) == 0.5)
     check("3 以上不印診斷", #S.prints == 0, table.concat(S.prints, " | "))
-    check("3 比例 1.05、12.625、無限大：體型 0.5", stillborn(1.05) == 0.5 and stillborn(12.625) == 0.5 and stillborn(math.huge) == 0.5, stillborn(12.625))
+    check("3 比例 1.01、1.05、12.625、無限大：體型 0.5", stillborn(1.01) == 0.5 and stillborn(1.05) == 0.5 and stillborn(12.625) == 0.5 and stillborn(math.huge) == 0.5, stillborn(12.625))
     local _, count, c = stillborn(12.625, { babiesNbr = 2 })
     check("3 兩胎各一隻、第二個部位不再生；照原版清掉懷孕資料並同步", count == 2 and W.babies[2].size == 0.5 and W.babies[1].kind == "cowcalf"
         and c.md.wasPregnant == false and c.md.pregnancyTime == 0 and c.sent == 1, count)
     _, count, c = stillborn(12.625, { wasPregnant = false })
     check("3 沒懷孕：不生、比例不動", count == 0 and c.md.pregnancyTime == 12.625)
     c = newCarcass(1, 0.55, { wasPregnant = true, pregnancyTime = "bad" })
-    local ok = pcall(ButcheringUtil.addAnimalPart, { item = "Base.AnimalBone", nb = 1 }, player, c, true)
-    check("3 比例不是數字：不動它，原版的錯照樣外洩", not ok and c.md.pregnancyTime == "bad")
+    W.caught = 0
+    local ok = realPcall(ButcheringUtil.addAnimalPart, { item = "Base.AnimalBone", nb = 1 }, player, c, true)
+    check("3 比例不是數字：不動它、自己不多出錯，原版的錯照樣外洩", not ok and c.md.pregnancyTime == "bad" and W.caught == 0, W.caught)
     c = newCarcass(1, 0.55, { wasPregnant = true, pregnancyTime = 3, babiesNbr = 0 })
     local reads, real = 0, c.getModData
     c.getModData = function(self) reads = reads + 1 if reads == 1 then error("boom") end return real(self) end
     ok = pcall(ButcheringUtil.addAnimalPart, { item = "Base.AnimalBone", nb = 1 }, player, c, true)
     check("3 讀屍體資料出錯：照原版做完", ok and reads > 1)
     resetEnv()
-    local seen
-    ButcheringUtil.addAnimalPart = function(...) seen = { n = select("#", ...), ... } return "text" end
+    from("util", 'function ButcheringUtil.addAnimalPart(...) seen = { n = select("#", ...), ... } return "text" end')
     run("fix")
     c = newCarcass(1, 1)
     local text = ButcheringUtil.addAnimalPart("part", player, c, true)
@@ -292,6 +339,8 @@ local function runSuite(srcs, quiet)
     check("3 第四個參數 false 照傳", seen[4] == false)
     ButcheringUtil.addAnimalPart("part", player, c)
     check("3 少傳第四個參數：明傳 nil", seen[4] == nil and seen.n == 4, seen.n)
+    ButcheringUtil.addAnimalPart("part", player, c, false, "new")
+    check("3 官方以後多加的參數照傳", seen.n == 5 and seen[4] == false and seen[5] == "new", seen.n)
 
     -- 4 ───────────────────────────────────────────────────────────
     section("[4] 整條真的路徑，和 MDFX_ButcherMeatRatio 疊加")
@@ -306,6 +355,7 @@ local function runSuite(srcs, quiet)
         W.given, W.babies, W.seed = {}, {}, 5
         player.skill = 10
         local carcass = newCarcass(size, gene, md)
+        carcass._class = "IsoAnimal" -- 鉤上的是動物，不是屍體
         local done = ISRemoveMeatFromAnimal.complete({ hook = { getSquare = function() return square end }, character = player, body = carcass, perkLevel = 10 })
         return #W.given, done, carcass
     end
@@ -323,14 +373,13 @@ local function runSuite(srcs, quiet)
         resetEnv()
         for _, name in ipairs(order) do run(name) end
         S.fireBoot()
-        enterWorld()
         local outer, part, chance = ButcheringUtil.butcherAnimalFromGround, ButcheringUtil.addAnimalPart, ButcheringUtil.getPartChance
         check(tag .. "兩支各包各的函式", ButcheringUtil.MDFX_meatRatioGuard == outer and ButcheringUtil.MDFX_ButcherYieldCap_addAnimalPart == part
             and ButcheringUtil.MDFX_ButcherYieldCap_getPartChance == chance)
         for _, name in ipairs(order) do run(name) end
         S.fireBoot()
-        enterWorld()
-        check(tag .. "重複載入與復查都不多包一層", ButcheringUtil.butcherAnimalFromGround == outer and ButcheringUtil.addAnimalPart == part and ButcheringUtil.getPartChance == chance)
+        check(tag .. "重複載入與復查都不多包一層、不印", ButcheringUtil.butcherAnimalFromGround == outer and ButcheringUtil.addAnimalPart == part and ButcheringUtil.getPartChance == chance
+            and #S.prints == 0, table.concat(S.prints, " | "))
         local g, gText = ground(1, 0.55)
         check(tag .. "正常動物三條路都和原版相同", g == vGround and gText == vText and hooked(1, 0.55) == vHook and ground(1, 0.55, { skeleton = "true" }) == vBones, g .. "/" .. vGround)
         local gHigh, hHigh = ground(1.18, 10), hooked(1.18, 10)
@@ -349,28 +398,47 @@ local function runSuite(srcs, quiet)
     -- 5 ───────────────────────────────────────────────────────────
     section("[5] 安裝")
     resetEnv()
-    local before = S.snapshotKeys(ButcheringUtil)
+    local before, now = {}, {}
+    for k, v in pairs(ButcheringUtil) do before[k] = v end
     run("fix")
-    before.MDFX_ButcherYieldCap_getPartChance = true
-    local extraKeys = S.extraKeys(ButcheringUtil, before, "MDFX_ButcherYieldCap_addAnimalPart")
-    check("5 只新增兩個 marker", #extraKeys == 0, table.concat(extraKeys, ","))
-    local calls = 0
-    ButcheringUtil.getPartChance = function() return 500 end
-    ButcheringUtil.addAnimalPart = function(_, _, carcass) calls = calls + 1 return carcass:getModData().pregnancyTime end
-    enterWorld()
-    c = newCarcass(1, 1, { wasPregnant = true, pregnancyTime = 4 })
-    check("5 後載 MOD 整支替換後，進世界復查重新包", ButcheringUtil.getPartChance(20, 1, 1, player) == 100
-        and ButcheringUtil.addAnimalPart("part", player, c, true) == 1 and calls == 1)
+    for k, v in pairs(ButcheringUtil) do now[k] = v end
+    for _, k in ipairs({ "getPartChance", "addAnimalPart" }) do
+        before[k], now[k], now["MDFX_ButcherYieldCap_" .. k] = nil, nil, nil
+    end
+    local diff = {}
+    for k, v in pairs(before) do if now[k] ~= v then diff[#diff + 1] = k end end
+    for k in pairs(now) do if before[k] == nil then diff[#diff + 1] = k end end
+    check("5 只換那兩支、只新增兩個 marker，其他成員原樣", #diff == 0, table.concat(diff, ","))
+    world(true, false)
+    check("5 單人（isServer 是 false）同樣生效", hundred(11.8) == 100 and stillborn(12.625) == 0.5)
+    local inner = ButcheringUtil.getPartChance
+    ButcheringUtil.getPartChance = function(...) return inner(...) end
+    run("fix")
+    check("5 後載 MOD 包住我們：照常封頂、不再多包", hundred(11.8) == 100 and ButcheringUtil.MDFX_ButcherYieldCap_getPartChance == inner)
     for _, name in ipairs({ "getPartChance", "addAnimalPart" }) do
         local other = name == "getPartChance" and "addAnimalPart" or "getPartChance"
+        for _, source in ipairs({ "foo", "override", "user" }) do
+            resetEnv()
+            from(source, "function ButcheringUtil." .. name .. "() return 500 end")
+            local foreign = ButcheringUtil[name]
+            run("fix")
+            check("5 " .. name .. " 是別的 MOD 的（" .. source .. "）：不碰、印一行，另一支照裝", ButcheringUtil[name] == foreign
+                and ButcheringUtil["MDFX_ButcherYieldCap_" .. name] == nil and #S.prints == 1
+                and S.printCount("MDFX_ButcherYieldCap NOT installed for ButcheringUtil." .. name .. ": it comes from " .. PATHS[source] .. ", not vanilla") == 1
+                and ButcheringUtil["MDFX_ButcherYieldCap_" .. other] == ButcheringUtil[other], table.concat(S.prints, " | "))
+        end
         resetEnv()
         ButcheringUtil[name] = "not a function"
         ok = pcall(run, "fix")
-        enterWorld()
         check("5 " .. name .. " 不是函式：不包、印一行 NOT installed，另一支照裝", ok and ButcheringUtil[name] == "not a function"
             and S.printCount("NOT installed: vanilla ButcheringUtil." .. name) == 1 and #S.prints == 1
             and ButcheringUtil["MDFX_ButcherYieldCap_" .. other] == ButcheringUtil[other], table.concat(S.prints, " | "))
     end
+    resetEnv()
+    getFilenameOfClosure = function() return nil end
+    before = ButcheringUtil.getPartChance
+    run("fix")
+    check("5 查不到來源：兩支都不包", ButcheringUtil.getPartChance == before and S.printCount("it has no known source") == 2 and #S.prints == 2)
     resetEnv()
     ButcheringUtil = nil
     ok = pcall(run, "fix")
@@ -396,20 +464,31 @@ local MUTANTS = {
     { name = "機率不封頂", from = 'type(chance) == "number" and chance > 100', to = "false" },
     { name = "封頂值改 110", from = "return 100\n", to = "return 110\n" },
     { name = "低於 100 也改 100", from = "chance > 100", to = "chance > 60" },
+    { name = "超過 101 才封", from = "chance > 100", to = "chance > 101" },
+    { name = "只封 10 級", from = "chance > 100", to = "chance > 100 and select(4, ...):getPerkLevel() == 10" },
+    { name = "死亡 12～13 小時照原版", from = "chance > 100", to = "chance > 108.4" },
     { name = "不看回傳是不是數字", from = 'type(chance) == "number" and ', to = "" },
-    { name = "少傳基本機率", from = "original(baseChance, size, meatRatio, player)", to = "original(baseChance or 1, size, meatRatio, player)" },
+    { name = "只傳四個參數", from = "local chance = original(...)", to = "local a, b, c, d = ... local chance = original(a, b, c, d)" },
     { name = "死胎不封頂", from = "ratio > 1 then", to = "false then" },
     { name = "死胎比例封在 2", from = 'md["pregnancyTime"] = 1\n', to = 'md["pregnancyTime"] = 2\n' },
     { name = "足月以下也改成足月", from = "ratio > 1 then", to = "ratio > 0.3 then" },
+    { name = "超過 1.04 才封", from = "ratio > 1 then", to = "ratio > 1.04 then" },
+    { name = "比例不先看型別", from = 'type(ratio) == "number" and ', to = "" },
+    { name = "鉤上的死胎不封", from = "pcall(capStillbornSize, carcass)", to = 'if instanceof(carcass, "IsoDeadBody") then pcall(capStillbornSize, carcass) end' },
     { name = "沒懷孕也改", from = 'md["wasPregnant"] and ', to = "" },
     { name = "死胎封頂不包 pcall", from = "pcall(capStillbornSize, carcass)", to = "capStillbornSize(carcass)" },
-    { name = "少傳時不明傳 nil", from = "return original(part, player, carcass, fromGround)", to = "return original(part, player, carcass, ...)" },
-    { name = "把 fromGround 丟掉", from = "local fromGround = ...", to = "local fromGround = nil" },
-    { name = "不傳回原函式的值", from = "return original(part, player, carcass, fromGround)", to = "original(part, player, carcass, fromGround)" },
+    { name = "少傳時不明傳 nil", from = 'if select("#", ...) == 0 then return original(part, player, carcass, nil) end', to = "" },
+    { name = "把 fromGround 丟掉", from = "return original(part, player, carcass, ...)", to = "return original(part, player, carcass, nil)" },
+    { name = "丟掉多出來的參數", from = "return original(part, player, carcass, ...)", to = "return original(part, player, carcass, (...))" },
+    { name = "不傳回原函式的值", from = "return original(part, player, carcass, ...)", to = "original(part, player, carcass, ...)" },
     { name = "不看形狀", from = 'if type(current) ~= "function" then', to = "if not current then" },
     { name = "不看 marker", from = "elseif ButcheringUtil[marker] ~= current then", to = "else" },
-    { name = "marker 只看有沒有裝過", from = "elseif ButcheringUtil[marker] ~= current then", to = "elseif not ButcheringUtil[marker] then" },
-    { name = "不復查", from = "Events.OnInitGlobalModData.Add(install)", to = "" },
+    { name = "不看來源", from = "if vanilla then", to = "if true then" },
+    { name = "來源不看 /mods/", from = ' or string.find(path, "/mods/", 1, true) then', to = " then" },
+    { name = "來源不看檔名", from = "string.sub(path, -#VANILLA_FILE) ~= VANILLA_FILE or ", to = "" },
+    { name = "查不到來源當原版", from = 'return false, "it has no known source"', to = "return true" },
+    { name = "只在多人伺服器裝", from = "for method, wrap in pairs(wrappers) do", to = "for method, wrap in pairs(isServer() and wrappers or {}) do" },
+    { name = "動到別的成員", from = "for method, wrap in pairs(wrappers) do", to = "ButcheringUtil.getAnimalBones = nil for method, wrap in pairs(wrappers) do" },
     { name = "診斷沒有條目名", from = ' .. " See docs/fixes.md " .. NAME)\nend', to = ")\nend" },
 }
 
