@@ -28,7 +28,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: a big animal with a high meat gene gives more pieces than the game rolled for it. A calf whose meat gene an admin set to 10 can give 3 times as many.
 [*] [b]After the fix[/b]: you get exactly the pieces that were rolled, including parts added by other mods. Bigger animals with better meat genes still give more meat.
-[*] [b]Ordinary animals are unchanged[/b]: mostly rabbits and pigs with very high meat genes give a little less, at most about 18% less at max Butchering when processed on the ground.
+[*] [b]Ordinary animals are unchanged[/b]: mostly rabbits and pigs with very high meat genes give a little less, at most about 18% less at max Butchering when processed on the ground. For animals dead for 12 to 13 in-game hours, the game counts slightly more meat, so max Butchering could give a piece or two extra. That is gone too.
 [*] [b]Pregnant animals past their due date[/b]: butchering one drops stillborn young, which could be bigger than an adult. Now they are at most full-term size.
 [*] [b]What it doesn't touch[/b]: the animals' genes, and meat you already have.
 [/list]
@@ -440,7 +440,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [list]
 [*] [b]could not send the server state back[/b]: the refusal still holds. The values on that player's screen update at the next sync.
 [*] [b]could not sync radio[/b]: syncing the race car radio failed.
-[*] [b]A NOT installed line that says not vanilla[/b]: another mod rewrote crop sync, the regular crop check or the repeat trampling reports, so this one fix steps aside. No need to report it.
+[*] [b]A NOT installed line that says not vanilla[/b]: another mod rewrote butchering, crop sync, the regular crop check or the repeat trampling reports, so this one fix steps aside. No need to report it.
 [*] [b]MDFX_ButcherYieldCap: a meat quality chance of …[/b]: the fix acted for the first time. This butchering gave only the pieces it rolled, with no extras.
 [*] [b]MDFX_ButcherYieldCap: a … died at … times its full pregnancy[/b]: the fix acted for the first time. The mother died past her due date, and the stillborn young got the full-term size.
 [*] [b]far-future nextGrowing check disabled[/b]: most likely another mod changed the growing schedule. Stuck crops are then found only by their last watering time.
