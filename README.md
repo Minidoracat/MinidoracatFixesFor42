@@ -6,9 +6,9 @@ Project Zomboid Build 42 的常設修復合輯（client + server）。
 
 只收「原版或熱門 MOD 壞掉、官方修好就退場」的防護。純修復——不改平衡、
 不加物品、不加介面、不加設定選項；正常遊玩的行為不變，只在原本會炸掉的
-地方乾淨接住、在原版讀到之前修好它留下的壞格子資料、拿掉原版內容沒變也照送的重複同步、不再讓多人客戶端對車底下已經踩爛的作物一直重送指令、讓原版的 MOD 設定檔不再黏行或被清空、省下原版每幀的多餘重算（充電器）與農作定期檢查裡重複的取物件、替伺服器補上它漏掉的多人死亡、讓衝刺中死亡的多人角色照常倒下留下屍體、把多人遊戲裡掉到地板下的車放回地面、讓車子輾過屍體時的上推力道不再隨 FPS 變大、把掉到地下室牆外的角色放回原來站的地方、把被配方用掉的袋子裡的東西放回袋子原本所在的地方、讓一天很長的多人伺服器全員睡著快轉時的體溫模擬不再失控、讓原版判錯方向的北向新款窗裝得回去、把已經放到地上卻還留在穿戴清單的物品從穿戴拿掉、讓缺了幾片的多格物件用大錘敲得掉、替 42.22 貼圖包少了貼圖的 14 種地板換上相近的現存貼圖、讓多人伺服器撿蛋撿到空巢時結束動作、不再白給經驗、讓多人伺服器選魚時知道玩家正在收線、讓多人伺服器給閱讀效果前先查冷卻天數、讓語言和伺服器不同的玩家讀了食譜剪報也會做、把筆記本的鎖定狀態存進伺服器、強化伺服器對健康作弊、大錘拆除、引擎（拿取零件與修理）、車輛動作（拆裝零件、油料、輪胎、接線、移除燒毀車、警示燈、車門車窗與鎖車門）、其他原版指令與玩家送來的紀錄的驗證，或讓存檔不會撐破引擎上限
+地方乾淨接住、在原版讀到之前修好它留下的壞格子資料、拿掉原版內容沒變也照送的重複同步、不再讓多人客戶端對車底下已經踩爛的作物一直重送指令、讓原版的 MOD 設定檔不再黏行或被清空、省下原版每幀的多餘重算（充電器）與農作定期檢查裡重複的取物件、屠宰時抽到幾件肉就給幾件、替伺服器補上它漏掉的多人死亡、讓衝刺中死亡的多人角色照常倒下留下屍體、把多人遊戲裡掉到地板下的車放回地面、讓車子輾過屍體時的上推力道不再隨 FPS 變大、把掉到地下室牆外的角色放回原來站的地方、把被配方用掉的袋子裡的東西放回袋子原本所在的地方、讓一天很長的多人伺服器全員睡著快轉時的體溫模擬不再失控、讓原版判錯方向的北向新款窗裝得回去、把已經放到地上卻還留在穿戴清單的物品從穿戴拿掉、讓缺了幾片的多格物件用大錘敲得掉、替 42.22 貼圖包少了貼圖的 14 種地板換上相近的現存貼圖、讓多人伺服器撿蛋撿到空巢時結束動作、不再白給經驗、讓多人伺服器選魚時知道玩家正在收線、讓多人伺服器給閱讀效果前先查冷卻天數、讓語言和伺服器不同的玩家讀了食譜剪報也會做、把筆記本的鎖定狀態存進伺服器、強化伺服器對健康作弊、大錘拆除、引擎（拿取零件與修理）、車輛動作（拆裝零件、油料、輪胎、接線、移除燒毀車、警示燈、車門車窗與鎖車門）、其他原版指令與玩家送來的紀錄的驗證，或讓存檔不會撐破引擎上限
 （看得到的行為差異都登記在 docs/fixes.md 各項，例如沒人的區域裡，枯死／腐爛作物慢慢變成踩爛外觀的轉換會暫停
-（`MDFX_FarmingGosPrune`），多人遊戲「重新連線後舊角色又活過來」改成一律算死亡（`MDFX_DeathSync`），多人遊戲衝刺中死亡改成照常倒下、留下屍體（`MDFX_SprintDeathGuard`），多人遊戲的玩家讀完食譜剪報後，教同樣配方的雜誌會顯示為已讀（`MDFX_RecipeClipping`），筆記本的鎖頭要按「確認」才算數（`MDFX_NotebookLock`），原版畫成全黑的 14 種地板改畫顏色相近、但不是原圖的貼圖（`MDFX_MissingFloorTexture`），超過 30 FPS 時輾過屍體的上推力道每秒只推約 30 次，側傾和 30 FPS 差不多（`MDFX_CorpseBumpGuard`），沒有健康作弊權限的帳號不能再用它（`MDFX_HealthCheatPermission`），大錘拆除照原版的規則檢查，不符合的拒絕（`MDFX_SledgehammerGuard`），多人伺服器的拿取引擎零件與修理引擎照原版機械選單的條件檢查，不符合的拒絕（`MDFX_TakeEnginePartsGuard`），多人伺服器的拆裝車輛零件、加油抽油、加油機加油、輪胎打氣與放氣、接線、移除燒毀車、修警示燈、開車門、車窗與鎖車門照原版選單的條件檢查，不符合的拒絕（`MDFX_VehicleActionGuard`、`MDFX_LockDoorsGuard`），多人遊戲在沙盒的冷卻天數內重讀同一本小說、雜誌或漫畫不再降低無聊、不快樂與壓力（`MDFX_LiteratureCooldown`），多人伺服器收到原版指令時照原版介面的條件（本人、權限、距離、狀態）檢查，不符合的拒絕（`MDFX_ServerCommandGuard`），多人伺服器限制玩家送來的紀錄寫到哪個檔、寫多少（`MDFX_ClientLogGuard`），車尾在水上時不能從拖車卸下動物，動物留在車上（`MDFX_TrailerAnimalWaterGuard`））。每一項修復都在
+（`MDFX_FarmingGosPrune`），體型大、肉量基因又高的動物屠宰時不再多給肉、過了產期的死胎最多算足月大小（`MDFX_ButcherYieldCap`），多人遊戲「重新連線後舊角色又活過來」改成一律算死亡（`MDFX_DeathSync`），多人遊戲衝刺中死亡改成照常倒下、留下屍體（`MDFX_SprintDeathGuard`），多人遊戲的玩家讀完食譜剪報後，教同樣配方的雜誌會顯示為已讀（`MDFX_RecipeClipping`），筆記本的鎖頭要按「確認」才算數（`MDFX_NotebookLock`），原版畫成全黑的 14 種地板改畫顏色相近、但不是原圖的貼圖（`MDFX_MissingFloorTexture`），超過 30 FPS 時輾過屍體的上推力道每秒只推約 30 次，側傾和 30 FPS 差不多（`MDFX_CorpseBumpGuard`），沒有健康作弊權限的帳號不能再用它（`MDFX_HealthCheatPermission`），大錘拆除照原版的規則檢查，不符合的拒絕（`MDFX_SledgehammerGuard`），多人伺服器的拿取引擎零件與修理引擎照原版機械選單的條件檢查，不符合的拒絕（`MDFX_TakeEnginePartsGuard`），多人伺服器的拆裝車輛零件、加油抽油、加油機加油、輪胎打氣與放氣、接線、移除燒毀車、修警示燈、開車門、車窗與鎖車門照原版選單的條件檢查，不符合的拒絕（`MDFX_VehicleActionGuard`、`MDFX_LockDoorsGuard`），多人遊戲在沙盒的冷卻天數內重讀同一本小說、雜誌或漫畫不再降低無聊、不快樂與壓力（`MDFX_LiteratureCooldown`），多人伺服器收到原版指令時照原版介面的條件（本人、權限、距離、狀態）檢查，不符合的拒絕（`MDFX_ServerCommandGuard`），多人伺服器限制玩家送來的紀錄寫到哪個檔、寫多少（`MDFX_ClientLogGuard`），車尾在水上時不能從拖車卸下動物，動物留在車上（`MDFX_TrailerAnimalWaterGuard`））。每一項修復都在
 [docs/fixes.md](docs/fixes.md) 登記症狀、根因、修法、驗證方式與可退場條件；遊戲更新後跑
 `python scripts/check_vanilla_alignment.py` 一鍵確認各修復的 vanilla 前提是否仍成立。
 
@@ -22,6 +22,7 @@ TimedAction／多人同步修復）的分工是**發佈管道**，不是端別�
 | 修復 | 端 | 症狀 |
 |------|----|------|
 | `MDFX_ButcherMeatRatio` | server | 屠宰某些動物屍體（modData 缺 `meatRatio`，多為動物 MOD 產物）時 `ButcheringUtil.lua:70` 串接 nil 拋錯，連鎖 NetTimedAction NPE；玩家花完整段動作一塊肉都拿不到，該動物永遠屠宰不了 |
+| `MDFX_ButcherYieldCap` | server（多人伺服器與單人） | 屠宰體型大、肉量基因又高的動物時，給的件數比抽到的多：`giveMeatModified` 每一級照「件數 × 品質機率」給，機率（`getPartChance`，基本機率 × 體型 × 肉量基因 × 屠宰等級）沒有上限，超過 100% 就多給。過了產期的懷孕動物死後，死胎體型是「懷孕天數 ÷ 孕期 ÷ 2」，也沒有上限。機率最多算 100%、比例最多算 1；每一級都沒超過 100% 時和原版逐件相同，不加肉量上限 |
 | `MDFX_ReloadSpeedGuard` | shared | 手持非槍械物品＋穿彈藥背帶（或 RELOAD_FAST 裝備）對彈匣裝彈，`ISReloadWeaponAction.lua:95` 對非武器呼叫 `getMagazineType` 拋錯；42.22 起穿肩掛槍套、胸掛或愛麗絲揹帶、沒穿彈藥背帶時，裝填左輪、散彈槍等不吃彈匣的槍，`:100`／`:102` 對 nil 的背帶取值拋錯。兩種都讓裝彈流程沒開始就中斷，「按了沒反應」 |
 | `MDFX_PetAnimalGuard` | server | 撫摸動作送到伺服器時動物已死亡／卸載，3 秒後 `ISPetAnimal.lua:88` 對 nil 拋錯；比照 vanilla 自家寫法乾淨結束動作 |
 | `MDFX_WorldObjectCheckWeapon` | server | **已退場**（42.21 官方把 `checkWeapon` 搬到 shared 的 `ItemUtils.checkWeapon`；補丁偵測到就不安裝，保留為 regression 保險）。42.20.4：工具在最後一擊剛好用壞時，`ISWorldObjectContextMenu.checkWeapon` 在 dedicated server 上不存在，`ISDestroyStuffAction.lua:312`／`ISPickUpGroundCoverItem.lua:35`／`ISRemoveBush.lua:79` 拋錯；動作沒收尾、壞工具不卸裝 |
@@ -104,6 +105,7 @@ scripts/poster/finish_poster.py      封面合成（主視覺 → preview.png �
 .\link_workshop.bat     # 手動同步到兩處實體副本；日常不必每次執行
 .\PZ_Test.bat           # 自動同步後啟動本機測試；規則見 ../pz-family-docs/tools.md
 lua scripts\test_butcher_meatratio.lua
+lua scripts\test_butcher_yield_cap.lua
 lua scripts\test_reload_speed_guard.lua
 lua scripts\test_pet_animal_guard.lua
 lua scripts\test_cleanui_config_load.lua

@@ -16,6 +16,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] The farming save gets wiped and crops stop growing
 [*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)
 [*] Milking gives nothing and the action hangs
+[*] Butchering a big animal with a high meat gene gives several times too much meat
 [*] New windows can't go back on a north or south wall
 [*] A boulder with missing pieces can't be broken with a sledgehammer
 [*] Stepping onto the stairs from the side drops you outside the basement walls
