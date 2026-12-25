@@ -210,6 +210,61 @@ FIXES = [
         ],
     },
     {
+        "name": "MDFX_ButcherYieldCap（缺陷：品質機率沒有上限；死胎體型沒有上限）",
+        "file": "media/lua/shared/Definitions/animal/ButcheringUtil.lua",
+        "crash": [
+            # :418-424 整支：最後一級回 100，其餘直接相乘
+            LuaShape("""function ButcheringUtil.getPartChance(baseChance, size, meatRatio, player)
+                local skill = player:getPerkLevel(Perks.Butchering);
+                local skillMod = (skill / 70) * 10;
+                if not baseChance then return 100; end
+                return baseChance * size * meatRatio * skillMod;
+            end"""),
+            # :377-380：每一級照機率給，沒有和剩下的件數比
+            LuaShape("""local chance = ButcheringUtil.getPartChance(partDef.baseChance, carcass:getAnimalSize(), meatRatio, player);
+                local nbToGive = roundButcher(nb * (chance / 100));
+                nb = nb - nbToGive;
+                percRest = percRest - chance;
+                for j=0,nbToGive-1 do"""),
+            # :48、:243：懷孕天數 ÷ 孕期，再 ÷ 2 當體型
+            LuaShape('modData["pregnancyTime"] = died:getData():getPregnancyTime() / died:getData():getPregnantPeriod();'),
+            LuaShape('baby:getData():setSizeForced(carcass:getModData()["pregnancyTime"] / 2)'),
+        ],
+        "depends": [
+            # :238、:253-254：死胎在第一個部位時生，生完清掉
+            LuaShape('if carcass:getModData()["wasPregnant"] and carcass:getModData()["pregnancyTime"] > 0.3 then'),
+            LuaShape('carcass:getModData()["wasPregnant"] = false; carcass:getModData()["pregnancyTime"] = 0;'),
+            # :317-324：先抽好件數才交給 giveMeatModified
+            LuaShape("""if nb == -1 then nb = ZombRand(minNb, maxNb); end
+                if nb < 1 then nb = 1; end
+                if AnimalPartsDefinitions.meat[part.item] then
+                    text = text .. ButcheringUtil.giveMeatModified(AnimalPartsDefinitions.meat[part.item], nb, player, meatRatio, carcass, fromGround, rotten, deathAge);"""),
+            # :100、:227、:475：三個呼叫點都帶 part、player、carcass；取骨那一處少傳第四個
+            LuaShape("function ButcheringUtil.addAnimalPart(part, player, carcass, fromGround)"),
+            LuaShape("ButcheringUtil.addAnimalPart(v, player, carcass, true);"),
+            LuaShape("ButcheringUtil.addAnimalPart(v, player, carcass);"),
+        ],
+    },
+    {
+        "name": "MDFX_ButcherYieldCap（依據：原版自己寫明三級合計 100%）",
+        "file": "media/lua/shared/Definitions/animal/AnimalPartsDefinitions.lua",
+        "depends": [r"--- \* the total % is 100, if we roll to give 20 meats"],
+    },
+    {
+        "name": "MDFX_ButcherYieldCap（依賴：吊著取肉也走同一支）",
+        "file": "media/lua/shared/TimedActions/Animals/ISRemoveMeatFromAnimal.lua",
+        "depends": [LuaShape("ButcheringUtil.addAnimalPart(v, self.character, self.body, false);")],
+    },
+    {
+        "name": "MDFX_ButcherYieldCap（缺陷：死胎的體型直接寫進去，不夾在品種上下限內）",
+        "class": "zombie.characters.animals.datas.AnimalData",
+        "crash": [
+            # AnimalData.java:1553-1556
+            r"public void setSizeForced\(float\);\s+Code:\s+0: aload_0\s+1: aload_0\s+2: getfield[^\n]*// Field size:F\s+5: putfield[^\n]*// Field originalSize:F"
+            r"\s+8: aload_0\s+9: fload_1\s+10: putfield[^\n]*// Field size:F\s+13: return",
+        ],
+    },
+    {
         "name": "MDFX_ReloadSpeedGuard",
         "file": "media/lua/shared/TimedActions/ISReloadWeaponAction.lua",
         "guarded": [
