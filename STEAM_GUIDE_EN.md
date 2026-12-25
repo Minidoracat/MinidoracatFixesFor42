@@ -258,7 +258,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Unchanged[/b]: station, volume and presets. Vanilla still decides what you receive.
 [*] [b]Can still be missed[/b]: broadcasts sent before your game learns that the radio is on, or before the receiver list is refreshed. Missed ones are not replayed.
 [/list]
-=== 🧰 Buildings & map: windows, boulders, basements and black floors
+=== 🧰 Buildings & map: windows, furniture, boulders, basements and black floors
 [h3]New Build 42 windows can't be put back on a north or south wall[/h3]
 [list]
 [*] [b]Symptom[/b]: windows from the four window sets added in Build 42, taken off with a crowbar, always show red on their own frame. Only north and south walls are affected. Older windows are fine.
@@ -428,7 +428,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Race car radio[/td][td]Server, players, SP[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]Listening to a radio together[/td][td]Players[/td][td]MDFX_VehicleRadioReception[/td][/tr]
 [tr][td]New windows[/td][td]Server, players, SP[/td][td]MDFX_WindowFaceGuard[/td][/tr]
-[tr][td]Furniture moved many times[/td][td]Server, players, SP[/td][td]MDFX_MoveableNestGuard[/td][/tr]
+[tr][td]Furniture moved many times[/td][td]Server, SP[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -472,7 +472,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
-[*] [b]MDFX_MoveableNestGuard: dropped the leftover record of an earlier move from …[/b]: the fix acted for the first time. It dropped what an earlier move had left on a piece of furniture; the furniture itself is unchanged. Normal on any server or save where furniture gets moved.
+[*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]: the fix acted for the first time. It dropped what earlier moves had left on a piece of furniture; the furniture itself is unchanged. Normal once the same piece has been moved a few times.
+[*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]: cleaning up the old records failed, so vanilla handling was used this time. The furniture is moved as usual.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.

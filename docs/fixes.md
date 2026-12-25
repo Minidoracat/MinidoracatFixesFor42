@@ -3102,20 +3102,21 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。三端、無閘門：多人由伺服器完成搬動，單人由遊戲自己做。伺服器更新並重新啟動後生效。 |
 | 症狀 | 同一件家具搬很多次之後不見了。 |
 | 根因 | 搬家具時，遊戲會把舊紀錄一層層包起來（42.23.0 原版 `shared/Moveables/ISMoveableSpriteProps.lua:1330-1332`、`:1346-1355`、`:2431-2440`）。 |
-| 修法 | 包 `saveThumpableParameters`：先原樣呼叫原函式，再從它存出來的那份拿掉上一次搬動留下的舊紀錄。世界上的家具不改。那份舊紀錄在上一次放下時已經攤回家具，這一次存出來的最上層就有同樣的資料；原版只讀第一層。 |
-| 怎麼認 | 原版寫的紀錄一定有名稱、耐久、最大耐久（`:1307-1309`）。這一份和它裡面的那一份都有這三個才拿掉；別的 MOD 剛好把自己的資料存在叫 `modData` 的鍵時不動。 |
-| 和原版的差異 | 名稱、耐久、敲打聲、顏色、燈、鎖頭、密碼、`itemCondition` 與別的 MOD 存在家具上的資料，每一次搬動後都和原版相同，只少了包在裡面的舊紀錄。牆類家具（圖塊有 `WallN`／`WallW`）放下時原版不攤回（`:2343-2344`），舊值只留在舊紀錄裡，原版不讀它們，會跟著拿掉。非 `IsoThumpable` 的家具（一般燈、家電、桌上的東西）原版不走這支函式，完全不受影響。 |
+| 修法 | 包 `saveThumpableParameters`：先原樣呼叫原函式，再把它存出來的那份裡一層包一層的舊紀錄，收成只留最近一份和最早一份。世界上的家具不改。原版只讀最近那份；中間的內容早就在前幾次放下時攤回家具，或已經被新的取代。 |
+| 怎麼認 | 原版寫的紀錄一定有名稱、耐久、最大耐久（`:1307-1309`）。有這三個、裡面又還包著另一份，才會拿掉。最早那份是家具第一次被搬之前的資料，別的 MOD 自己叫 `modData` 的資料也會排在這個位置，所以不論長什麼樣都留著。 |
+| 和原版的差異 | 名稱、耐久、敲打聲、顏色、燈、鎖頭、密碼、`itemCondition` 與別的 MOD 存在家具上的資料，每一次搬動後都和原版相同，只少了夾在中間的舊紀錄。牆類家具（圖塊有 `WallN`／`WallW`，走 `:2334`、`:2339-2340` 那條）放下時原版不攤回，搬動前的資料只留在最早那份裡，照樣留著。非 `IsoThumpable` 的家具（一般燈、家電、桌上的東西）原版不走這支函式，完全不受影響。 |
 | 限制 | 已經不見的家具救不回來。 |
-| 和其他 MOD | 讀碼（2026-12-25，本機訂閱的 731 個 Workshop 項目全文搜尋）：只有 Knox Pass 也包 `saveThumpableParameters`（改物品紀錄的耐久、拿掉自己的一個鍵），誰先包結果都相同。讀 `modData.modData` 的有 Builder、More Builds、ServerPatch 的 Machinery 補丁，讀的都是第一層，拿掉的是更裡面那份。 |
+| 和其他 MOD | 讀碼（2026-12-25，本機訂閱的 731 個 Workshop 項目全文搜尋）：只有 Knox Pass 也包 `saveThumpableParameters`（改物品紀錄的耐久、拿掉自己的一個鍵），誰先包結果都相同。讀 `modData.modData` 的有 Builder、More Builds、ServerPatch 的 Machinery 補丁，讀的都是第一層，那一份沒有動。 |
 
 ### 驗證與退場
 
-- 離線：`lua scripts/test_moveable_nest_guard.lua [--mutants]`（撿起與放下照載原版 `ISMoveableSpriteProps.lua`，97 項、17 個突變全部抓到）。一般家具與牆類家具各搬 20 個來回，每一次放好後原版讀得到的資料都和沒裝時逐鍵相同。對版：`python scripts/check_vanilla_alignment.py`。
-- 退場：官方不再把舊紀錄一起存進去。那時本修復找不到舊紀錄可拿，自動不介入（診斷行不再出現），就可以移出本檔。
+- 離線：`lua scripts/test_moveable_nest_guard.lua [--mutants]`（撿起與放下照載原版 `ISMoveableSpriteProps.lua`，117 項、26 個突變全部抓到）。一般家具與牆類家具各搬 20 個來回，每一次放好後原版讀得到的資料都和沒裝時逐鍵相同。對版：`python scripts/check_vanilla_alignment.py`。
+- 退場：官方不再把舊紀錄一起存進去。那時中間沒有舊紀錄可拿，自動不介入（診斷行不再出現），就可以移出本檔。
 
 ### Log
 
-- `[MinidoracatFixes] MDFX_MoveableNestGuard: dropped the leftover record of an earlier move from <圖塊>. …`——每次開機第一次拿掉時一行，伺服器與玩家端各印各的。搬過家具就會出現，屬於正常。
+- `[MinidoracatFixes] MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from <圖塊>. …`——每次開機第一次拿掉時一行。多人印在伺服器（搬動由伺服器完成），單人印在本機。同一件家具搬過幾次就會出現，屬於正常。
+- `… could not check the saved furniture data; the move itself went through as in vanilla: …`——收拾舊紀錄那段自己出錯，搬動照原版完成。每次開機最多一行。
 - `… NOT installed: vanilla ISMoveableSpriteProps shape changed; …`——包裝目標不在，要回頭對版。
 
 ---

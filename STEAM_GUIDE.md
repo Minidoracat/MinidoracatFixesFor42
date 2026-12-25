@@ -258,7 +258,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不變的[/b]：頻道、音量與預設台不變，能不能收到仍由原版判定。
 [*] [b]仍可能漏聽[/b]：開機狀態傳到你的遊戲之前，或接收清單更新完成之前送出的廣播。漏掉的不會重播。
 [/list]
-=== 🧰 建築與地圖：窗戶、大石頭、地下室與黑地板
+=== 🧰 建築與地圖：窗戶、家具、大石頭、地下室與黑地板
 [h3]南北兩側牆上的新款窗拆下後裝不回去[/h3]
 [list]
 [*] [b]症狀[/b]：Build 42 新增的四組窗（例如「白色窗框」）用撬棍拆下後，放回原本的窗框一直是紅色。只有南、北兩側牆上的會這樣，舊款的窗沒有這個問題。
@@ -428,7 +428,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]賽車收音機[/td][td]伺服器、玩家、單人[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]同車收聽廣播[/td][td]玩家[/td][td]MDFX_VehicleRadioReception[/td][/tr]
 [tr][td]新款窗[/td][td]伺服器、玩家、單人[/td][td]MDFX_WindowFaceGuard[/td][/tr]
-[tr][td]反覆搬動的家具[/td][td]伺服器、玩家、單人[/td][td]MDFX_MoveableNestGuard[/td][/tr]
+[tr][td]反覆搬動的家具[/td][td]伺服器、單人[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -472,7 +472,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]：修正第一次生效。雞舍沒有空位，雞留在手上。
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]：查看雞舍空位時出錯，這次照原版處理。
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
-[*] [b]MDFX_MoveableNestGuard: dropped the leftover record of an earlier move from …[/b]：修正第一次生效。拿掉一件家具以前搬動留下的舊紀錄，家具本身不變。搬過家具的伺服器和存檔都會看到，屬於正常。
+[*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]：修正第一次生效。拿掉一件家具以前搬動留下的舊紀錄，家具本身不變。同一件家具搬過幾次就會看到，屬於正常。
+[*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]：整理舊紀錄時出錯，這次照原版處理。家具照常搬好。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。

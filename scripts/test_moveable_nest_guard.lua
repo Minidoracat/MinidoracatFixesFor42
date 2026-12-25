@@ -6,10 +6,11 @@
 -- 驗證：
 --   * 對照組（不載補丁）：同一件家具每搬一次就多一層舊紀錄
 --   * 修正組：搬 20 次始終不超過 2 層；名稱、耐久、鎖頭、密碼、顏色、燈、別的 MOD 的資料，每一次都和原版相同
---   * 已經包了 30 層的家具，下一次搬就回到 2 層以內
+--   * 已經包了 30 層的家具，下一次搬就回到 2 層以內；第一次搬之前的資料一直留在最裡面那份
 --   * 牆類家具（原版放下時不攤回）每一次原版讀得到的資料相同
 --   * 別的 MOD 自己叫 modData 的鍵不動；別的 MOD 也包同一個函式時，誰先誰後結果相同
---   * 撿起時不改世界上的家具；原函式的錯誤原樣外洩；診斷行恰一次
+--   * 物品最上層有 movableData 時（原版放下走另一條路）和原版相同
+--   * 撿起時不改世界上的家具；原函式的錯誤原樣外洩；自己出錯時搬動照原版完成；診斷行恰一次
 --   * 形狀不符印 NOT installed；重複載入不疊；後載 MOD 替換後 OnGameBoot 再包一層
 --   * 官方修好時補丁不介入
 -- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
@@ -211,10 +212,11 @@ local function readable(o)
     return { fields = o.fields, top = top, record = record }
 end
 
--- 用原版的撿起、放下搬一個來回；回傳放好的家具與中間那件物品的資料
-local function trip(spr, sq, chr)
+-- 用原版的撿起、放下搬一個來回；回傳放好的家具與中間那件物品的資料。carried(item)：拿在手上時別的 MOD 做的事
+local function trip(spr, sq, chr, carried)
     ISMoveableSpriteProps.new(spr):pickUpMoveable(chr, sq, true, true)
     assert(#sq.objs == 0 and #chr.inv.items == 1, "vanilla did not pick the furniture up")
+    if carried then carried(chr.inv.items[1]) end
     local itemData = deepCopy(chr.inv.items[1]:getModData())
     ISMoveableSpriteProps.new(spr):placeMoveable(chr, sq, spr:getName(), true)
     assert(#sq.objs == 1 and #chr.inv.items == 0, "vanilla did not put the furniture down")
@@ -222,12 +224,12 @@ local function trip(spr, sq, chr)
 end
 
 -- 搬 n 個來回，回傳每一次放好後原版讀得到的、家具與物品的最多層數、最後那件
-local function haul(o, spr, n)
+local function haul(o, spr, n, carried)
     local sq, chr = square(), player()
     sq.objs[1] = o
     local seen, most, itemData = {}, 0, nil
     for i = 1, n do
-        o, itemData = trip(spr, sq, chr)
+        o, itemData = trip(spr, sq, chr, carried)
         seen[i] = deepCopy(readable(o))
         most = math.max(most, layers(o:getModData()), layers(itemData))
     end
@@ -257,12 +259,13 @@ local function runAll(srcs, quiet)
             check(vanillaMost == TRIPS and layers(last:getModData()) == TRIPS, "control: " .. name .. " gains one layer per trip")
 
             setup(srcs, true)
-            local seen, most = haul(furniture(spr), spr, TRIPS)
+            local seen, most, last = haul(furniture(spr), spr, TRIPS)
             check(most <= 2, "fix: " .. name .. " never has more than 2 layers, got " .. most)
+            check(same(last:getModData().modData.modData, furniture(spr):getModData()), "fix: " .. name .. " still carries what it had before the first move")
             for i = 1, TRIPS do
                 check(same(seen[i], vanillaSeen[i]), "fix: " .. name .. " trip " .. i .. " keeps everything vanilla reads")
             end
-            check(printCount("MDFX_MoveableNestGuard: dropped the leftover record of an earlier move from " .. spr:getName()) == 1
+            check(printCount("MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from " .. spr:getName()) == 1
                 and printCount("MDFX_MoveableNestGuard") == 1, "fix: " .. name .. " logs exactly one line")
         end)
     end
@@ -300,10 +303,27 @@ local function runAll(srcs, quiet)
         check(printCount("MDFX_MoveableNestGuard") == 0, "fix: nothing logged when there is nothing to drop")
     end)
 
-    -- 只拿原版寫的紀錄；撿起時不改世界上的家具
+    -- 物品最上層有 movableData 時，原版放下只攤回紀錄那份、不抄整份（:2427-2431）：搬過 6 次的家具接著這樣搬
+    scenario(function()
+        local function carried(item) item:getModData().movableData = { Machinery = { parts = { blade = { condition = 41 } } } } end
+        local results = {}
+        for i = 1, 2 do
+            setup(srcs, i == 2)
+            local _, _, o = haul(furniture(crateSprite), crateSprite, 6)
+            local seen, most = haul(o, crateSprite, 4, carried)
+            for _, s in ipairs(seen) do s.record = nil end
+            check(seen[4].top.movableData.Machinery.parts.blade.condition == 41, "control: the carried movableData reached the furniture")
+            check(i == 1 or most <= 2, "fix: item with movableData: never more than 2 layers, got " .. most)
+            results[i] = seen
+        end
+        check(same(results[1], results[2]), "fix: item with movableData: furniture and its top data are the same as vanilla")
+    end)
+
+    -- 只拿原版寫的、裡面還包著一份的紀錄；撿起時不改世界上的家具
     scenario(function()
         setup(srcs, true)
-        local RECORD = { name = "", health = 5, maxHealth = 9 }
+        local FIRST = { crate = 1, SomeMod = { x = 1 } }
+        local RECORD = { name = "", health = 5, maxHealth = 9, modData = { name = "b", health = 6, maxHealth = 9, modData = FIRST } }
         local function save(md)
             local o, t = thumpable(crateSprite), {}
             for k, v in pairs(md) do o:getModData()[k] = v end
@@ -314,13 +334,17 @@ local function runAll(srcs, quiet)
         end
         local moved = { name = "a", health = 5, maxHealth = 9, modData = deepCopy(RECORD), keep = 1 }
         local saved = save(moved)
-        check(saved.modData == nil and saved.keep == 1 and saved.name == "a", "fix: only the leftover record is dropped")
+        check(same(saved.modData, FIRST) and saved.keep == 1 and saved.name == "a", "fix: only the records in between are dropped")
         check(same(save({ modData = deepCopy(RECORD) }).modData, RECORD), "fix: a mod's own modData on never-moved furniture stays")
         for _, key in ipairs({ "name", "health", "maxHealth" }) do
             local other = deepCopy(moved)
             other.modData[key] = nil
             check(same(save(other).modData, other.modData), "fix: a table without " .. key .. " is not a vanilla record and stays")
+            other.modData[key] = key == "name" and 5 or "5"
+            check(same(save(other).modData, other.modData), "fix: a table with a different kind of " .. key .. " is not a vanilla record and stays")
         end
+        local motor = { name = "a", health = 5, maxHealth = 9, modData = { name = "motor", health = 7, maxHealth = 10, serial = "A" } }
+        check(same(save(motor), motor), "fix: a mod's own table that looks like a vanilla record stays")
         local text = deepCopy(moved)
         text.modData = "text"
         check(save(text).modData == "text", "fix: a mod's non-table modData stays")
@@ -379,6 +403,21 @@ local function runAll(srcs, quiet)
         check(not ok and string.find(tostring(err), "boom", 1, true) ~= nil, "fix: an error from the original is not swallowed")
     end)
 
+    -- 自己那段出錯：搬動照原版完成、印一行
+    scenario(function()
+        setup(srcs, false)
+        ISMoveableSpriteProps.saveThumpableParameters = function(_, t)
+            t.modData = setmetatable({}, { __index = function() error("strict") end })
+            return "value"
+        end
+        assert(load(srcs.fix, "=MDFX_MoveableNestGuard.lua"))()
+        for _ = 1, 2 do
+            local ok, value = pcall(ISMoveableSpriteProps.saveThumpableParameters, crateSprite, {}, "o")
+            check(ok and value == "value", "fix: an error in the guard does not break the move")
+        end
+        check(printCount("could not check the saved furniture data") == 1 and printCount("strict") == 1, "fix: that error is logged once")
+    end)
+
     -- 安裝：形狀不符、重複載入、後載 MOD 替換
     scenario(function()
         for _, break_ in ipairs({ function() ISMoveableSpriteProps = nil end,
@@ -424,14 +463,24 @@ end
 
 -- ── 突變 ───────────────────────────────────────────────────────────
 local MUTANTS = {
-    { "never drop", "saved.modData = nil", "" },
-    { "drop without checking the furniture was moved", "if isRecord(saved) and isRecord(saved.modData) then", "if saved and isRecord(saved.modData) then" },
-    { "drop whatever is called modData", "if isRecord(saved) and isRecord(saved.modData) then", "if isRecord(saved) then" },
+    { "never drop", "saved.modData = oldest", "" },
+    { "drop the oldest one too", "saved.modData = oldest", "saved.modData = nil" },
+    { "drop only one per move", "while isRecord(oldest) and type(oldest.modData) == \"table\" do oldest = oldest.modData end",
+        "if isRecord(oldest) and type(oldest.modData) == \"table\" then oldest = oldest.modData end" },
+    { "drop without checking the furniture was moved", "if not isRecord(saved) then return end", "if type(saved) ~= \"table\" then return end" },
+    { "drop whatever is called modData", "while isRecord(oldest) and", "while type(oldest) == \"table\" and" },
+    { "log when nothing was dropped", "if oldest == saved.modData then return end", "" },
     { "record check without table", 'type(t) == "table" and ', "" },
     { "record check without name", 'type(t.name) == "string" and ', "" },
     { "record check without health", 'type(t.health) == "number" and ', "" },
     { "record check without maxHealth", ' and type(t.maxHealth) == "number"', "" },
-    { "drop the whole saved data", "saved.modData = nil", "record.modData = nil" },
+    { "any kind of name", 'type(t.name) == "string"', "t.name ~= nil" },
+    { "any kind of health", 'type(t.health) == "number"', "t.health ~= nil" },
+    { "any kind of maxHealth", 'type(t.maxHealth) == "number"', "t.maxHealth ~= nil" },
+    { "drop the whole saved data", "saved.modData = oldest", "record.modData = nil" },
+    { "own errors break the move", "local ok, err = pcall(trim, self, record)", "local ok, err = true, trim(self, record)" },
+    { "own errors not logged", "if not ok and not warnedFailed then", "if false then" },
+    { "log every own error", "warnedFailed = true", "" },
     { "change the furniture in the world", "local result = original(self, record, object)",
         "if object.getModData then object:getModData().modData = nil end local result = original(self, record, object)" },
     { "lose the return value", "return result", "" },

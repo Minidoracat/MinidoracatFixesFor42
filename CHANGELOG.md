@@ -8,7 +8,7 @@
     - 耐久、鎖頭、名稱、燈的電量都和以前一樣跟著家具走。
     - 已經不見的家具救不回來。
 
-  > 技術要點：新增 `MDFX_MoveableNestGuard`（伺服器、玩家端與單人）。搬家具時，遊戲會把舊紀錄一層層包起來；現在包裝 `ISMoveableSpriteProps.saveThumpableParameters`，原函式存完之後拿掉上一次搬動留下的那份。只認原版寫的紀錄（有名稱、耐久、最大耐久），別的 MOD 存在家具上的資料不動。
+  > 技術要點：新增 `MDFX_MoveableNestGuard`（多人在伺服器、單人在本機作用）。搬家具時，遊戲會把舊紀錄一層層包起來；現在包裝 `ISMoveableSpriteProps.saveThumpableParameters`，原函式存完之後只留最近一份和最早一份。只認原版寫的紀錄（有名稱、耐久、最大耐久），別的 MOD 存在家具上的資料不動。
 
 ## [42.23.0-0.38.0] - 2026-12-25
 
