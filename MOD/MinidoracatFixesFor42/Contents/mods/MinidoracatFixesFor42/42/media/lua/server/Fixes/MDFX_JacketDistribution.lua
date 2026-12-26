@@ -8,7 +8,7 @@ MDFX_JacketDistribution — 一張共用的外套清單多了一個數字，別�
 
 【後果】
 原版自己的 14 組不受影響；MOD 用 table.insert 接在後面的每一組都錯開一格（權重被當名稱、名稱被當權重），全部被丟掉。
-服裝店、百貨公司倉庫、當鋪共用這張清單。實測：接一件權重 100 的測試物品，1,000 箱出現 0 件；拿掉那個 7 之後 2,389 件。
+服裝店倉庫、百貨公司和當鋪共用這張清單。實測：接一件權重 100 的測試物品，1,000 箱出現 0 件；拿掉那個 7 之後 2,389 件。
 
 【本補丁】
 掛 OnInitWorld：在三個 DistributionMerge 事件之後、引擎讀清單（ItemPickerJava.Parse）之前（IsoWorld.java:1911-1925）。
@@ -33,7 +33,7 @@ MDFX_JacketDistribution — 一張共用的外套清單多了一個數字，別�
 
 【退場條件】
 官方拿掉那個多出來的 7，或引擎改成不靠兩格一組讀。
-判定：`python scripts/check_vanilla_alignment.py` 的本修復指紋變了；fixes-e2e 的 loot-jackets 不裝本補丁時，接在後面的測試物品出現得了。
+判定：`python scripts/check_vanilla_alignment.py` 的本修復指紋變了；fixes-e2e 的 loot-fixes 不裝本補丁時（expect=vanilla），接在後面的測試物品出現得了。
 ]]
 
 if MDFX_JacketDistribution then return end

@@ -19,6 +19,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Butchering a big animal with a high meat gene gives several times too much meat
 [*] New windows can't go back on a north or south wall
 [*] A piece of furniture you have moved many times disappears
+[*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
 [*] A boulder with missing pieces can't be broken with a sledgehammer
 [*] Stepping onto the stairs from the side drops you outside the basement walls
 [*] Basement floors are pitch black
@@ -49,6 +50,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Some vehicles lock only half their doors (now no door is touched)
 [*] Idle battery chargers slow down the server and players
 [*] The server re-sends unchanged crop data when players cross farmland
+[*] Loot Rarity changes made while the server is running only take effect after a restart
 [*] Stronger server-side validation: only accounts with the permission can use the health cheat
 [*] Stronger server-side validation: sledgehammer destruction, engine work and vehicle actions follow the vanilla conditions
 [*] Stronger server-side validation: admin tools, trailers, stoves and other vanilla commands follow the vanilla menu conditions

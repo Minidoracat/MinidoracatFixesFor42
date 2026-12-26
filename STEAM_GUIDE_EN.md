@@ -300,7 +300,21 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Unchanged[/b]: whether you can stand on them, footstep sounds and ground material are the same as in vanilla, and saves are unaffected.
 [*] [b]Other mods[/b]: tiles a map mod ships its own texture for, or that another mod already replaced, are left alone.
 [/list]
-=== 🧰 Mod settings & battery chargers
+=== 🧰 Loot, mod settings & battery chargers
+[h3]Loot Rarity changes only take effect after a server restart[/h3]
+[list]
+[*] [b]Symptom[/b]: an admin changes a category under Loot Rarity (Clothing, Food, Weapon and so on, 21 in all) in the in-game Sandbox Options and clicks Apply Changes. The new value is shown, but new loot still follows the old one until the server restarts.
+[*] [b]After the fix[/b]: it takes effect right after Apply Changes. Nothing happens when you only change other settings.
+[*] [b]Existing loot stays as it is[/b]: opened containers and houses someone has already been to don't change. The new value only affects places whose loot hasn't been generated yet, and later respawns.
+[*] [b]Not affected[/b]: in singleplayer these settings always took effect right away.
+[/list]
+[h3]Jackets from some mods never spawn[/h3]
+[list]
+[*] [b]Symptom[/b]: a mod adds jackets to the shared vanilla jacket list (used by clothing storerooms, department stores and pawnshops), but not one of them ever appears, and no error is shown. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: they spawn at the chance the mod set. The chance of vanilla jackets is unchanged.
+[*] [b]Which mods[/b]: for example Spongie's Clothing, ClothesBOX and Vanilla Outfits Expanded. The clothes they add to other lists already spawned.
+[*] [b]Existing loot stays as it is[/b]: go somewhere you haven't been yet, or wait for loot to respawn.
+[/list]
 [h3]Mod settings reset to defaults after a restart, or all vanish at once[/h3]
 [list]
 [*] [b]Symptom[/b]: some mods' settings (ESC → Options → Mods) are back to defaults after a restart, or every mod's settings vanish at once. No error is shown.
@@ -442,6 +456,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
+[tr][td]Loot Rarity[/td][td]Server[/td][td]MDFX_LootSettingsSync[/td][/tr]
+[tr][td]Jackets from mods[/td][td]Server, SP[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]Mod settings[/td][td]Players, SP[/td][td]MDFX_ModOptionsPersist[/td][/tr]
 [tr][td]Battery chargers[/td][td]Server, players, SP[/td][td]MDFX_ChargerIdleGuard[/td][/tr]
 [tr][td]Health cheat[/td][td]Server[/td][td]MDFX_HealthCheatPermission denied[/td][/tr]
@@ -484,6 +500,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
 [*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]: the fix acted for the first time. It dropped what earlier moves had left on a piece of furniture; the furniture itself is unchanged. Normal once the same piece has been moved a few times.
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]: cleaning up the old records failed, so vanilla handling was used this time. The furniture is moved as usual.
+[*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
+[*] [b]MDFX_LootSettingsSync disabled[/b]: another mod may have replaced this step. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
+[*] [b]MDFX_JacketDistribution removed a stray number[/b]: the fix worked; one line each time a world loads. The number after it is how many mod items can spawn again, 0 when no mod adds any.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]: the fix acted for the first time. The character looked for a spot on the vehicle's floor. "no free side" at the end means all four sides of the vehicle were blocked.
@@ -537,6 +556,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Furniture with missing pieces[/b]: only the sledgehammer is fixed. It still can't be picked up or disassembled, and it doesn't disappear when it is broken.
 [*] [b]Large stations with missing pieces[/b]: those that hold crafting equipment or fluids (the kind built from the build menu) aren't handled and still can't be destroyed.
 [*] [b]Black floors[/b]: only the 14 solid floors are replaced. Edge pieces over other floors, two tiles whose original color couldn't be found, wooden floor overlays and a few objects that mods create in code may stay black.
+[*] [b]Loot Rarity[/b]: items generated within about 0.1 seconds of clicking Apply Changes may still follow the old value.
 [*] [b]Mod settings backup[/b]: it exists only after the settings were read successfully once. It restores whole missing mods, not individual settings.
 [*] [b]If the backup is empty or damaged[/b]: a new one is started from your current settings, with nothing for you to do. The damaged file is kept in the same folder as ModOptions_MDFX_backup_damaged.ini (an empty one isn't). Don't just delete the backup, or old values can come back.
 [*] [b]To reset everything[/b]: quit the game, then move Zomboid/Lua/ModOptions.ini and ModOptions_MDFX_backup.ini from both the new and the old location somewhere else.

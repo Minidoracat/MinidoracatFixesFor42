@@ -300,7 +300,21 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不變的[/b]：能不能站、腳步聲、地面材質都和原版相同，存檔不受影響。
 [*] [b]和其他 MOD[/b]：地圖 MOD 自己帶了同名貼圖、或別的 MOD 已經換過的都不動。
 [/list]
-=== 🧰 MOD 設定與充電器
+=== 🧰 物品生成、MOD 設定與充電器
+[h3]伺服器開著時改物資稀有率，要重開才會生效[/h3]
+[list]
+[*] [b]症狀[/b]：管理員在遊戲內的「沙盒設定」改了「物資稀有率」底下的類別（服裝、食物、武器等 21 類）並按「應用」。畫面顯示新的值，新生成的物品卻照舊的多寡，伺服器重開後才跟上。
+[*] [b]修正後[/b]：按「應用」之後立刻生效。只改別的設定時不會有任何變化。
+[*] [b]已經生成的東西不變[/b]：開過的箱子、有人去過的房子裡的物品都照舊。新的多寡只影響還沒生成的地方，和之後的補貨。
+[*] [b]不受影響的[/b]：單人遊戲改這些設定本來就立刻生效。
+[/list]
+[h3]有些 MOD 的外套永遠不會出現[/h3]
+[list]
+[*] [b]症狀[/b]：MOD 把外套加進原版的共用外套清單（服裝店倉庫、百貨公司、當鋪用的那張），遊戲裡卻一件也沒有，也沒有錯誤訊息。單人和多人都會發生。
+[*] [b]修正後[/b]：照那個 MOD 設定的機率出現。原版外套的機率不變。
+[*] [b]哪些 MOD[/b]：例如 Spongie's Clothing、ClothesBOX、Vanilla Outfits Expanded。它們加進其他清單的衣服本來就會出現。
+[*] [b]已經生成的東西不變[/b]：要到還沒去過的地方，或等補貨。
+[/list]
 [h3]MOD 設定重開遊戲就回到預設，或一次全部消失[/h3]
 [list]
 [*] [b]症狀[/b]：某些 MOD 的設定（ESC → 選項 → 模組）重開遊戲就回到預設，或所有 MOD 的設定一次全部消失，沒有任何錯誤訊息。
@@ -442,6 +456,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
+[tr][td]物資稀有率[/td][td]伺服器[/td][td]MDFX_LootSettingsSync[/td][/tr]
+[tr][td]MOD 的外套[/td][td]伺服器、單人[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]MOD 設定[/td][td]玩家、單人[/td][td]MDFX_ModOptionsPersist[/td][/tr]
 [tr][td]電池充電器[/td][td]伺服器、玩家、單人[/td][td]MDFX_ChargerIdleGuard[/td][/tr]
 [tr][td]健康作弊[/td][td]伺服器[/td][td]MDFX_HealthCheatPermission denied[/td][/tr]
@@ -484,6 +500,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
 [*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]：修正第一次生效。拿掉一件家具以前搬動留下的舊紀錄，家具本身不變。同一件家具搬過幾次就會看到，屬於正常。
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]：整理舊紀錄時出錯，這次照原版處理。家具照常搬好。
+[*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
+[*] [b]MDFX_LootSettingsSync disabled[/b]：可能有其他 MOD 換掉了這一步。這次開機改回原版，改物資稀有率要重開才生效。
+[*] [b]MDFX_JacketDistribution removed a stray number[/b]：修正生效，每次進世界一行。後面的數字是接回了幾件 MOD 物品，沒有 MOD 加東西時是 0。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]：修正第一次生效。人物照車子的樓層找位置站。後面有 no free side 表示車子四邊都被擋住。
@@ -537,6 +556,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]缺片的家具[/b]：只修大錘，仍然撿不起來、拆解不了，被打壞時也不會消失。
 [*] [b]缺片的大型設施[/b]：裝有製作設備或液體的（建造選單蓋的那類）不處理，照樣敲不掉。
 [*] [b]黑地板[/b]：只換 14 種整片的地板。地板邊緣的過渡片、找不到原本顏色的兩張、木地板的疊層片，以及 MOD 用程式另外建出來的少數物件仍可能是黑的。
+[*] [b]物資稀有率[/b]：按下「應用」的那一瞬間（約 0.1 秒內）生成的物品，仍可能照舊的多寡。
 [*] [b]MOD 設定的備份[/b]：第一次成功讀到設定後才有。只補整個不見的 MOD，不補個別選項。
 [*] [b]備份空白或損壞時[/b]：自動用目前的設定重新開始備份，不用手動處理。壞掉的那份另存在同一個資料夾，檔名是 ModOptions_MDFX_backup_damaged.ini（空白的不另存）。別直接刪掉備份檔，否則舊值可能再出現。
 [*] [b]要全部重設時[/b]：先退出遊戲，把 Zomboid/Lua/ModOptions.ini 和新舊兩個位置的 ModOptions_MDFX_backup.ini 移到別處。

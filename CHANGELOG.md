@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### 修正
+
+- **伺服器開著時改了物資稀有率，要重開伺服器才生效**：現在按「應用」之後立刻生效。伺服器更新並重新啟動後生效，玩家不用另外做什麼。
+    - 適用「沙盒設定」裡「物資稀有率」底下的類別，例如服裝、食物、武器，共 21 類。
+    - 只影響之後生成和補貨的物品，已經生成的不變。
+    - 單人遊戲本來就立刻生效，不受影響。
+
+  > 技術要點：新增 `MDFX_LootSettingsSync`，只在多人伺服器。
+  > 原版 `GameServer.receiveSandboxOptions` 收到新設定只存、不重抄 `ItemPickerJava` 自己的倍率。
+  > 現在設定值和引擎正在用的倍率不同時，呼叫一次原版 `InitSandboxLootSettings`；只改別的設定不重抄。
+
+- **有些 MOD 加的外套，在服裝店倉庫、百貨公司和當鋪永遠不出現**：現在會照那個 MOD 設定的機率出現。單人與多人都生效，多人只要伺服器更新並重新啟動。
+    - 例如 Spongie's Clothing、ClothesBOX、Vanilla Outfits Expanded 加進共用外套清單的衣服。
+    - 原版外套的機率不變，已經生成的箱子也不變。
+
+  > 技術要點：新增 `MDFX_JacketDistribution`。原版 `ProceduralDistributions.list.ClothingStorageAllJackets` 最後一行多寫一個 7。
+  > 引擎兩格一組地讀，接在後面的每一組都錯開一格、全部被丟掉。現在引擎讀清單之前先核對，確定是那個 7 才拿掉。
+  > 官方或別的 MOD 已經修好時不動。
+
 ## [42.23.0-0.39.0] - 2026-12-26
 
 ### 修正

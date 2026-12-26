@@ -35,7 +35,7 @@ InitSandboxLootSettings()。第一次一律和引擎正在用的比，所以開�
 
 【退場條件】
 官方在伺服器收到或改動沙盒設定後自己重抄，或抽物品時直接讀設定。
-判定：fixes-e2e 的 loot-settings 不裝本補丁時，按「套用」後伺服器用的倍率就是新的值。
+判定：fixes-e2e 的 loot-fixes 不裝本補丁時（expect=vanilla），按「套用」後伺服器用的倍率就是新的值。
 遊戲更新後跑 `python scripts/check_vanilla_alignment.py`（本修復登記的是 Java 指紋）。
 ]]
 

@@ -3221,6 +3221,66 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 
 ---
 
+## MDFX_LootSettingsSync — 伺服器開著時改物品多寡，要重開伺服器才會生效
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（未發布） |
+| 檔案 | `server/Fixes/MDFX_LootSettingsSync.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人伺服器安裝（含從遊戲裡開的伺服器：引擎另開一個 `GameServer` 程序）；單人與多人客戶端不安裝。伺服器更新並重新啟動後生效。 |
+| 症狀 | 管理員在遊戲內的沙盒設定改了「物資稀有率」底下的類別（服裝、食物、武器……共 21 類）並套用，畫面顯示新的值，伺服器生成的物品卻照舊的多寡，重開伺服器才跟上。 |
+| 根因 | 這 21 個倍率是 `ItemPickerJava` 自己存的一份副本，只有 `InitSandboxLootSettings()` 會從沙盒設定抄進去（42.23.0 反編譯快照 `ItemPickerJava.java:462-485`；抽物品時讀 `getLootModifierFromType`，`:1507-1552`）。引擎只在載入世界（`IsoWorld.java:1930`）與 `IsoWorld.parseDistributions()`（`:3261-3264`）抄。原版設定畫面套用後只在管理員自己的電腦上重抄（`ISServerSandboxOptionsUI.lua` 的 `onButtonApply`），伺服器收到新設定只存、不抄（`GameServer.receiveSandboxOptions`，`GameServer.java:1614-1632`），也沒有 Lua 事件。 |
+| 修法 | 掛 `OnTickEvenPaused`（`IngameState.java:1338`，每次更新的開頭、世界更新之前；沒人在線而暫停時照樣觸發）。每次讀 21 個設定值，和上次核對過的比；有變的才再比引擎正在用的倍率，真的不同才呼叫一次 `InitSandboxLootSettings()`。 |
+| 什麼時候不重抄 | 只改這 21 個以外的設定、同樣的值再套用一次、別的 MOD 已經自己重抄過。發電機、各檔倍率（`…LootFactor`）、擲骰倍率、移除清單引擎每次現讀，本來就即時生效。 |
+| 和原版的差異 | 套用之後，伺服器接著生成和補貨的物品用新的倍率；原版要到重開才會。**已經生成的物品不變**：打開過的箱子、已經載入過的房子裡的東西都照舊。不重讀戰利品清單、不改任何設定值、不寫檔、不廣播。 |
+| 限制 | 收到設定到下一次更新（約 0.1 秒）之間生成的物品仍用舊倍率。別的 MOD 只改引擎的倍率、不改沙盒設定時，本補丁不會改回去；之後有人改到同一類的設定，就照設定重抄。 |
+| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_LootSettingsSync.lua` 就回到原版行為，不影響存檔。執行中出錯、或重抄後引擎的倍率仍對不上設定時，自己停用到下次開機並記一行。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_loot_settings_sync.lua [--mutants]`（要 Lua 5.3 以上；75 項、28 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機：`fixes-e2e` 的 `loot-fixes`，驗證中。
+- 退場：官方在伺服器收到或改動沙盒設定後自己重抄，或抽物品時直接讀設定。那時引擎的倍率一直等於設定，本補丁自動不介入（診斷行不再出現），就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_LootSettingsSync loot settings changed while the server was running (<類別> <舊> -> <新>); …`——每次開機第一次重抄時一行，印在伺服器。類別是引擎的名稱（服裝＝`Clothing`）；一次改了好幾類只列第一個，全部都會生效。
+- `… disabled: <類別> loot still uses <舊> instead of <新> after re-reading the settings …`——重抄後仍對不上，多半是別的 MOD 換掉了重抄那一步；停用到下次開機。
+- `… disabled after an internal error …`——自己出錯，停用到下次開機，之後和原版相同。
+- `… NOT installed: engine API shape changed; …`——要回頭對版。
+
+---
+
+## MDFX_JacketDistribution — 別的 MOD 加進共用外套清單的物品永遠不會出現
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（未發布） |
+| 檔案 | `server/Fixes/MDFX_JacketDistribution.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人與多人伺服器都作用（無閘門；多人客戶端也會整理自己那份清單，但物品由伺服器生成）。伺服器更新並重新啟動後生效。 |
+| 症狀 | MOD 把外套加進原版的共用清單 `ClothingStorageAllJackets`（服裝店倉庫、百貨公司、當鋪），遊戲裡卻一件也不會出現，沒有錯誤訊息。 |
+| 根因 | 戰利品清單是「名稱、權重」兩格一組。這張清單的最後一行多寫了一個 7（`media/lua/server/Items/ProceduralDistributions.lua:11373`：`"Jacket_WhiteTINT", 10,7`），整張變成 29 格。引擎兩格兩格讀，名稱不是字串或權重不是數字就跳過、不報錯（`ItemPickerJava.java:395-417`），所以接在後面的每一組都錯開一格、全部被丟掉。原版自己的 14 組不受影響。 |
+| 修法 | 掛 `OnInitWorld`（三個 `DistributionMerge` 事件之後、引擎讀清單之前，`IsoWorld.java:1911-1925`）：從頭兩格兩格核對，找到第一個配不成對的位置，那一格是 7、前一組是 `Jacket_WhiteTINT`、拿掉後後面每一組都是「字串、數字」，才拿掉那一格。 |
+| 什麼時候不動 | 清單已經對齊（官方修好，或別的 MOD 已經拿掉）。清單不是認得的樣子（例如 MOD 接的東西自己就配不成對）時整張不動，記一行。 |
+| 和原版的差異 | 原版 14 種外套的名稱、權重、順序不變，引擎每組各自擲骰，機率也不變。MOD 接在這張清單後面的物品，從永遠不出現變成照它寫的權重出現；箱子放滿就不再放，MOD 物品多時會和原版外套搶位子（和其他正常的清單一樣）。只影響之後生成的箱子。 |
+| 限制 | 在本補丁之後才執行、又不核對內容就刪固定第 29 格的 MOD 會刪錯；目前沒有看到這種 MOD。 |
+| 和其他 MOD | 離線把真的 MOD 檔接到原版清單上（2026-12-26）：接回 Spongie's Clothing 18 組、ClothesBOX 17 組、Vanilla Outfits Expanded 8 組、Kuromi 7 組、Frockin Wiseguys 1 組，五個一起共 51 組。世界載入後才接、再自己重讀清單的 MOD（例如 School's Out - Clothes）也正確。 |
+| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_JacketDistribution.lua` 就回到原版行為，不影響存檔。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_jacket_distribution.lua [--mutants]`（照載本機原版 `ProceduralDistributions.lua`；30 項、17 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機：`fixes-e2e` 的 `loot-fixes`（前一項同一個情境），驗證中。
+- 退場：官方拿掉那個 7，或引擎改成不靠兩格一組讀。官方拿掉後清單自己就對齊，本補丁自動不動（診斷行不再出現），就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_JacketDistribution removed a stray number (entry <位置>) from the ClothingStorageAllJackets loot list; <n> item(s) added behind it by mods can spawn again.`——每次進世界一行。單人與伺服器都會印；沒有 MOD 加東西時 n 是 0，屬於正常。
+- `… NOT installed: the ClothingStorageAllJackets list has an unknown shape at entry <位置> …`——清單被官方或別的 MOD 改成不認得的樣子，整張沒動。
+- `… NOT installed: …`（其他）——掛點或清單不在，要回頭對版。
+
+---
+
 ## MDFX_StaleWornGuard — 把穿著的東西放到地上後，身上還畫著它、要重登（單人：重新讀檔）才好
 
 | 項目 | 內容 |
