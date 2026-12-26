@@ -2914,6 +2914,7 @@ log 上限與上限提示、出錯後停用並只印一次、缺 API 印 `NOT in
 | 類型 | 原版**用錯樓層**：檢查車旁能不能站時，拿上一次自動走路終點的樓層，不是車的樓層 |
 | 狀態 | **現役**（42.23.0-0.39.0 起） |
 | 回報 | [issue #7](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/7) |
+| 官方回報 | [#104391](https://theindiestone.com/forums/topic/104391-x/)（2026-12-26 開串）；舊串 [#77195](https://theindiestone.com/forums/topic/77195-x/?do=findComment&comment=501215)、[#88287](https://theindiestone.com/forums/topic/88287-x/?do=findComment&comment=501217) 留言連過去 |
 
 ### 症狀
 
