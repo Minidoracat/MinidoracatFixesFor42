@@ -279,6 +279,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]修正後[/b]：搬多少次都還在。耐久、鎖頭、名稱、燈的電量和原版一樣跟著家具走。
 [*] [b]救不回來的[/b]：更新前已經不見的家具。
 [/list]
+[h3]上過漆的家具搬起來，重開遊戲後就掉色[/h3]
+[list]
+[*] [b]症狀[/b]：把漆過的木箱、櫃台、桌子或椅子撿起來帶在身上，重開遊戲或重新登入伺服器後再放下，顏色就不見了。收進箱子或丟在地上，走遠再回來也會。椅子和桌子變回木頭色，木箱變成白色。單人和多人都會。
+[*] [b]修正後[/b]：放下時還是原本漆的顏色。
+[*] [b]救不回來的[/b]：更新前已經掉色的、更新時已經撿起來還沒放下的家具，要重新上漆。
+[*] [b]還沒修的[/b]：不必重開，搬一次就掉色的兩種。裝在牆上的層架會整個掉色，佔兩格的大桌會掉一半。多人遊戲剛漆完看不到顏色也是另一個問題，走遠再回來或重新登入就會出現。
+[/list]
 [h3]缺了幾片的大型物件用大錘敲不掉[/h3]
 [list]
 [*] [b]症狀[/b]：佔好幾格的物件（2×2 的大石頭、雙格長椅這類）少了幾片時，大錘的動作跑完、照常耗損，東西卻還在原地。常見的是地圖只生成一半的大石頭，單人與多人都會發生。
@@ -438,7 +445,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]賽車收音機[/td][td]伺服器、玩家、單人[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]同車收聽廣播[/td][td]玩家[/td][td]MDFX_VehicleRadioReception[/td][/tr]
 [tr][td]新款窗[/td][td]伺服器、玩家、單人[/td][td]MDFX_WindowFaceGuard[/td][/tr]
-[tr][td]反覆搬動的家具[/td][td]伺服器、單人[/td][td]MDFX_MoveableNestGuard[/td][/tr]
+[tr][td]反覆搬動的家具、漆過的家具[/td][td]伺服器、單人[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -484,6 +491,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
 [*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]：修正第一次生效。拿掉一件家具以前搬動留下的舊紀錄，家具本身不變。同一件家具搬過幾次就會看到，屬於正常。
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]：整理舊紀錄時出錯，這次照原版處理。家具照常搬好。
+[*] [b]MDFX_MoveableNestGuard: put the paint back on …[/b]：修正第一次生效。家具照原本漆的顏色放下。
+[*] [b]MDFX_MoveableNestGuard could not note the paint colour／could not put the paint back[/b]：處理顏色時出錯，這次照原版處理。家具照常搬好。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]：修正第一次生效。人物照車子的樓層找位置站。後面有 no free side 表示車子四邊都被擋住。
