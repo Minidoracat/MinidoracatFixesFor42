@@ -3233,12 +3233,12 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 修法 | 掛 `OnTickEvenPaused`（`IngameState.java:1338`，每次更新的開頭、世界更新之前；沒人在線而暫停時照樣觸發）。每次讀 21 個設定值，和上次核對過的比；有變的才再比引擎正在用的倍率，真的不同才呼叫一次 `InitSandboxLootSettings()`。 |
 | 什麼時候不重抄 | 只改這 21 個以外的設定、同樣的值再套用一次、別的 MOD 已經自己重抄過。發電機、各檔倍率（`…LootFactor`）、擲骰倍率、移除清單引擎每次現讀，本來就即時生效。 |
 | 和原版的差異 | 套用之後，伺服器接著生成和補貨的物品用新的倍率；原版要到重開才會。**已經生成的物品不變**：打開過的箱子、已經載入過的房子裡的東西都照舊。不重讀戰利品清單、不改任何設定值、不寫檔、不廣播。 |
-| 限制 | 收到設定到下一次更新（約 0.1 秒）之間生成的物品仍用舊倍率。別的 MOD 讓引擎的倍率和沙盒設定不同時，本補丁平常不會主動改回去；但開機後第一次核對、或之後任何一類的設定變了，21 類會一起照沙盒設定重抄。已經載入的車，鑰匙掉落率照載入當時的設定（`BaseVehicle.java:439`）。 |
-| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_LootSettingsSync.lua` 就回到原版行為，不影響存檔。執行中出錯、重抄後引擎的倍率仍對不上設定、或某一類的設定不是有效數字時，自己停用到下次開機並記一行；無效的值不會被抄進引擎。 |
+| 限制 | 收到設定到下一次更新（約 0.1 秒）之間生成的物品仍用舊倍率。別的 MOD 讓引擎的倍率和沙盒設定不同時，本補丁平常不會主動改回去；但開機後第一次核對、或之後核對設定有變的類別時，只要發現倍率不符，21 類就一起照沙盒設定重抄。已經載入的車，鑰匙掉落率照載入當時的設定（`BaseVehicle.java:439`）。 |
+| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_LootSettingsSync.lua` 就回到原版行為，不影響存檔。執行中出錯、重抄後引擎的倍率仍對不上設定、或某一類的設定不是有效數字時，自己停用到下次開機並記一行。遇到無效的值時本補丁不重抄，也不復原引擎先前已經載入的值。 |
 
 ### 驗證與退場
 
-- 離線：`lua scripts/test_loot_settings_sync.lua [--mutants]`（要 Lua 5.3 以上；83 項、33 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 離線：`lua scripts/test_loot_settings_sync.lua [--mutants]`（要 Lua 5.3 以上；85 項、34 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
 - 實機：`fixes-e2e` 的 `loot-fixes`，驗證中。
 - 退場：官方在伺服器收到或改動沙盒設定後自己重抄，或抽物品時直接讀設定。那時引擎的倍率一直等於設定，本補丁自動不介入（診斷行不再出現），就可以移出本檔。
 
@@ -3246,7 +3246,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 
 - `[MinidoracatFixes] MDFX_LootSettingsSync loot settings changed while the server was running (<類別> <舊> -> <新>); …`——每次開機第一次重抄時一行，印在伺服器。類別是引擎的名稱（服裝＝`Clothing`）；一次改了好幾類只列第一個，全部都會生效。
 - `… disabled: <類別> loot still uses <舊> instead of <新> after re-reading the settings …`——重抄後仍對不上，多半是別的 MOD 換掉了重抄那一步；停用到下次開機。
-- `… disabled: the <類別> loot setting is not a valid number …`——別的 MOD 把那一類的設定寫成無效的值（例如 0 除以 0）；沒有抄進引擎，停用到下次開機。
+- `… disabled: the <類別> loot setting is not a valid number …`——別的 MOD 把那一類的設定寫成無效的值（例如 0 除以 0）；本補丁不重抄，停用到下次開機。
 - `… disabled after an internal error …`——自己出錯，停用到下次開機，之後和原版相同。
 - `… NOT installed: engine API shape changed; …`——要回頭對版。
 
@@ -3263,14 +3263,14 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 根因 | 戰利品清單是「名稱、權重」兩格一組。這張清單的最後一行多寫了一個 7（`media/lua/server/Items/ProceduralDistributions.lua:11373`：`"Jacket_WhiteTINT", 10,7`），整張變成 29 格。引擎兩格兩格讀，名稱不是字串或權重不是數字就跳過、不報錯（`ItemPickerJava.java:395-417`），所以接在後面的每一組都錯開一格、全部被丟掉。原版自己的 14 組不受影響。 |
 | 修法 | 掛 `OnInitWorld`（三個 `DistributionMerge` 事件之後、引擎讀清單之前，`IsoWorld.java:1911-1925`）：從頭兩格兩格核對，找到第一個配不成對的位置，那一格是 7、前一組是 `Jacket_WhiteTINT`、拿掉後後面每一組都是「字串、數字」，才拿掉那一格。 |
 | 什麼時候不動 | 清單已經對齊（官方修好，或別的 MOD 已經拿掉）。清單不是認得的樣子（例如 MOD 接的東西自己就配不成對）時整張不動，記一行。 |
-| 和原版的差異 | 原版 14 組外套的名稱、權重、順序和設定的輪數不變，引擎每組各自擲骰。MOD 接在這張清單後面的物品，從永遠不出現變成照它寫的權重出現。抽中的東西箱子放不下、或那種容器不收時（衣架只收衣物，`ItemContainer.java:284`），引擎整個停止再抽（`ItemPickerJava.java:1039-1042`），所以 MOD 物品多時會佔掉一些原版外套的位子（和其他正常的清單一樣）。只影響之後生成的箱子。 |
+| 和原版的差異 | 原版 14 組外套的名稱、權重、順序和設定的輪數不變，引擎每組各自擲骰。MOD 接在這張清單後面的物品，從永遠不出現變成照它寫的權重出現。抽中的東西箱子放不下、或那種容器不收時（例如衣架不收湯匙，`ItemContainer.java:284`），引擎整個停止再抽（`ItemPickerJava.java:1039-1042`），所以 MOD 物品多時會佔掉一些原版外套的位子（和其他正常的清單一樣）。只影響之後生成的箱子。 |
 | 限制 | 在本補丁之後才執行、又不核對內容就刪固定第 29 格的 MOD 會刪錯；目前沒有看到這種 MOD。只在進世界時核對一次：有人在遊戲開著時用指令重新載入那支原版檔，7 會回來，重開就好。 |
 | 和其他 MOD | 離線把真的 MOD 檔接到原版清單上（2026-12-26）：接回 Spongie's Clothing 18 組、ClothesBOX 17 組、Vanilla Outfits Expanded 8 組、Kuromi 7 組、Frockin Wiseguys 1 組，五個一起共 51 組。世界載入後才接、再自己重讀清單的 MOD（例如 School's Out - Clothes）也正確。 |
 | 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_JacketDistribution.lua` 就回到原版行為，不影響存檔。 |
 
 ### 驗證與退場
 
-- 離線：`lua scripts/test_jacket_distribution.lua [--mutants]`（照載本機原版 `ProceduralDistributions.lua`；36 項、20 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 離線：`lua scripts/test_jacket_distribution.lua [--mutants]`（照載本機原版 `ProceduralDistributions.lua`；37 項、21 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
 - 實機：`fixes-e2e` 的 `loot-fixes`（前一項同一個情境），驗證中。
 - 退場：官方拿掉那個 7，或引擎改成不靠兩格一組讀。官方拿掉後清單自己就對齊，本補丁自動不動（診斷行不再出現），就可以移出本檔。
 

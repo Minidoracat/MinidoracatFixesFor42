@@ -300,6 +300,13 @@ local function runSuite(src, quiet)
     check("19 NaN：不重抄、停用、記一行", W.inits == 0 and W.used.RecipeResource == float(0.6) and #W.prints == 1
         and printed("disabled: the RecipeResource loot setting is not a valid number") == 1, W.inits .. " " .. tostring(W.prints[1]))
 
+    load()
+    tick()
+    set("RecipeResourceLoot", 0 / 0)
+    tick(5)
+    check("19 只有那一類變：一樣不重抄、停用、記一行", W.inits == 0 and #W.prints == 1
+        and printed("disabled: the RecipeResource loot setting is not a valid number") == 1, W.inits .. " " .. tostring(W.prints[1]))
+
     -- 20 別的 MOD 讓引擎的倍率和設定不同：平常不改回去；別類的設定變了，一起照設定重抄
     load()
     tick()
@@ -313,6 +320,16 @@ local function runSuite(src, quiet)
     W.used.Food = 3
     tick()
     check("20 開機後第一次核對：照設定", W.inits == 1 and aligned(), W.inits)
+
+    -- 21 重抄之後，別的 MOD 把設定沒變的另一類改掉：也查得到
+    load()
+    tick()
+    local real21, n21 = ItemPickerJava.InitSandboxLootSettings, 0
+    ItemPickerJava.InitSandboxLootSettings = function() n21 = n21 + 1; real21(); W.used.Food = 3 end
+    set("ToolLootNew", 1)
+    tick(5)
+    check("21 重抄後別類對不上：只試一次、停用、不報成功", n21 == 1 and #W.prints == 1
+        and printed("disabled: Food loot still uses 3.0000 instead of 0.6000") == 1, n21 .. " " .. tostring(W.prints[1]))
 
     -- 17 出錯：不外洩、停用、記一行
     load()
@@ -338,6 +355,7 @@ local MUTANTS = {
     { name = "形狀檢查不看選項在不在", subs = { { "if not (option and option.getValue and ", "if not (option.getValue and " } } },
     { name = "形狀檢查不看 getValue", subs = { { "if not (option and option.getValue and ", "if not (option and " } } },
     { name = "形狀檢查不看選項型別", subs = { { " and type(option:getValue()) == \"number\") then", ") then" } } },
+    { name = "重抄後只核對觸發的那一類", subs = { { "        r.seen = nil -- 重抄是", "        if r.type == kind then r.seen = nil end -- 重抄是" } } },
     { name = "重抄後只核對有變的", subs = { { "        r.seen = nil -- 重抄是 21 類一起，之後全部重新核對\n", "" } } },
     { name = "不擋 NaN", subs = { { "if v ~= v then", "if false then" } } },
     { name = "NaN 不停用", subs = { { "            disabled = true\n            say(\"disabled: the \"", "            say(\"disabled: the \"" } } },

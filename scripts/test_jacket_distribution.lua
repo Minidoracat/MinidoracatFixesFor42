@@ -180,6 +180,14 @@ local function runSuite(src, quiet)
         check("9 第 29、" .. at .. " 格都還在", jackets().items[29] == 7 and jackets().items[at] == 5)
     end
 
+    -- 9 別的 MOD 在清單裡另外記了名稱（不是數字的鍵）：照樣拿掉 7
+    load()
+    append("Base.Spoon", 100)
+    jackets().items.source = "Mod"
+    fire()
+    check("9 清單裡有文字的鍵：照樣拿掉 7、那個鍵還在", joined(jackets().items) == before .. ",Base.Spoon=100"
+        and jackets().items.source == "Mod" and #prints == 1 and printed("; 1 item(s)") == 1, prints[1])
+
     -- 10 別張清單不碰
     load()
     local copy = {}
@@ -234,6 +242,7 @@ local MUTANTS = {
     { name = "不看後面配不配得起來", subs = { { " or firstBroken(items, at + 1) or", " or" } } },
     { name = "只看後面有沒有名稱", subs = { { " or firstBroken(items, at + 1) or", " or type(items[at + 2]) == \"string\" or" } } },
     { name = "不看後面有沒有跳過一格", subs = { { " or hasGap(items) then", " then" } } },
+    { name = "跳格檢查不看鍵的型別", subs = { { "if type(k) == \"number\" and k > #items then", "if k > #items then" } } },
     { name = "不先看清單在不在", subs = { { "    if type(items) ~= \"table\" then\n", "    if false then\n" } } },
     { name = "不看 list 在不在", subs = { { "local jackets = lists and lists.ClothingStorageAllJackets", "local jackets = lists.ClothingStorageAllJackets" } } },
     { name = "成對判斷不看權重", subs = { { " or type(items[i + 1]) ~= \"number\" then return i end", " then return i end" } } },
