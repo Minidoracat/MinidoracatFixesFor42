@@ -28,6 +28,7 @@ description=[*] Basement floors are pitch black
 description=[*] Race car radios don't work, and passengers miss the first broadcast
 description=[*] Your car drops below the ground while driving and the screen goes black
 description=[*] Driving over a pile of corpses tips the car far over or flips it, and higher FPS makes it worse
+description=[*] After you've been upstairs, the mechanics window won't open on trailers and burnt cars, and your character walks away backwards
 description=[*] After zombies drag you down and you die, the screen stays black, you can't respawn and your body is gone
 description=[*] Dying while sprinting in multiplayer leaves no body, and all your gear is gone
 description=[*] On servers with very long days, everyone is woken by cold while sleeping

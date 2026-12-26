@@ -221,7 +221,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Who needs to update[/b]: the server and the players who want to lock notebooks. The server also needs a restart. Players who haven't updated can still read locked notebooks, but their own locks aren't kept. With a controller, opening one triggers a vanilla error that the update removes.
 [*] [b]Not included[/b]: items that can't be edited once written, such as blank ID cards, follow vanilla.
 [/list]
-=== 🧰 Vehicles: sinking below the ground, driving over corpses, doors and radios
+=== 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
 [list]
 [*] [b]Symptom[/b]: often at speed, after a crash, or right after the game snaps you back. The screen suddenly goes black with only the UI and minimap left. After you get out, the car sits below the ground, even after relogging.
@@ -236,6 +236,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Unchanged[/b]: at 30 FPS or lower it is the same as vanilla. Zombies that are lying down but still alive also work as in vanilla, so driving over many of them at once can still tip the car.
 [*] [b]Other mods[/b]: with Stable Corpse Driving installed, or Mass Matters: Roadkill Physics in multiplayer, this fix turns itself off and leaves the bumps to that mod.
 [*] [b]Who needs to update[/b]: in multiplayer it works once the server has updated and restarted and you have downloaded the new version by joining.
+[/list]
+[h3]After you've been upstairs, the mechanics window won't open on trailers and burnt cars[/h3]
+[list]
+[*] [b]Symptom[/b]: you press V and pick "Vehicle Mechanics" on a trailer or a burnt car, your character walks away backwards, no window opens and an error pops up in the bottom right corner. Trying again or from another side doesn't help.
+[*] [b]When it happens[/b]: upstairs you did something that makes your character walk on their own (right-click "Walk to", opening a drawer), then you came down using the keyboard. It clears up after one such walk on the ground floor.
+[*] [b]Cause[/b]: to find a place to stand next to the vehicle, the game uses the floor of your last automatic walk instead of the vehicle's floor.
+[*] [b]After the fix[/b]: it uses the vehicle's floor and the window opens as usual, in singleplayer and multiplayer.
+[*] [b]All four sides blocked[/b]: with other cars parked tight around it, your character walks to the nearest spot they can reach and the window still opens. If crates or the like leave no way up to the vehicle, your character stays put until you clear a path. Neither case gives an error any more.
+[*] [b]Unchanged[/b]: vehicles with a hood never had this problem and follow vanilla.
 [/list]
 [h3]Vehicle doors only lock halfway[/h3]
 [list]
@@ -424,6 +433,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Notebook locks[/td][td]Server, players[/td][td]MDFX_NotebookLock[/td][/tr]
 [tr][td]Vehicle below the ground[/td][td]Players[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]Driving over corpses[/td][td]Players, SP[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
+[tr][td]Mechanics on trailers and burnt cars[/td][td]Players, SP[/td][td]MDFX_VehicleWalkFloorGuard[/td][/tr]
 [tr][td]Doors locking halfway[/td][td]Server[/td][td]MDFX_LockDoorsGuard[/td][/tr]
 [tr][td]Race car radio[/td][td]Server, players, SP[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]Listening to a radio together[/td][td]Players[/td][td]MDFX_VehicleRadioReception[/td][/tr]
@@ -476,6 +486,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]: cleaning up the old records failed, so vanilla handling was used this time. The furniture is moved as usual.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
+[*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]: the fix acted for the first time. The character looked for a spot on the vehicle's floor. "no free side" at the end means all four sides of the vehicle were blocked.
+[*] [b]MDFX_VehicleWalkFloorGuard could not work out the spots[/b]: the spots around the vehicle couldn't be worked out, so vanilla handling was used this time.
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]: the server caught up on a death.
 [*] [b]MDFX_DeathSync ignored a death report[/b]: the character spawned less than 30 seconds ago, so it was skipped. It may be a late message from before a respawn, or a real death.
 [*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]: someone died while sprinting. Their sprint was cancelled so the character falls as usual.

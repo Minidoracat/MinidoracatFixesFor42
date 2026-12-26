@@ -25,6 +25,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Race car radios don't work, and passengers miss the first broadcast
 [*] Your car drops below the ground while driving and the screen goes black
 [*] Driving over a pile of corpses tips the car far over or flips it, and higher FPS makes it worse
+[*] After you've been upstairs, the mechanics window won't open on trailers and burnt cars, and your character walks away backwards
 [*] After zombies drag you down and you die, the screen stays black, you can't respawn and your body is gone
 [*] Dying while sprinting in multiplayer leaves no body, and all your gear is gone
 [*] On servers with very long days, everyone is woken by cold while sleeping
