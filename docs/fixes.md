@@ -3279,6 +3279,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 限制 | 在本補丁之後才執行、又不核對內容就刪固定第 29 格的 MOD 會刪錯；目前沒有看到這種 MOD。只在進世界時核對一次：有人在遊戲開著時用指令重新載入那支原版檔，7 會回來，重開就好。 |
 | 和其他 MOD | 離線把真的 MOD 檔接到原版清單上（2026-12-26）：接回 Spongie's Clothing 18 組、ClothesBOX 17 組、Vanilla Outfits Expanded 8 組、Kuromi 7 組、Frockin Wiseguys 1 組，五個一起共 51 組。世界載入後才接、再自己重讀清單的 MOD（例如 School's Out - Clothes）也正確。 |
 | 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_JacketDistribution.lua` 就回到原版行為，不影響存檔。 |
+| 官方回報 | 不回報。原版自己的 14 組照樣抽得到，要有 MOD 在清單後面加東西才看得出錯；官方的回報版不收裝了 MOD 才碰得到的問題 |
 
 ### 驗證與退場
 
