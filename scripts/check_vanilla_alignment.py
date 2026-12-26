@@ -3299,15 +3299,27 @@ end
     {
         "name": "MDFX_LootSettingsSync（依賴：選項名稱、double、物件不換）",
         "class": "zombie.SandboxOptions",
-        "depends": [r"public static final zombie\.SandboxOptions instance;"] + [
+        "depends": [r"public static final zombie\.SandboxOptions instance;",
+                    r"public zombie\.SandboxOptions\$SandboxOption getOptionByName\(java\.lang\.String\);"] + [
             r"// String " + a[0].upper() + a[1:] + OP + "dconst_0" + OP + r"ldc2_w[^\n]*// double 4\.0d" + OP + r"ldc2_w[^\n]*" + OP
             + r"invokevirtual[^\n]*newDoubleOption:[^\n]*" + OP + r"putfield[^\n]*// Field " + a + ":" for a, b in LOOT_COPIES if b != "keyLootModifierD100"],
         "exithint": [r"ItemPickerJava\.InitSandboxLootSettings"],
     },
     {
-        "name": "MDFX_LootSettingsSync（依賴：OnTickEvenPaused 在世界更新之前）",
+        "name": "MDFX_LootSettingsSync（依賴：設定值是 double）",
+        "class": "zombie.config.DoubleConfigOption",
+        "depends": [r"public double getValue\(\);"],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（依賴：拿來轉成 float 的函式）",
+        "class": "zombie.core.math.PZMath",
+        "depends": [r"public static float clampFloat\(float, float, float\);"],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（依賴：OnTickEvenPaused 在暫停判斷和世界更新之前）",
         "class": "zombie.gameStates.IngameState",
-        "depends": [r"updateInternal\(\);" + N + r"// String OnTickEvenPaused" + N + r"// Method zombie/iso/IsoWorld\.update:\(\)V"],
+        "depends": [r"updateInternal\(\);" + N + r"// String OnTickEvenPaused" + N + r"putfield[^\n]*// Field paused:Z" + OP + "aload_0" + OP
+                    + r"getfield[^\n]*// Field paused:Z" + N + r"// Method zombie/iso/IsoWorld\.update:\(\)V"],
     },
     {
         "name": "MDFX_LootSettingsSync（缺陷：套用時只在管理員那一端重抄）",
@@ -3324,7 +3336,7 @@ end
         "name": "MDFX_JacketDistribution",
         "file": "media/lua/server/Items/ProceduralDistributions.lua",
         "crash": [
-            # :11352-11373 整張；最後一行多一個 7。轉紅＝官方改了清單，拿掉 7 就退場
+            # :11356-11374 整張；最後一行多一個 7。轉紅＝官方改了清單，拿掉 7 就退場
             LuaShape("""ClothingStorageAllJackets = { isShop = true, rolls = 4, items = {
                 "JacketLong_Random", 2, "JacketLong_Random", 2, "Jacket_Black", 1, "Jacket_Leather", 1, "Jacket_Leather_Punk", 0.1,
                 "Jacket_Shellsuit_Black", 4, "Jacket_Shellsuit_Blue", 4, "Jacket_Shellsuit_Green", 4, "Jacket_Shellsuit_Pink", 4,
@@ -3336,10 +3348,12 @@ end
         "name": "MDFX_JacketDistribution（缺陷：引擎兩格一組讀，型別不合就跳過）",
         "class": "zombie.inventory.ItemPickerJava",
         "crash": [
-            # ItemPickerJava.java:395-404
-            r"ItemPickerContainer ExtractContainersFromLua\([^\n]*\);" + N + r"KahluaTableImpl\.len:\(\)I" + N + "iconst_1" + N + r"// class java/lang/String" + N
+            # ItemPickerJava.java:395-417：配不成對就跳到迴圈尾端的 i += 2，再回到開頭的比較
+            r"ItemPickerContainer ExtractContainersFromLua\([^\n]*\);" + N + r"KahluaTableImpl\.len:\(\)I" + OP + r"istore\s+6" + OP + "iconst_0"
+            + OP + r"istore\s+7\s+(?P<top>\d+): iload\s+7" + OP + r"iload\s+6" + OP + "if_icmpge" + N + "iconst_1" + N + r"// class java/lang/String" + N
             + r"Type\.tryCastTo:" + N + "iconst_2" + N + r"// class java/lang/Double" + N + r"Type\.tryCastTo:" + N + r"astore\s+9" + OP + r"aload\s+8"
-            + OP + r"ifnull[^\n]*" + OP + r"aload\s+9" + OP + r"ifnonnull[^\n]*" + OP + "goto",
+            + OP + r"ifnull[^\n]*" + OP + r"aload\s+9" + OP + r"ifnonnull[^\n]*" + OP + r"goto\s+(?P<next>\d+)" + N
+            + r"\s(?P=next): iinc\s+7, 2" + OP + r"goto\s+(?P=top)\s",
         ],
     },
     {

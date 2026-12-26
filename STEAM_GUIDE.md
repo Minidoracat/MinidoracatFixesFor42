@@ -311,7 +311,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [h3]有些 MOD 的外套永遠不會出現[/h3]
 [list]
 [*] [b]症狀[/b]：MOD 把外套加進原版的共用外套清單（服裝店倉庫、百貨公司、當鋪用的那張），遊戲裡卻一件也沒有，也沒有錯誤訊息。單人和多人都會發生。
-[*] [b]修正後[/b]：照那個 MOD 設定的機率出現。原版外套的機率不變。
+[*] [b]修正後[/b]：照那個 MOD 設定的機率出現。原版外套設定的機率不變，但箱子放得下的東西有限，MOD 的外套多時會佔掉一些位子。
 [*] [b]哪些 MOD[/b]：例如 Spongie's Clothing、ClothesBOX、Vanilla Outfits Expanded。它們加進其他清單的衣服本來就會出現。
 [*] [b]已經生成的東西不變[/b]：要到還沒去過的地方，或等補貨。
 [/list]
@@ -457,7 +457,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
 [tr][td]物資稀有率[/td][td]伺服器[/td][td]MDFX_LootSettingsSync[/td][/tr]
-[tr][td]MOD 的外套[/td][td]伺服器、單人[/td][td]MDFX_JacketDistribution[/td][/tr]
+[tr][td]MOD 的外套[/td][td]伺服器、玩家、單人[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]MOD 設定[/td][td]玩家、單人[/td][td]MDFX_ModOptionsPersist[/td][/tr]
 [tr][td]電池充電器[/td][td]伺服器、玩家、單人[/td][td]MDFX_ChargerIdleGuard[/td][/tr]
 [tr][td]健康作弊[/td][td]伺服器[/td][td]MDFX_HealthCheatPermission denied[/td][/tr]
@@ -501,8 +501,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]：修正第一次生效。拿掉一件家具以前搬動留下的舊紀錄，家具本身不變。同一件家具搬過幾次就會看到，屬於正常。
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]：整理舊紀錄時出錯，這次照原版處理。家具照常搬好。
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
-[*] [b]MDFX_LootSettingsSync disabled[/b]：可能有其他 MOD 換掉了這一步。這次開機改回原版，改物資稀有率要重開才生效。
-[*] [b]MDFX_JacketDistribution removed a stray number[/b]：修正生效，每次進世界一行。後面的數字是接回了幾件 MOD 物品，沒有 MOD 加東西時是 0。
+[*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。
+[*] [b]MDFX_JacketDistribution removed a stray number[/b]：修正生效，進世界時一行。後面的數字是接回了幾件 MOD 物品，沒有 MOD 加東西時是 0。多人遊戲看伺服器那一行。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]：修正第一次生效。人物照車子的樓層找位置站。後面有 no free side 表示車子四邊都被擋住。

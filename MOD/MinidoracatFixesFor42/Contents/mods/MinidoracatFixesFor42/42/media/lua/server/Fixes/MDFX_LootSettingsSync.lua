@@ -27,8 +27,11 @@ InitSandboxLootSettings()。第一次一律和引擎正在用的比，所以開�
 
 【已知限制】
 - 收到設定到下一次更新（約 0.1 秒）之間生成的物品仍用舊倍率。
-- 別的 MOD 只改引擎的倍率、不改沙盒設定時，本補丁不會改回去；之後有人改到同一個類別的設定，就照設定重抄。
-- 重抄之後仍對不上（例如別的 MOD 換掉 InitSandboxLootSettings）就停用，不會一直重抄。
+- 別的 MOD 讓引擎的倍率和沙盒設定不同時（改設定、重抄、再把設定改回來），本補丁平常不會主動改回去；但開機後第一次核對、
+  或之後任何一類的設定變了，21 類會一起照沙盒設定重抄（引擎的重抄沒有單一類別的）。
+- 重抄之後仍對不上（例如別的 MOD 換掉 InitSandboxLootSettings）、或有設定值不是有效數字（別的 MOD 除以 0）就停用，
+  不會一直重抄。無效的值不會被抄進引擎。
+- 已經載入的車，鑰匙掉落率照載入當時的設定（BaseVehicle.java:439）。
 
 【診斷】
 第一次重抄記一行：類別、舊倍率、新設定，每次開機一行。停用時記一行。
@@ -56,10 +59,12 @@ local event = Events and Events.OnTickEvenPaused
 local picker = ItemPickerJava
 local ready = event and event.Add and picker and picker.InitSandboxLootSettings and picker.getLootModifierFromType
     and PZMath and PZMath.clampFloat and getSandboxOptions
+local sandbox = ready and getSandboxOptions()
+ready = sandbox and sandbox.getOptionByName
 local rows = {} -- { type, option＝沙盒選項物件（引擎不會換掉）, seen＝上次核對過、和引擎一致的設定值 }
 for i = 1, ready and #TYPES or 0 do
-    local option = getSandboxOptions():getOptionByName(OPTION[TYPES[i]] or (TYPES[i] .. "LootNew"))
-    if not (option and type(option:getValue()) == "number") then
+    local option = sandbox:getOptionByName(OPTION[TYPES[i]] or (TYPES[i] .. "LootNew"))
+    if not (option and option.getValue and type(option:getValue()) == "number") then
         ready = false
         break
     end
@@ -92,6 +97,16 @@ end
 function G.check()
     local kind, used, want = firstStale()
     if not kind then return end
+    for i = 1, #rows do
+        local r = rows[i]
+        local v = r.option:getValue()
+        if v ~= v then -- NaN：抄進引擎會讓那一類完全不出現
+            disabled = true
+            say("disabled: the " .. r.type .. " loot setting is not a valid number (another mod may have written it).")
+            return
+        end
+        r.seen = nil -- 重抄是 21 類一起，之後全部重新核對
+    end
     ItemPickerJava.InitSandboxLootSettings()
     G.synced = G.synced + 1
     local left, leftUsed, leftWant = firstStale()

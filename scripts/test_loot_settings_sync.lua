@@ -40,7 +40,7 @@ local function newWorld(o)
     MDFX_LootSettingsSync = nil
     local function addOption(name, value)
         local opt = { value = value }
-        function opt:getValue() W.reads = W.reads + 1; return self.value end
+        if o.noGetValue ~= name then function opt:getValue() W.reads = W.reads + 1; return self.value end end
         W.options[name] = opt
     end
     for _, name in pairs(ENGINE) do addOption(name, 0.6) end
@@ -82,8 +82,8 @@ local function newWorld(o)
     }
     if o.noPicker then ItemPickerJava[o.noPicker] = nil end
     local sandbox = {}
-    function sandbox:getOptionByName(name) return W.options[name] end
-    getSandboxOptions = not o.noSandbox and function() return sandbox end or nil
+    if not o.noByName then function sandbox:getOptionByName(name) return W.options[name] end end
+    getSandboxOptions = not o.noSandbox and function() return not o.nilSandbox and sandbox or nil end or nil
     if not o.missing and not o.noPicker then
         ItemPickerJava.InitSandboxLootSettings()
         W.inits = 0
@@ -140,10 +140,11 @@ local function runSuite(src, quiet)
     -- 2 引擎形狀不符：不安裝、印一行
     for _, c in ipairs({ { "noEvent", true }, { "noMath", true }, { "noSandbox", true },
         { "noPicker", "InitSandboxLootSettings" }, { "noPicker", "getLootModifierFromType" },
+        { "nilSandbox", true }, { "noByName", true }, { "noGetValue", "FoodLootNew" },
         { "missing", "ClothingLootNew" }, { "missing", "RecipeResourceLoot" }, { "notNumber", "ToolLootNew" } }) do
-        load({ [c[1]] = c[2] })
-        check("2 " .. c[1] .. " " .. tostring(c[2]) .. "：不安裝、印 NOT installed",
-            #W.handlers == 0 and #W.prints == 1 and printed("NOT installed") == 1, W.prints[1])
+        local loaded, why = pcall(load, { [c[1]] = c[2] })
+        check("2 " .. c[1] .. " " .. tostring(c[2]) .. "：不拋錯、不安裝、印 NOT installed" .. (loaded and "" or (" — " .. tostring(why))),
+            loaded and #W.handlers == 0 and #W.prints == 1 and printed("NOT installed") == 1, W.prints[1])
     end
 
     -- 3 只掛一次；正常開機不重抄、不印
@@ -280,6 +281,39 @@ local function runSuite(src, quiet)
     tick()
     check("16 呼叫的是當下那支", wrapped == 1 and aligned())
 
+    -- 18 重抄途中設定又被改回上次核對過的值（別的 MOD 包住 Init）：21 類全部重新核對，對不上就停用
+    load()
+    tick()
+    local real, n18 = ItemPickerJava.InitSandboxLootSettings, 0
+    ItemPickerJava.InitSandboxLootSettings = function() n18 = n18 + 1; real(); set("FoodLootNew", 0.6) end
+    set("FoodLootNew", 0)
+    tick(5)
+    check("18 重抄後設定被改回：只試一次、停用、不報成功", n18 == 1 and #W.prints == 1
+        and printed("disabled: Food loot still uses 0.0000 instead of 0.6000") == 1, n18 .. " " .. tostring(W.prints[1]))
+
+    -- 19 有一類的設定不是有效數字（NaN）：不抄進引擎、停用、記那一類；前面的類別同時有變也一樣
+    load()
+    tick()
+    set("FoodLootNew", 1)
+    set("RecipeResourceLoot", 0 / 0)
+    tick(5)
+    check("19 NaN：不重抄、停用、記一行", W.inits == 0 and W.used.RecipeResource == float(0.6) and #W.prints == 1
+        and printed("disabled: the RecipeResource loot setting is not a valid number") == 1, W.inits .. " " .. tostring(W.prints[1]))
+
+    -- 20 別的 MOD 讓引擎的倍率和設定不同：平常不改回去；別類的設定變了，一起照設定重抄
+    load()
+    tick()
+    W.used.Food = 3
+    tick(3)
+    check("20 引擎的倍率和設定不同：不主動改回去", W.inits == 0 and W.used.Food == 3 and #W.prints == 0, W.inits)
+    set("ToolLootNew", 1)
+    tick()
+    check("20 別類的設定變了：21 類一起照設定", W.inits == 1 and aligned(), W.inits)
+    load()
+    W.used.Food = 3
+    tick()
+    check("20 開機後第一次核對：照設定", W.inits == 1 and aligned(), W.inits)
+
     -- 17 出錯：不外洩、停用、記一行
     load()
     tick()
@@ -299,14 +333,19 @@ local MUTANTS = {
     { name = "形狀檢查不看 Init", subs = { { " and picker.InitSandboxLootSettings and", " and" } } },
     { name = "形狀檢查不看 getLootModifierFromType", subs = { { " and picker.getLootModifierFromType\n", "\n" } } },
     { name = "形狀檢查不看 PZMath", subs = { { " and PZMath and PZMath.clampFloat and", " and" } } },
-    { name = "形狀檢查不看選項在不在", subs = { { "if not (option and type(option:getValue()) == \"number\") then", "if option and type(option:getValue()) ~= \"number\" then" } } },
-    { name = "形狀檢查不看選項型別", subs = { { "if not (option and type(option:getValue()) == \"number\") then", "if not option then" } } },
+    { name = "形狀檢查不看沙盒是不是 nil", subs = { { "ready = sandbox and sandbox.getOptionByName", "ready = ready and sandbox.getOptionByName" } } },
+    { name = "形狀檢查不看 getOptionByName", subs = { { "ready = sandbox and sandbox.getOptionByName", "ready = sandbox" } } },
+    { name = "形狀檢查不看選項在不在", subs = { { "if not (option and option.getValue and ", "if not (option.getValue and " } } },
+    { name = "形狀檢查不看 getValue", subs = { { "if not (option and option.getValue and ", "if not (option and " } } },
+    { name = "形狀檢查不看選項型別", subs = { { " and type(option:getValue()) == \"number\") then", ") then" } } },
+    { name = "重抄後只核對有變的", subs = { { "        r.seen = nil -- 重抄是 21 類一起，之後全部重新核對\n", "" } } },
+    { name = "不擋 NaN", subs = { { "if v ~= v then", "if false then" } } },
+    { name = "NaN 不停用", subs = { { "            disabled = true\n            say(\"disabled: the \"", "            say(\"disabled: the \"" } } },
     { name = "漏掉一個類別", subs = { { "\"Material\", ", "" } } },
     { name = "類別名拼錯（會落到 Other）", subs = { { "used = ItemPickerJava.getLootModifierFromType(r.type)", "used = ItemPickerJava.getLootModifierFromType(r.type == \"Key\" and \"Keys\" or r.type)" } } },
     { name = "讀 SandboxVars", subs = { { "local want = r.option:getValue()", "local want = SandboxVars[OPTION[r.type] or (r.type .. \"LootNew\")]" } } },
     { name = "第一次只記住不比", subs = { { "if want ~= r.seen then", "if r.seen == nil then r.seen = want elseif want ~= r.seen then" } } },
     { name = "不記核對過的值（每次都問引擎）", subs = { { "            r.seen = want\n", "" } } },
-    { name = "比之前就記", subs = { { "            local used = ", "            r.seen = want\n            local used = " } } },
     { name = "不轉 float", subs = { { "PZMath.clampFloat(want, want, want)", "want" } } },
     { name = "夾在 0～4", subs = { { "PZMath.clampFloat(want, want, want)", "PZMath.clampFloat(want, 0, 4)" } } },
     { name = "固定容差", subs = { { "if used ~= PZMath.clampFloat(want, want, want) then", "if math.abs(used - want) > 1e-6 then" } } },

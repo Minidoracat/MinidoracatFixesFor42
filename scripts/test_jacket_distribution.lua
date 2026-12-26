@@ -174,6 +174,11 @@ local function runSuite(src, quiet)
     untouched("多出來的是 8", function(t) t[29] = 8 end)
     untouched("前面不是那件外套", function(t) t[27] = "Jacket_Other" end)
     untouched("開頭就不是名稱", function(t) table.insert(t, 1, 7) end)
+    -- 遊戲的 # 是二分找的，兩種都只數到 29（KahluaUtil.len）；標準 Lua 數第一種是 31、第二種是 29
+    for _, at in ipairs({ 31, 40 }) do
+        untouched("後面跳過幾格才有內容（第 " .. at .. " 格）", function(t) t[at] = 5 end)
+        check("9 第 29、" .. at .. " 格都還在", jackets().items[29] == 7 and jackets().items[at] == 5)
+    end
 
     -- 10 別張清單不碰
     load()
@@ -190,17 +195,32 @@ local function runSuite(src, quiet)
     end
     check("10 其他清單不變", same and next(copy) ~= nil)
 
-    -- 11 整張清單被 MOD 拿掉或換成別的形狀：不外洩、印一行
+    -- 11 整張清單被 MOD 拿掉或換成別的形狀：不拋錯（引擎在 pcall 裡也會印錯誤堆疊、加錯誤數）、印一行
     for label, change in pairs({
+        ["沒有 list"] = function() ProceduralDistributions.list = nil end,
         ["沒有這張清單"] = function() ProceduralDistributions.list.ClothingStorageAllJackets = nil end,
         ["沒有 items"] = function() jackets().items = nil end,
         ["沒有 ProceduralDistributions"] = function() ProceduralDistributions = nil end,
     }) do
         load()
         change()
-        local ok = pcall(fire)
-        check("11 " .. label .. "：不外洩、印一行 NOT installed", ok and #prints == 1 and printed("NOT installed") == 1, prints[1])
+        local thrown, realPcall = 0, pcall
+        pcall = function(f, ...)
+            local ok, err = realPcall(f, ...)
+            if not ok then thrown = thrown + 1 end
+            return ok, err
+        end
+        local ok = realPcall(fire)
+        pcall = realPcall
+        check("11 " .. label .. "：不拋錯、印一行 NOT installed", ok and thrown == 0 and #prints == 1 and printed("NOT installed") == 1, prints[1])
     end
+
+    -- 12 想不到的錯：不外洩、印一行
+    load()
+    setmetatable(jackets(), { __index = function() error("boom") end })
+    jackets().items = nil
+    local ok12 = pcall(fire)
+    check("12 想不到的錯：不外洩、印一行 NOT installed", ok12 and #prints == 1 and printed("NOT installed") == 1 and printed("boom") == 1, prints[1])
 
     return checks, failures
 end
@@ -211,8 +231,11 @@ local MUTANTS = {
     { name = "載入時就動", subs = { { "event.Add(function()", "align()\nevent.Add(function()" } } },
     { name = "不看是不是 7", subs = { { "items[at] ~= 7 or ", "" } } },
     { name = "不看前面是哪一件", subs = { { "items[at - 2] ~= \"Jacket_WhiteTINT\" or ", "" } } },
-    { name = "不看後面配不配得起來", subs = { { " or firstBroken(items, at + 1) then", " then" } } },
-    { name = "只看後面有沒有名稱", subs = { { " or firstBroken(items, at + 1) then", " or type(items[at + 2]) == \"string\" then" } } },
+    { name = "不看後面配不配得起來", subs = { { " or firstBroken(items, at + 1) or", " or" } } },
+    { name = "只看後面有沒有名稱", subs = { { " or firstBroken(items, at + 1) or", " or type(items[at + 2]) == \"string\" or" } } },
+    { name = "不看後面有沒有跳過一格", subs = { { " or hasGap(items) then", " then" } } },
+    { name = "不先看清單在不在", subs = { { "    if type(items) ~= \"table\" then\n", "    if false then\n" } } },
+    { name = "不看 list 在不在", subs = { { "local jackets = lists and lists.ClothingStorageAllJackets", "local jackets = lists.ClothingStorageAllJackets" } } },
     { name = "成對判斷不看權重", subs = { { " or type(items[i + 1]) ~= \"number\" then return i end", " then return i end" } } },
     { name = "成對判斷不看名稱", subs = { { "if type(items[i]) ~= \"string\" or type(items[i + 1]) ~= \"number\" then return i end", "if type(items[i + 1]) ~= \"number\" then return i end" } } },
     { name = "固定刪第 29 格", subs = { { "    table.remove(items, at)\n", "    table.remove(items, 29)\n" } } },

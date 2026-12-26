@@ -20,13 +20,14 @@ MDFX_JacketDistribution — 一張共用的外套清單多了一個數字，別�
 
 【零行為差異】
 - 清單已經對齊（官方修好、別的 MOD 已經拿掉）就什麼都不做。
-- 原版 14 組的名稱、權重、順序和擲骰次數不變；引擎每組各自擲骰，機率也不變。
-- 和原版不同：MOD 接在這張清單後面的物品從不出現變成照它寫的權重出現。箱子放滿就不再放，所以 MOD 物品多時，
-  會和原版外套搶位子（和其他正常的清單一樣）。
+- 原版 14 組的名稱、權重、順序和設定的輪數不變，引擎每組各自擲骰。
+- 和原版不同：MOD 接在這張清單後面的物品從不出現變成照它寫的權重出現。抽中的東西箱子放不下、或那種容器不收時
+  （衣架只收衣物，ItemContainer.java:284），引擎整個停止再抽（ItemPickerJava.java:1039-1042），所以 MOD 物品多時會佔掉一些原版外套的位子（和其他正常的清單一樣）。
 
 【已知限制】
 - 有 MOD 接的東西自己就配不成對時，整張不動（和原版一樣），並記一行。
 - 在本補丁之後才執行、又不核對內容就刪固定第 29 格的 MOD 會刪錯；目前沒看到這種 MOD。
+- 只在進世界時核對一次。有人在遊戲開著時用指令重新載入那支原版檔，7 會回來，重開就好。
 
 【診斷】
 拿掉時記一行：位置、後面接回幾組。清單不是認得的樣子時記一行 NOT installed。
@@ -59,11 +60,24 @@ local function firstBroken(items, i)
     end
 end
 
+-- 後面有跳過一格的內容：# 只數到空格之前，看不到後面那些
+local function hasGap(items)
+    for k in pairs(items) do
+        if type(k) == "number" and k > #items then return true end
+    end
+end
+
 local function align()
-    local items = ProceduralDistributions.list.ClothingStorageAllJackets.items
+    local lists = ProceduralDistributions and ProceduralDistributions.list
+    local jackets = lists and lists.ClothingStorageAllJackets
+    local items = jackets and jackets.items
+    if type(items) ~= "table" then
+        say("NOT installed: there is no ClothingStorageAllJackets item list (vanilla or another mod changed it); re-check docs/fixes.md.")
+        return
+    end
     local at = firstBroken(items, 1)
     if not at then return end
-    if items[at] ~= 7 or items[at - 2] ~= "Jacket_WhiteTINT" or firstBroken(items, at + 1) then
+    if items[at] ~= 7 or items[at - 2] ~= "Jacket_WhiteTINT" or firstBroken(items, at + 1) or hasGap(items) then
         say("NOT installed: the ClothingStorageAllJackets list has an unknown shape at entry " .. at
             .. " (vanilla or another mod changed it); re-check docs/fixes.md.")
         return

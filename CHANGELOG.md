@@ -15,7 +15,8 @@
 
 - **有些 MOD 加的外套，在服裝店倉庫、百貨公司和當鋪永遠不出現**：現在會照那個 MOD 設定的機率出現。單人與多人都生效，多人只要伺服器更新並重新啟動。
     - 例如 Spongie's Clothing、ClothesBOX、Vanilla Outfits Expanded 加進共用外套清單的衣服。
-    - 原版外套的機率不變，已經生成的箱子也不變。
+    - 原版外套設定的機率不變。箱子放得下的東西有限，MOD 的外套多時會佔掉一些位子。
+    - 已經生成的箱子不變。
 
   > 技術要點：新增 `MDFX_JacketDistribution`。原版 `ProceduralDistributions.list.ClothingStorageAllJackets` 最後一行多寫一個 7。
   > 引擎兩格一組地讀，接在後面的每一組都錯開一格、全部被丟掉。現在引擎讀清單之前先核對，確定是那個 7 才拿掉。
