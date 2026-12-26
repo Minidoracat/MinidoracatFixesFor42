@@ -2170,6 +2170,47 @@ FIXES = [
         ],
         "exithint": [r"modData\.modData\s*=\s*nil"],
     },
+    {
+        "name": "MDFX_MoveableNestGuard（顏色：撿起時存成 Java 物件，放下時只認那個物件）",
+        "file": "media/lua/shared/Moveables/ISMoveableSpriteProps.lua",
+        "crash": [
+            # 撿起（:1311）與放下（:1356-1357）。行變了＝官方可能已經改存成存得進檔的形式，重跑 E2E painted-move 對照組
+            LuaShape("_table.color = _object:getCustomColor()"),
+            LuaShape("""if type(modData.color) == "userdata" then
+                obj:setCustomColor(modData.color)"""),
+        ],
+        "depends": [
+            # 包裝目標與參數順序（:1335），以及唯一的呼叫點（:2397-2399，在送給其他玩家之前）
+            LuaShape("function ISMoveableSpriteProps:restoreThumpableParameters(modData, obj)"),
+            LuaShape("""if _item:hasModData() then
+                self:restoreThumpableParameters(_item:getModData(), obj)"""),
+        ],
+    },
+    {
+        "name": "MDFX_MoveableNestGuard（顏色：物品資料存檔時略過 Java 物件）",
+        "class": "se.krka.kahlua.j2se.KahluaTableImpl",
+        "crash": [
+            # getValueByte（KahluaTableImpl.java:408-418）只認字串、數字、布林與表，其餘回 -1、不寫進檔
+            r"private static byte getValueByte\(java\.lang\.Object\);\s+Code:\s+"
+            r"\d+: aload_0\s+\d+: instanceof\s+#\d+\s+// class java/lang/String\s(?:(?!\n  \S)(?!instanceof)[\s\S])*"
+            r"instanceof\s+#\d+\s+// class java/lang/Double\s(?:(?!\n  \S)(?!instanceof)[\s\S])*"
+            r"instanceof\s+#\d+\s+// class java/lang/Boolean\s(?:(?!\n  \S)(?!instanceof)[\s\S])*"
+            r"instanceof\s+#\d+\s+// class se/krka/kahlua/j2se/KahluaTableImpl\s(?:(?!\n  \S)(?!instanceof)[\s\S])*?iconst_m1\s+\d+: ireturn",
+        ],
+    },
+    {
+        "name": "MDFX_MoveableNestGuard（顏色：讀寫用的四個色值）",
+        "class": "zombie.iso.IsoObject",
+        "depends": [
+            r"public zombie\.core\.textures\.ColorInfo getCustomColor\(\);",
+            r"public void setCustomColor\(float, float, float, float\);",
+        ],
+    },
+    {
+        "name": "MDFX_MoveableNestGuard（顏色：從 Lua 讀四個色值）",
+        "class": "zombie.core.textures.ColorInfo",
+        "depends": [r"public float getR\(\);", r"public float getG\(\);", r"public float getB\(\);", r"public float getA\(\);"],
+    },
     # ── MDFX_StaleWornGuard：放到地上（或別的容器）的物品還留在穿戴清單，伺服器定期拿掉 ─────────────
     {
         "name": "MDFX_StaleWornGuard（成因：伺服器放下物品時不碰穿戴）",
