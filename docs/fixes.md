@@ -10,8 +10,8 @@ Steam 108600 public build 27379912（42.23.0，revision `bda9fe80f6`，jar SHA-2
 
 | 修復 | 原版改動與處置 | 依據（42.23.0） |
 |---|---|---|
-| `MDFX_ReloadSpeedGuard` | 三處缺值檢查官方已補，兩條退場條件都成立；守衛包原函式、原版不再拋錯時完全透傳。是否標成已退場（五處同步）待決定，這版保留現役。 | `ISReloadWeaponAction.lua:95,100,102` |
-| `MDFX_ClothingExtraGuard` | `complete()` 入口已先呼叫 `isValid()`（同款 nil 判準），退場條件成立；守衛在 `self.item` 為 nil 時先回 false，結果與原版相同、只多一行診斷。處置同上。 | `ISClothingExtraAction.lua:5-6,83,139-144` |
+| `MDFX_ReloadSpeedGuard` | 三處缺值檢查官方已補，兩條退場條件都成立，**已退場**（使用者 2026-12-27 裁定）。守衛先呼叫原函式，原版不再拋錯時完全透傳，檔案保留為 regression 保險。 | `ISReloadWeaponAction.lua:95,100,102` |
+| `MDFX_ClothingExtraGuard` | `complete()` 入口已先呼叫 `isValid()`（同款 nil 判準），退場條件成立，**已退場**（同上）。守衛在 `self.item` 為 nil 時先回 false，結果與原版相同、只多一行診斷。 | `ISClothingExtraAction.lua:5-6,83,139-144` |
 | `MDFX_DeathSync`、`MDFX_SleepThermoGuard`、`MDFX_StaleFallGuard` | 伺服器玩家清單改以 `List` 宣告，仍建立 `ArrayList`；存活時數更新與 Lua 取得線上玩家的路徑都在，保留修正。 | `GameTime.java:533-537`、`GameServer.java:3477-3496`、`LuaManager.java:4584-4588` |
 | `MDFX_StaleWornGuard` | 仍在地上或容器裡的物品不再一律移出更新清單，重複登記會去重。伺服器現在只傳給該位置的相關連線，不再廣播給所有人。保留原版同步路徑，正式版要測離開後再靠近。 | `IsoGameCharacter.java:3482-3522`、`InventoryItem.java:5067-5086`、`IsoCell.java:717-724`、`IsoPlayer.java:8752-8756`、`INetworkPacket.java:174-190` |
 | `MDFX_VehicleActionGuard` | 抽油選單可指定容器與清單，動作多兩個卸下旗標。原有欄位、油管與走到車旁的條件仍在，保留檢查。 | `ISVehiclePartMenu.lua:270-290`、`ISTakeGasolineFromVehicle.lua:95-102,165-180` |
@@ -257,9 +257,9 @@ Vanilla Foods Expanded 只加部位。
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `shared/Fixes/MDFX_ReloadSpeedGuard.lua` |
-| 影響版本 | 形狀一（手持非槍械）Build 42.20.4 起；形狀二（穿 `RELOAD_FAST_MAGAZINES` 裝備、沒穿彈藥背帶）Build 42.22.0 起，42.22.2 仍在 |
+| 影響版本 | 形狀一（手持非槍械）Build 42.20.4 起；形狀二（穿 `RELOAD_FAST_MAGAZINES` 裝備、沒穿彈藥背帶）Build 42.22.0 起，42.22.2 仍在。兩種 42.23.0 都已由官方修正 |
 | 端 | shared（server／client／單人同一段程式碼同一爆點，三端都保護） |
-| 狀態 | **現役** |
+| 狀態 | **已退場**（42.23.0 官方補上三處缺值檢查；補丁先呼叫原版、原版沒出錯就不介入，保留為 regression 保險） |
 
 ### 症狀
 
@@ -401,6 +401,10 @@ log 出現一行 `[MinidoracatFixes] setReloadSpeed crashed ... fallback`。
 形狀二：官方在 :100／:102 對 `strap` 判 nil（exithint：`strap and strap:getClothingItemName()`）。
 兩種都修好才移出；只修一種時，把那一種的辨識拿掉。
 
+42.23.0 兩種都已達成：`ISReloadWeaponAction.lua:95` 先看 `gun.getMagazineType` 在不在，`:100`／`:102` 先看 `strap` 是不是 nil。
+官方修好後，手持手電筒＋穿彈藥背帶對彈匣裝子彈會拿到背帶的 1.15 倍加成（`:102`、`:107`；0.8 變成 0.92），以前拋錯後補丁算的是沒有加成的 0.8。
+`check_vanilla_alignment.py` 改登記「官方修正仍在」的 3 條 retired 指紋，官方拿掉時會提醒。
+
 ---
 
 ## MDFX_PetAnimalGuard — 撫摸動作 server 端解析不到動物
@@ -512,7 +516,7 @@ exithint）。
 | MDFX_WorldObjectCheckWeapon | `MDFX_WorldObjectCheckWeapon.lua` | 全域 `ISWorldObjectContextMenu` 在 server 上是 nil；`ISDestroyStuffAction.lua:312`、`ISPickUpGroundCoverItem.lua:35`、`ISRemoveBush.lua:79` 無條件呼叫 `checkWeapon` | 20–140 次/天（最大單項） | 工具最後一擊用壞時動作沒收尾、壞工具不卸裝 | **42.21 已退場**：官方把 `checkWeapon` 搬成 `shared/Items/ItemUtils.lua` 的 `ItemUtils.checkWeapon`，三個呼叫點改呼叫它；偵測到就不安裝 | `test_world_object_check_weapon.lua`（37 項） |
 | MDFX_MilkAnimalGuard | `MDFX_MilkAnimalGuard.lua` | `ISMilkAnimal.lua:70`（同形狀另有 `:92`、`stress():41`） | 爆發日 50–320 次 | 擠奶動畫演完、桶子沒有奶 | 判準改成「桶子存在**且**有流體容器」並修掉 `:41` | `test_milk_animal_guard.lua`（43 項） |
 | MDFX_ConsolidateDrainableGuard | `MDFX_ConsolidateDrainableGuard.lua` | `ISConsolidateDrainable.lua:33` 扣來源、`:35` 目的物缺 `setUsedDelta` | 12 次/3 天 | **部分更新**：液體憑空消失、client 與 server 量不一致（本批唯一資產風險） | `:33` 之前驗兩邊型別，或 `setUsedDelta` 提到 `InventoryItem` 基類 | `test_consolidate_drainable_guard.lua`（58 項；`--mutants` 14 個） |
-| MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | `complete()` 入口補上 `isValid:6` 同款 nil guard | `test_clothing_extra_guard.lua`（26 項） |
+| MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | **42.23.0 已退場**：官方讓 `complete()` 先呼叫 `isValid()`（`:139-140`），`createItemNew` 也先判 nil（`:83`）；衣物不在時補丁回同樣的 false，保留為 regression 保險 | `test_clothing_extra_guard.lua`（26 項） |
 | MDFX_MoveablesActionGuard | `MDFX_MoveablesActionGuard.lua` | `ISMoveablesAction.lua:308`（`place` 模式 `item` 為 nil） | 16 次/3 天 | 無——引擎本來就當「動作被拒」（`NetTimedAction.java:159-163`），只有 log 噪音 | `:308` 之前檢查 `item` | `test_moveables_action_guard.lua`（28 項） |
 | MDFX_LockDoorsGuard | `MDFX_LockDoorsGuard.lua` | `ISLockDoors.lua:46` 對 `VehiclePart` 做 `..` | 2 次/8 天 | 車門只鎖到一半（邊走邊寫留下部分更新） | `:46` 的 `part` 包上 `tostring`（像 `:42`） | `test_lock_doors_guard.lua`（47 項；`--mutants` 22 個） |
 

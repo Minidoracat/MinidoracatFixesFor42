@@ -23,12 +23,12 @@ TimedAction／多人同步修復）的分工是**發佈管道**，不是端別�
 |------|----|------|
 | `MDFX_ButcherMeatRatio` | server | 屠宰某些動物屍體（modData 缺 `meatRatio`，多為動物 MOD 產物）時 `ButcheringUtil.lua:70` 串接 nil 拋錯，連鎖 NetTimedAction NPE；玩家花完整段動作一塊肉都拿不到，該動物永遠屠宰不了 |
 | `MDFX_ButcherYieldCap` | server（多人伺服器與單人） | 屠宰體型大、肉量基因又高的動物時，給的件數比抽到的多：`giveMeatModified` 每一級照「件數 × 品質機率」給，機率（`getPartChance`，基本機率 × 體型 × 肉量基因 × 屠宰等級）沒有上限，超過 100% 就多給。過了產期的懷孕動物死後，死胎體型是「懷孕天數 ÷ 孕期 ÷ 2」，也沒有上限。機率最多算 100%、比例最多算 1；每一級都沒超過 100% 時和原版逐件相同，不加肉量上限 |
-| `MDFX_ReloadSpeedGuard` | shared | 手持非槍械物品＋穿彈藥背帶（或 RELOAD_FAST 裝備）對彈匣裝彈，`ISReloadWeaponAction.lua:95` 對非武器呼叫 `getMagazineType` 拋錯；42.22 起穿肩掛槍套、胸掛或愛麗絲揹帶、沒穿彈藥背帶時，裝填左輪、散彈槍等不吃彈匣的槍，`:100`／`:102` 對 nil 的背帶取值拋錯。兩種都讓裝彈流程沒開始就中斷，「按了沒反應」 |
+| `MDFX_ReloadSpeedGuard` | shared | **已退場**（42.23 官方補上三處缺值檢查；補丁先呼叫原版、原版沒出錯就不介入，保留為 regression 保險）。42.20～42.22：手持非槍械物品＋穿彈藥背帶（或 RELOAD_FAST 裝備）對彈匣裝彈，`ISReloadWeaponAction.lua:95` 對非武器呼叫 `getMagazineType` 拋錯；42.22 起穿肩掛槍套、胸掛或愛麗絲揹帶、沒穿彈藥背帶時，裝填左輪、散彈槍等不吃彈匣的槍，`:100`／`:102` 對 nil 的背帶取值拋錯。兩種都讓裝彈流程沒開始就中斷，「按了沒反應」 |
 | `MDFX_PetAnimalGuard` | server | 撫摸動作送到伺服器時動物已死亡／卸載，3 秒後 `ISPetAnimal.lua:88` 對 nil 拋錯；比照 vanilla 自家寫法乾淨結束動作 |
 | `MDFX_WorldObjectCheckWeapon` | server | **已退場**（42.21 官方把 `checkWeapon` 搬到 shared 的 `ItemUtils.checkWeapon`；補丁偵測到就不安裝，保留為 regression 保險）。42.20.4：工具在最後一擊剛好用壞時，`ISWorldObjectContextMenu.checkWeapon` 在 dedicated server 上不存在，`ISDestroyStuffAction.lua:312`／`ISPickUpGroundCoverItem.lua:35`／`ISRemoveBush.lua:79` 拋錯；動作沒收尾、壞工具不卸裝 |
 | `MDFX_MilkAnimalGuard` | server | 桶子已不是流體容器時 `ISMilkAnimal.lua:70` 對 nil 解參考；擠奶動畫演完、桶子沒有奶 |
 | `MDFX_ConsolidateDrainableGuard` | server | `ISConsolidateDrainable.lua:33/35` 先扣來源再填目的物、中間不驗型別；目的物缺 `setUsedDelta` 時形成部分更新（液體憑空消失）。在扣來源之前中止，伺服器記一行兩邊的物品類型（每種組合一行，每次開機最多 8 種） |
-| `MDFX_ClothingExtraGuard` | server | `ISClothingExtraAction:complete` 缺 `isValid:6` 那道 nil guard，`:67` 對 nil 衣物解參考 |
+| `MDFX_ClothingExtraGuard` | server | **已退場**（42.23 官方讓 `complete()` 先檢查 `isValid()`；衣物不在時補丁回同樣的 false，保留為 regression 保險）。42.20～42.22：`ISClothingExtraAction:complete` 缺 `isValid:6` 那道 nil guard，`:67` 對 nil 衣物解參考 |
 | `MDFX_MoveablesActionGuard` | server | `ISMoveablesAction.lua:308` 在 `place` 模式對 nil 物品解參考；只有 log 噪音（引擎本來就當動作被拒） |
 | `MDFX_LockDoorsGuard` | server | `ISLockDoors.lua:46` 對 `VehiclePart` 做 `..` 拋錯，且上鎖迴圈邊走邊寫；車門只鎖到一半。`42.22.2-0.28.0` 起多人伺服器另照原版選單檢查角色坐在這台車上，不符的拒絕、一扇門都不動，每次拒絕在伺服器記一行（額度同 `MDFX_TakeEnginePartsGuard`） |
 | `MDFX_GiveWaterAnimalGuard` | server | 餵水動作送到伺服器時找不到那隻動物或玩家的水容器（`self.animal`／`self.item` 為 nil）：原版伺服器時長 -1、每 400 ms 模擬一次事件，`ISGiveWaterToAnimal.lua:85`／`:86` 每次都拋錯，動作停不下來（最久 30 分鐘；水容器 nil 時還會白白把動物餵到不渴）。改成結束並拒絕動作，每個動作在伺服器記一行玩家與位置供追查（每次開機最多 20 行） |

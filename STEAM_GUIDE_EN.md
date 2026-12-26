@@ -71,13 +71,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]To unload[/b]: drive until the back of the trailer is over land. Everywhere else works as in vanilla.
 [*] [b]Who needs to update[/b]: in multiplayer it takes effect once the server has updated and restarted. If players update too, it is blocked as soon as the action starts.
 [/list]
-=== 🧰 Items: reloading, combining, clothing, bags and recipes
-[h3]Reloading does nothing[/h3]
-[list]
-[*] [b]Non-firearm in hand[/b]: holding something like a flashlight while wearing a bandolier (or gear with the fast-reload tag), loading rounds into a magazine does nothing.
-[*] [b]Shoulder holster, chest rig or ALICE belt[/b]: without a bandolier, revolvers, shotguns, bolt-action rifles and other guns without a magazine can't be loaded at all.
-[*] [b]After the fix[/b]: both load, at the speed of vanilla's formula without the bandolier bonus (vanilla gives no bonus in either case).
-[/list]
+=== 🧰 Items: combining, placing furniture, bags and recipes
 [h3]Uses vanish when you combine two items of the same type[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, you combine two partly used items of the same type from the right-click menu. One loses uses, but the other gains none.
@@ -86,10 +80,10 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Ordinary pouring is not included[/b]: moving water from one container to another isn't part of this fix.
 [*] [b]For admins[/b]: when it stops a combine, the log shows both item types.
 [/list]
-[h3]Server error when the clothing or furniture item is already gone[/h3]
+[h3]Server error when the furniture you place is already gone[/h3]
 [list]
-[*] [b]Symptom[/b]: in multiplayer, when you change clothes or place furniture and the item was already dropped, used up or out of sync range, the server logs an error.
-[*] [b]After the fix[/b]: the action simply ends and no longer floods the log. As in vanilla, nothing is worn or placed.
+[*] [b]Symptom[/b]: in multiplayer, when you place furniture and the item was already dropped, used up or out of sync range, the server logs an error.
+[*] [b]After the fix[/b]: the action simply ends and no longer floods the log. As in vanilla, nothing is placed.
 [/list]
 [h3]A worn bag or clothing item placed on the ground still shows on your character[/h3]
 [list]
@@ -425,9 +419,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]Chicken into a full hen house[/td][td]Server, SP[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
-[tr][td]Reloading[/td][td]Server, players, SP[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
-[tr][td]Changing clothes[/td][td]Server[/td][td]MDFX_ClothingExtraGuard[/td][/tr]
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]Placed bag still worn[/td][td]Server, SP[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]Bag used up by a recipe[/td][td]Server, SP[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
@@ -604,6 +596,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [list]
 [*] [b]Fixed officially (Build 42.21)[/b]: actions stuck when a tool breaks on its last swing, and players near a player-built house kicked to the main menu after it was changed. The check for the second one is still there; search the log for MDFX_StaleRoomGuard.
 [*] [b]Fixed officially (Build 42.22)[/b]: being kicked to the main menu when leaving a hen house.
+[*] [b]Fixed officially (Build 42.23)[/b]: reloading that did nothing with a flashlight in hand and a bandolier on, or with a shoulder holster and no bandolier; and a server error when the clothing you were changing was already gone. Both checks are still there; search the log for MDFX_ReloadSpeedGuard and MDFX_ClothingExtraGuard.
 [*] [b]Removed, no longer maintained[/b]: animal corpses that couldn't go on a trailer, and debris of multi-tile furniture.
 [/list]
 === 💬 Reporting

@@ -6,7 +6,6 @@
 
   crash    爆點行還在且形狀未變 → 修復仍有必要；行變了 → 人工重新核對
   depends  修復依賴的欄位、呼叫或流程；改變時需重新判讀，不一定會拒裝
-  guarded  本版已核對的官方防護，缺任一條就報 CHANGED；不自動撤掉舊版補丁
   formula  fallback 複製的公式係數行（只有 MDFX_ReloadSpeedGuard 有）；
            變了 → fallback 公式要跟著更新
   exithint vanilla 出現自帶防護的跡象 → 提示評估退場（人工確認，不自動判定）
@@ -282,9 +281,10 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_ReloadSpeedGuard",
+        # 42.23.0 已退場：官方補上三處缺值檢查；補丁先呼叫原版，公式只在官方撤回修正時才用得到
+        "name": "MDFX_ReloadSpeedGuard（已退場）",
         "file": "media/lua/shared/TimedActions/ISReloadWeaponAction.lua",
-        "guarded": [
+        "retired": [
             LuaShape("elseif gun.getMagazineType and gun:getMagazineType() then"),
             LuaShape('or strap and strap:getClothingItemName() == "AmmoStrap_Shells") then'),
             LuaShape('or strap and strap:getClothingItemName() == "AmmoStrap_Bullets") then'),
@@ -301,12 +301,6 @@ FIXES = [
             r"Perks\.Reloading\)\s*\*\s*0\.10(?!\d)",
             r"MoodleType\.PANIC\)\s*\*\s*0\.05(?!\d)",
             r"baseReloadSpeed\s*\*\s*0\.8(?!\d)",
-        ],
-        "exithint": [
-            # 官方若加了「手持物是否槍械」的檢查
-            r'instanceof\(gun,\s*"HandWeapon"\)',
-            # 官方若在 strap 取值前判 nil
-            r"strap\s+and\s+strap:getClothingItemName\(\)",
         ],
     },
     {
@@ -397,9 +391,10 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_ClothingExtraGuard",
+        # 42.23.0 已退場：官方讓 complete 先呼叫 isValid
+        "name": "MDFX_ClothingExtraGuard（已退場）",
         "file": "media/lua/shared/TimedActions/ISClothingExtraAction.lua",
-        "guarded": [
+        "retired": [
             LuaShape("function ISClothingExtraAction:createItemNew(item, newItem) if item == nil or newItem == nil then return nil end local visual = item:getVisual()"),
             LuaShape("function ISClothingExtraAction:complete() if not self:isValid() then return false end"),
             LuaShape("local newItem = self:createItem(self.item, self.extra) if newItem == nil then return false end"),
@@ -408,10 +403,6 @@ FIXES = [
             r"function\s+ISClothingExtraAction:complete\s*\(",
             # isValid 的同款判準，是本補丁抄的 vanilla 先例
             r"if not self\.item or self\.item:isBroken\(\) then return false end",
-        ],
-        "exithint": [
-            # 官方若把 isValid 的 nil guard 也補進 complete 入口
-            r"function ISClothingExtraAction:complete\(\)\s*\n\s*if not self\.item",
         ],
     },
     {
@@ -4877,15 +4868,9 @@ def main():
             with open(path, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read()
 
-        guarded = "guarded" in fix
-        for pat in fix.get("guarded" if guarded else "crash", ()):
+        for pat in fix.get("crash", ()):
             m = pat.search(content) if isinstance(pat, LuaShape) else re.search(pat, content)
-            if guarded and m:
-                print(f"  OK       原版防護仍在（:{line_of(content, m)}）— 待實機確認是否退場")
-            elif guarded:
-                print(f"  CHANGED  原版防護形狀已變：/{pat}/")
-                problems += 1
-            elif m:
+            if m:
                 print(f"  OK       爆點仍在（:{line_of(content, m)}）— 修復仍有必要")
             else:
                 print(f"  CHANGED  爆點形狀已變：/{pat}/")
@@ -4920,7 +4905,7 @@ def main():
                 print("           人工核對是否可讓本修復退場（見 docs/fixes.md 該節退場條件）")
 
         for pat in fix.get("retired", []):
-            m = re.search(pat, content)
+            m = pat.search(content) if isinstance(pat, LuaShape) else re.search(pat, content)
             if m:
                 print(f"  OK       官方修正仍在（:{line_of(content, m)}）— 這條原版問題不必再由補丁承接")
             else:

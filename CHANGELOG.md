@@ -22,6 +22,16 @@
   > 引擎兩格一組地讀，接在後面的每一組都錯開一格、全部被丟掉。現在引擎讀清單之前先核對，確定是那個 7 才拿掉。
   > 官方或別的 MOD 已經修好時不動。
 
+### 退場（Build 42.23 官方已修）
+
+- **裝彈沒反應、換裝時伺服器出錯，官方已經修好**：這兩項從修正清單拿掉，玩起來沒有差別，不用另外做什麼。
+    - 裝彈那項指的是手拿手電筒又穿彈藥背帶，或穿肩掛槍套、沒穿彈藥背帶時。
+    - 本 MOD 的檢查還留著，官方以後改壞了還接得住。
+
+  > 技術要點：`MDFX_ReloadSpeedGuard`、`MDFX_ClothingExtraGuard` 只改說明，程式沒動。
+  > 原版 42.23 的 `ISReloadWeaponAction.setReloadSpeed` 補上三處缺值檢查，`ISClothingExtraAction:complete` 改成先呼叫 `isValid`。
+  > `check_vanilla_alignment.py` 改成確認官方修正還在。
+
 ## [42.23.0-0.39.0] - 2026-12-26
 
 ### 修正

@@ -71,13 +71,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]怎麼卸[/b]：把車開到車尾在陸地上的地方再卸。其他位置照原版。
 [*] [b]誰要更新[/b]：多人遊戲在伺服器更新並重新啟動後生效。玩家也更新的話，一開始動作就會擋下。
 [/list]
-=== 🧰 物品：裝彈、合併耗材、換裝、背包與配方
-[h3]裝彈沒反應[/h3]
-[list]
-[*] [b]手拿非槍械[/b]：手上拿著手電筒這類物品，又穿著彈藥背帶（或帶快速裝填標籤的裝備）時，對彈匣裝子彈沒有反應。
-[*] [b]穿肩掛槍套、胸掛或愛麗絲揹帶[/b]：沒穿彈藥背帶時，左輪、散彈槍、栓動步槍等不用彈匣的槍一顆都裝不進去。
-[*] [b]修正後[/b]：兩種都裝得進去，速度用原版不含背帶加成的公式（原版在這兩種情況本來就不給加成）。
-[/list]
+=== 🧰 物品：合併耗材、擺家具、背包與配方
 [h3]合併同類耗材時，用量憑空消失[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲用右鍵選單把兩件同類耗材併在一起時，這一件的用量少了，另一件卻沒增加。
@@ -86,10 +80,10 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不包含一般的倒液體[/b]：把水倒進另一個容器這類動作不在這項修正裡。
 [*] [b]方便服主追查[/b]：停下時記錄檔印出兩件物品的類型。
 [/list]
-[h3]換裝或擺家具時物品已不在，伺服器出錯[/h3]
+[h3]擺家具時物品已不在，伺服器出錯[/h3]
 [list]
-[*] [b]症狀[/b]：多人遊戲換裝或擺家具時，那件物品已經被丟掉、用掉或離開同步範圍，伺服器留下錯誤訊息。
-[*] [b]修正後[/b]：動作直接結束，記錄檔不再被洗版。換不成、擺不成的結果和原版相同。
+[*] [b]症狀[/b]：多人遊戲擺家具時，那件家具已經被丟掉、用掉或離開同步範圍，伺服器留下錯誤訊息。
+[*] [b]修正後[/b]：動作直接結束，記錄檔不再被洗版。擺不成的結果和原版相同。
 [/list]
 [h3]把穿著的背包或衣物放到地上後，身上還畫著它[/h3]
 [list]
@@ -425,9 +419,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]撿蛋[/td][td]伺服器[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]放雞進滿的雞舍[/td][td]伺服器、單人[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
-[tr][td]裝彈[/td][td]伺服器、玩家、單人[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
-[tr][td]換裝[/td][td]伺服器[/td][td]MDFX_ClothingExtraGuard[/td][/tr]
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]放下穿著的背包[/td][td]伺服器、單人[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]配方用掉的袋子[/td][td]伺服器、單人[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
@@ -604,6 +596,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]官方已修好（Build 42.21）[/b]：工具在最後一擊用壞時動作卡住、拆改自建房屋後附近玩家被踢回主選單。後者的檢查還留著，記錄檔搜尋 MDFX_StaleRoomGuard。
 [*] [b]官方已修好（Build 42.22）[/b]：離開雞舍附近時被踢回主選單。
+[*] [b]官方已修好（Build 42.23）[/b]：手拿手電筒又穿彈藥背帶、或穿肩掛槍套沒穿彈藥背帶時裝彈沒反應，多人遊戲換裝時衣物已不在、伺服器出錯。兩項的檢查都還留著，記錄檔搜尋 MDFX_ReloadSpeedGuard、MDFX_ClothingExtraGuard。
 [*] [b]已移出、不再維護[/b]：動物屍體上不了拖車、多格家具殘骸清除。
 [/list]
 === 💬 回報方式

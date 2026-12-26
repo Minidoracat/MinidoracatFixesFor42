@@ -7,8 +7,6 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [h2]✨ What it fixes[/h2]
 [h3]What players notice[/h3]
 [list]
-[*] With a bandolier on and a flashlight in hand, you can't load rounds into a magazine
-[*] With a shoulder holster or chest rig but no bandolier, revolvers and shotguns can't be loaded
 [*] In multiplayer, combining two partly used items of the same type drains one without topping up the other
 [*] A recipe uses up a bag, and the items inside vanish with it
 [*] A bag you placed on the ground still shows on your back
@@ -46,7 +44,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] A vehicle parked on crops slows the server down (Server is too busy)
 [*] Server errors when an animal or egg is already gone during petting, watering, leashing or egg collecting
 [*] Server errors when butchering an animal corpse with incomplete data (no more errors, but still no meat)
-[*] Server errors when the clothing or furniture item is already gone
+[*] Server errors when the furniture item you place is already gone
 [*] Some vehicles lock only half their doors (now no door is touched)
 [*] Idle battery chargers slow down the server and players
 [*] The server re-sends unchanged crop data when players cross farmland
