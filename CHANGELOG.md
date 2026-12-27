@@ -18,11 +18,11 @@
     - 適用箱子、櫃台、層架、桌子、椅子。以前要走遠再回來或重新登入才看得到。
     - 在一樓漆家具，地板不會再變成奇怪的顏色。
     - 正在登入的人，可能要走遠再回來才看得到登入途中漆的顏色。
-    - 服主可以單獨關掉這一項：在伺服器的 `Zomboid/mod_storage/minidoracatfixesfor42/` 放一個空檔 `MDFX_PaintSync_off.txt`，重新啟動伺服器。
+    - 服主可以單獨關掉這一項，做法寫在指南。
 
   > 原因：伺服器送出顏色的那一則訊息，寫的格式和讀的格式不一樣，玩家的遊戲讀到的是亂碼。
   >
-  > 技術要點：新增 `MDFX_PaintSync`（玩家端）與 `MDFX_PaintSyncServer`（多人伺服器）。原版 `CustomColorPacket` 的樓層寫 4 個位元組、讀 1 個。伺服器在 `ISPaintAction.complete` 執行期間攔下 `transmitCustomColorToClients`，改用伺服器指令把自己存的圖塊與顏色送給兩軸各 120 格內的玩家；玩家端核對位置與圖塊後上色，指令順序顛倒、那一格還在載入都接得住。
+  > 技術要點：新增 `MDFX_PaintSync`（玩家端）與 `MDFX_PaintSyncServer`（多人伺服器）。原版 `CustomColorPacket` 的樓層寫 4 個位元組、讀 1 個。伺服器在 `ISPaintAction.complete` 執行期間攔下 `transmitCustomColorToClients`，改用伺服器指令把自己存的圖塊與顏色送給兩軸各 120 格內的玩家；玩家端核對位置與圖塊後上色，指令順序顛倒、那一格還在載入都接得住。停用：伺服器放空檔 `Zomboid/mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt`，重新啟動。
 
 ## [42.23.0-0.39.0] - 2026-12-26
 

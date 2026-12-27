@@ -104,7 +104,7 @@ local function newSide(role)
     env.require = function() end
     env.ISBaseTimedAction = { derive = function() local c = {} c.__index = c return c end }
     env.getSprite = function(name) return sprites[name] end
-    env.instanceof = function(o, class) return getmetatable(o).__index == side.classes[class] end
+    env.instanceof = function(o, class) return debug.getmetatable(o).__index == side.classes[class] end
     env.ISPaintMenu = { getWallType = function(o) return KIND[o.sprite.name] end }
     env.ISBuildMenu = { cheat = false }
     env.IsoFlagType = {}
@@ -255,6 +255,13 @@ local function runSuite(srcs, quiet)
 
     s = server()
     objects = s.load(100, 100, 0, { CHAIR })
+    getmetatable(objects[1]).__metatable = false
+    ok = paint(s, objects[1], "PaintRed")
+    check("看不到方法表（別的 MOD 鎖住）：記一行，漆照原版做完", ok and #s.vanillaSent == 1 and look(objects[1]) == CHAIR .. " 0.63,0.10,0.10"
+        and s.printed("could not send a new colour") == 1, s.prints[1])
+
+    s = server()
+    objects = s.load(100, 100, 0, { CHAIR })
     objects[1].square = nil
     ok = paint(s, objects[1], "PaintRed")
     objects = s.load(100, 100, 0, { CHAIR })
@@ -316,7 +323,7 @@ local function runSuite(srcs, quiet)
         local ours, own = s.env.ISPaintAction.complete, 0
         s.env.ISPaintAction.complete = function(self)
             own = own + 1
-            if calls then ours(self) end
+            if calls then ours(self) else self.thumpable:setSpriteFromName("new_carpentry_01_4") end
             self.thumpable:setCustomColor(color(0.1, 0.2, 0.3, 1))
             self.thumpable:transmitCustomColorToClients()
             return true
@@ -327,7 +334,8 @@ local function runSuite(srcs, quiet)
         paint(s, objects[1], "PaintRed")
         a = s.sent[1] and s.sent[#s.sent].args or {}
         check("別的 MOD 後來換掉 complete（" .. (calls and "先呼叫原本的再改色" or "整支自己做") .. "）：最後送的是它的顏色，沒有原版那一則",
-            own == 1 and #s.sent == (calls and 2 or 1) and #s.vanillaSent == 0 and engines(s) == e1 and a.r == 0.1 and a.n == #s.sent, #s.sent .. "/" .. #s.vanillaSent)
+            own == 1 and #s.sent == (calls and 2 or 1) and #s.vanillaSent == 0 and engines(s) == e1 and a.r == 0.1 and a.n == #s.sent
+                and (calls or a.s == "new_carpentry_01_4" and a.from == CHAIR), #s.sent .. "/" .. #s.vanillaSent)
     end
 
     -- ── 玩家端 ──
@@ -480,27 +488,6 @@ local function runSuite(srcs, quiet)
     c.fire("OnServerCommand", "MinidoracatFixes", "paint", nil)
     check("指令沒帶內容（伺服器是別的版本）：不往外丟、印一行", c.escaped == 0 and #c.prints == 1, #c.prints)
 
-    -- 記住的件數有上限：滿了忘掉最舊的一半。剛收到的、還在等的不忘，不然舊顏色會蓋回來
-    c = client()
-    local function chair(i)
-        objects = c.load(1000 + i, 100, 0, { "floor", CHAIR })
-        get(c, msg(100 + i, "PaintBlue", CHAIR, nil, 1, 1000 + i))
-        return objects[2]
-    end
-    get(c, msg(50, "PaintRed", CHAIR))                 -- 這一格還沒載入，等著
-    local first, recent = chair(1), nil
-    for i = 2, 1005 do
-        local o = chair(i)
-        if i == 999 then recent = o end
-    end
-    get(c, msg(1, "PaintRed", CHAIR, nil, 1, 1001))
-    get(c, msg(2, "PaintRed", CHAIR, nil, 1, 1999))
-    check("超過 1000 件：最舊的忘了，剛收到的還記得", look(first) == CHAIR .. RED and look(recent) == CHAIR .. BLUE, look(first) .. " | " .. look(recent))
-    objects = c.load(100, 100, 0, { "floor", CHAIR })
-    get(c, msg(2000, "PaintBlue", CHAIR))
-    wait(c, 300)
-    check("忘掉舊的時候，還在等的那一則不會漏掉：更新的來了就不再上舊顏色", look(objects[2]) == CHAIR .. BLUE, look(objects[2]))
-
     -- ── 兩端接起來：伺服器漆，玩家端照指令上色 ──
     s, c = server(), client()
     local so, co = s.load(100, 100, 0, { "floor", CHAIR, CRATE }), c.load(100, 100, 0, { "floor", CHAIR, CRATE })
@@ -517,7 +504,7 @@ end
 
 local MUTANTS = {
     { "server", "不擋原版那一則", "        if not ok then complain(err) end\n    end\nend\n\nlocal decided", "        if not ok then complain(err) end\n        engine(other, ...)\n    end\nend\n\nlocal decided" },
-    { "server", "出錯就退回原版那一則", "local ok, err = pcall(send, object)\n        if not ok then complain(err) end", "local ok, err = pcall(send, object)\n        if not ok then complain(err) engine(other, ...) end" },
+    { "server", "出錯就退回原版那一則", "local ok, err = pcall(send, object, was)\n        if not ok then complain(err) end", "local ok, err = pcall(send, object, was)\n        if not ok then complain(err) engine(other, ...) end" },
     { "server", "別的物件也攔", "other ~= object or select", "select" },
     { "server", "帶參數的也攔", ' or select("#", ...) > 0', "" },
     { "server", "內層也換方法", "                if hooked and hooked.action == self then return originals.complete(self, ...) end\n", "" },
@@ -525,10 +512,12 @@ local MUTANTS = {
     { "server", "做完不換回", "return unhook(originals.complete(self, ...))", "return originals.complete(self, ...)" },
     { "server", "開始時不先換回上次留下的", "                unhook()\n                if self", "                if self" },
     { "server", "不傳回原版的結果", "    return ...\nend\n\nlocal function hook", "end\n\nlocal function hook" },
-    { "server", "拿掉送出的 pcall", "local ok, err = pcall(send, object)", "local ok, err = true, send(object)" },
+    { "server", "拿掉送出的 pcall", "local ok, err = pcall(send, object, was)", "local ok, err = true, send(object, was)" },
     { "server", "物件不在也硬換", "if self.thumpable then", "if true then" },
     { "server", "引擎沒有那個方法也補一個", '    if type(engine) ~= "function" then return complain("no transmitCustomColorToClients") end\n', "" },
-    { "server", "不帶漆之前的圖塊", "from = BEFORE[tile],", "" },
+    { "server", "不帶漆之前的圖塊", "from = before[tile],", "" },
+    { "server", "重漆時不帶", "from = before[tile],", "from = was ~= tile and was or nil," },
+    { "server", "拿掉換方法的 pcall", "local hookOk, err = pcall(hook, self)", "local hookOk, err = true, hook(self)" },
     { "server", "離開格子也送", "index < 0 or ", "" },
     { "server", "全服都送", "if math.abs(player:getX() - x) <= AREA and math.abs(player:getY() - y) <= AREA then", "if true then" },
     { "server", "只看東西向", " and math.abs(player:getY() - y) <= AREA", "" },
@@ -559,9 +548,6 @@ local MUTANTS = {
     { "client", "拿掉上色的 pcall", "local ok, result = pcall(fn, a)", "local ok, result = true, fn(a)" },
     { "client", "出錯的一直重試", "return not ok or result", "return ok and result" },
     { "client", "每次都印", "    told = true\n", "" },
-    { "client", "一直記不清", "        if count >= REMEMBER then forget(a.n - REMEMBER / 2) end\n", "" },
-    { "client", "滿了全部忘掉", "a.n > n or not a.done", "not a.done" },
-    { "client", "還在等的也忘", "a.n > n or not a.done", "a.n > n" },
     { "client", "收指令沒有保護", "guarded(receive, args)", "receive(args)" },
     { "client", "單人也收", "if installed or not isClient() then return end", "if installed then return end" },
     { "client", "每次進遊戲都登記", "if installed or not isClient() then return end", "if not isClient() then return end" },

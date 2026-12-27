@@ -27,20 +27,26 @@ local OFF_FILE = "MDFX_PaintSync_off.txt"
 local AREA = 120 -- 兩軸各幾格，不看樓層。和 MDFX_ServerCommandGuard 的「載入範圍」相同；玩家端沒載入那一格就略過
 local DOC = " See docs/fixes.md MDFX_PaintSync"
 
--- 漆的時候換圖塊的只有二級木箱（ISPaintAction.lua:41-43）。每一則都帶漆之前的圖塊：重漆的那則可能比第一次漆的先到
-local BEFORE = { carpentry_02_104 = "carpentry_01_16" }
+-- 圖塊 → 漆之前的圖塊，看到漆的時候換了就記住（原版只有二級木箱，ISPaintAction.lua:41-43；別的 MOD 可能更多）。
+-- 之後漆同款都帶著：重漆的那則可能比第一次漆的先到
+local before = {}
 
 -- 序號：指令不保證照順序到（PacketTypes.java:518），玩家端靠它認出最新的。放全域：reloadlua 之後要接著數，不然線上的玩家全當成舊的
 MDFX_PaintSyncServer = MDFX_PaintSyncServer or { n = 0 }
 
-local function send(object)
-    local color, square, index, sprite = object:getCustomColor(), object:getSquare(), object:getObjectIndex(), object:getSprite()
-    local tile = sprite and sprite:getName()
+local function tileOf(object)
+    local sprite = object:getSprite()
+    return sprite and sprite:getName()
+end
+
+local function send(object, was)
+    local color, square, index, tile = object:getCustomColor(), object:getSquare(), object:getObjectIndex(), tileOf(object)
     if not color or index < 0 or not tile then return end -- 已經不在格子上時索引是 -1
+    if was ~= tile then before[tile] = was end
     local n = MDFX_PaintSyncServer.n + 1
     MDFX_PaintSyncServer.n = n
     local x, y = square:getX(), square:getY()
-    local args = { n = n, x = x, y = y, z = square:getZ(), i = index, s = tile, from = BEFORE[tile],
+    local args = { n = n, x = x, y = y, z = square:getZ(), i = index, s = tile, from = before[tile],
         r = color:getR(), g = color:getG(), b = color:getB() }
     local players, told = getOnlinePlayers(), 0
     for i = 0, players:size() - 1 do
@@ -72,12 +78,12 @@ end
 local function hook(action)
     local object = action.thumpable
     local index = getmetatable(object).__index
-    local engine = index.transmitCustomColorToClients
+    local engine, was = index.transmitCustomColorToClients, tileOf(object)
     if type(engine) ~= "function" then return complain("no transmitCustomColorToClients") end
     hooked = { index = index, engine = engine, action = action }
     index.transmitCustomColorToClients = function(other, ...)
         if other ~= object or select("#", ...) > 0 then return engine(other, ...) end
-        local ok, err = pcall(send, object)
+        local ok, err = pcall(send, object, was)
         if not ok then complain(err) end
     end
 end
@@ -101,7 +107,10 @@ MDFX_Guard.onServer(function()
                 -- 別的 MOD 夾在中間、骨架又重包一次時會進來兩次：掛鉤留給外層，那個 MOD 做完後自己送的顏色才攔得到
                 if hooked and hooked.action == self then return originals.complete(self, ...) end
                 unhook()
-                if self.thumpable then hook(self) end
+                if self.thumpable then
+                    local hookOk, err = pcall(hook, self)
+                    if not hookOk then complain(err) end
+                end
                 return unhook(originals.complete(self, ...))
             end }
         end,

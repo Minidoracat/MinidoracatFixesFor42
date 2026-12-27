@@ -3267,15 +3267,15 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用，兩端都要有；單人不安裝。伺服器更新並重新啟動、玩家下載到新版後生效。 |
 | 症狀 | 多人遊戲用油漆漆木工家具（箱子、櫃台、層架、桌子、椅子），漆的人和旁邊的人當場都看不到顏色，走遠再回來或重新登入才出現。在地面層漆，那一格的地板染成亂碼的顏色。在地下室漆，玩家的遊戲記一條 `IndexOutOfBoundsException`。二級木箱連白色圖塊都沒換。官方論壇 [#91027](https://theindiestone.com/forums/topic/91027-42132-multiplayer-paint-sign-object-painting-action-executes-but-does-not-apply-until-relog/)。 |
 | 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。<br>1. 漆由伺服器完成：`ISPaintAction:complete` 上色，再呼叫 `transmitCustomColorToClients`（`ISPaintAction.lua:72-73`）。<br>2. 那一則訊息寫樓層用 `putInt`（4 個位元組，`CustomColorPacket.java:53-54`），讀用 `getByte`（1 個，`:65-66`），後面的第幾件與顏色全部錯位。地面層讀到第 0 件＝地板。<br>3. 讀進來的顏色放在封包自己的 `ColorInfo`，`processClient` 直接交給物件（`:81-90`）：只修樓層的話，先漆的會跟著變成最後漆的那一色。<br>4. 二級木箱先換成白色圖塊（`ISPaintAction.lua:41-43`），這個改變沒有送。 |
-| 修法 | 伺服器包 `ISPaintAction.complete`，原函式照跑一次。執行期間把被漆物件那個類別的 `transmitCustomColorToClients` 暫時換成自己的，做完換回；只認這次被漆的物件、只認原版那種不帶參數的呼叫，其他照原方法。換成的那支從伺服器的物件讀位置、第幾件、圖塊、顏色，用 `sendServerCommand` 逐一送給兩軸各 120 格內的玩家（不看樓層），原版那一則不送。二級木箱每一則都多帶漆之前的圖塊，重漆也帶。<br>玩家端找到那一格第幾件，圖塊等於現在的或漆之前的才上色，需要時先換圖塊。 |
+| 修法 | 伺服器包 `ISPaintAction.complete`，原函式照跑一次。執行期間把被漆物件那個類別的 `transmitCustomColorToClients` 暫時換成自己的，做完換回；只認這次被漆的物件、只認原版那種不帶參數的呼叫，其他照原方法。換成的那支從伺服器的物件讀位置、第幾件、圖塊、顏色，用 `sendServerCommand` 逐一送給兩軸各 120 格內的玩家（不看樓層），原版那一則不送。漆會換圖塊的（原版只有二級木箱）多帶漆之前的圖塊，之後重漆也帶。<br>玩家端找到那一格第幾件，圖塊等於現在的或漆之前的才上色，需要時先換圖塊。 |
 | 為什麼這樣掛 | 換圖塊的牆（`transmitUpdatedSpriteToClients`）原版送得對，不用管；攔 `transmitCustomColorToClients` 正好只有上色的那條。別的 MOD 自己換掉整支 `complete` 時（例：Wallpapers，Workshop 2999595757），只要最後也呼叫這個方法，一樣有效；先呼叫原本的 `complete`、自己再改色再送的也攔得到。 |
-| 順序與載入 | 伺服器指令可靠但不保證照順序到（`PacketTypes.java:518`）：每則都是完整的現況、帶遞增的序號，玩家端每一件只留序號最大的（記滿 1000 件時忘掉最舊的一半）。<br>那一格還在畫面範圍但沒載入：每 250 毫秒看一次，最多 60 秒，載入後再上色。畫面範圍外的不等，之後的地圖資料已經是新的。格子在、圖塊對不上：再試 5 秒，還不對就放棄。 |
+| 順序與載入 | 伺服器指令可靠但不保證照順序到（`PacketTypes.java:518`）：每則都是完整的現況、帶遞增的序號，玩家端每一件只留序號最大的。<br>那一格還在畫面範圍但沒載入：每 250 毫秒看一次，最多 60 秒，載入後再上色。畫面範圍外的不等，之後的地圖資料已經是新的。格子在、圖塊對不上：再試 5 秒，還不對就放棄。 |
 | 信任界線 | 玩家端不送任何東西。位置、圖塊、顏色都是伺服器從自己的物件讀的。玩家端收到後只改自己的畫面。 |
 | 送出量 | 每漆一件，附近每位玩家一則，約 160 個位元組，二級木箱約 185 個（照封包欄位算，不含傳輸層）。遊戲原本的上色動作一件約 2 秒，一個人連續漆，每位附近玩家每秒最多約 0.5 則。 |
 | 關掉這一項 | 在伺服器的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建一個檔案 `mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt`，內容不看，空檔即可；資料夾不存在就自己建。重新啟動伺服器後整支不裝、完全照原版，log 印 `MDFX_PaintSync is turned off by …`。刪掉檔案再重新啟動就恢復。玩家端不用改。 |
 | 換版 | 不鎖版本號。`ISPaintAction.complete` 不見就不裝；引擎拿掉 `transmitCustomColorToClients` 時記一行、照原版。官方修好訊息後照樣擋下官方那一則、送自己的，兩邊內容相同，不會打架，也不會重複上色。 |
-| 限制 | 正在登入的人：地圖資料已經送出、人還沒進玩家名單的那幾秒裡漆的，要走遠再回來才看得到。<br>同一格的第幾件在訊息到之前變了：對不上就放棄，走遠再回來就好；剛好換成同款圖塊的另一件時，那位玩家的畫面會暫時塗錯件，存檔不受影響。要漆完那一則在路上晚到好幾秒，這段時間裡家具又已經搬走、原位放上同款，才會遇到。<br>門開著和關著是兩張圖塊，兩端當下不同時一樣要重新載入；原版的木門和矮柵欄漆了本來就畫不出顏色，看不出差別。<br>有人直接包 `transmitCustomColorToClients` 本身的，漆的這一次不會經過它。 |
-| 顏色的精度 | 剛漆完的人看到的是漆的原值，走遠再回來或重登的人看到的是存檔的值；存檔每色只留 0～255 的整數，兩者最多差 0.002，原版就這樣。「兩邊一致」以差不到 0.005 為準。 |
+| 限制 | 正在登入的人：地圖資料已經送出、人還沒進玩家名單的那幾秒裡漆的，要走遠再回來才看得到。<br>同一格的第幾件在訊息到之前變了：對不上就放棄，走遠再回來就好；剛好換成同款圖塊的另一件時，那位玩家的畫面會暫時塗錯件，存檔不受影響。要漆完那一則在路上晚到好幾秒，這段時間裡家具又已經搬走、原位放上同款，才會遇到；兩個人同時一漆一搬，或旁邊的人那一格還在載入時，機會大一點。<br>門開著和關著是兩張圖塊，兩端當下不同時一樣要重新載入；原版的木門和矮柵欄漆了本來就畫不出顏色，看不出差別。<br>有人直接包 `transmitCustomColorToClients` 本身的，漆的這一次不會經過它。 |
+| 顏色的精度 | 剛漆完的人看到的是漆的原值，走遠再回來或重登的人看到的是存檔的值；存檔每色只留 0～255 的整數（直接捨去），兩者每色差不到 0.004，原版就這樣。「兩邊一致」以差不到 0.005 為準。 |
 | 出錯時 | 送的那段出錯：記一行、這次不送，漆照樣完成存好；不退回原版那一則，它只會染壞地板。原版 `complete` 自己出錯：錯誤照樣往外丟。 |
 
 ### 驗證與退場
@@ -3286,7 +3286,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 
 ### Log
 
-- `[MinidoracatFixes] MDFX_PaintSync: sent the new colour of <圖塊> to <n> nearby player(s) in place of vanilla's own message, …`（伺服器）：每次開機第一次漆時一行，屬於正常。只代表送出，玩家端有沒有上色看玩家端的 log。
+- `[MinidoracatFixes] MDFX_PaintSync: sent the new colour of <圖塊> to <n> nearby player(s) in place of vanilla's own message, …`（伺服器）：每次開機第一次漆時一行，屬於正常。只代表送出，不代表玩家看到了。玩家端成功上色不印 log，要看畫面或讀顏色。
 - `MDFX_PaintSync is turned off by MDFX_PaintSync_off.txt; …`（伺服器）：放了停用檔。
 - `MDFX_PaintSync could not send a new colour; …`（伺服器）、`MDFX_PaintSync could not show a new colour: …`（玩家端）：這一次當場看不到，走遠再回來就好。各自每次開機最多一行。伺服器只看得到自己送的時候有沒有出錯；玩家剛好斷線，引擎不會說。
 - `paintSync NOT installed: vanilla ISPaintAction shape changed; …`、`MDFX_PaintSync NOT installed: could not check for …`（伺服器）：沒有裝，照原版，要回頭對版。
