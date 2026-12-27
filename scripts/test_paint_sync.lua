@@ -198,7 +198,7 @@ local function runSuite(srcs, quiet)
     a = s.sent[1].args
     check("二級木箱：帶新圖塊與漆之前的圖塊", a.s == WHITE and a.from == CRATE and a.z == -1, tostring(a.from))
     paint(s, objects[2], "PaintRed")
-    check("重漆木箱：圖塊沒變就不帶舊圖塊", s.sent[2].args.from == nil and s.sent[2].args.r == 0.63)
+    check("重漆木箱：照樣帶漆之前的圖塊，這一則單獨也用得了", s.sent[2].args.from == CRATE and s.sent[2].args.s == WHITE and s.sent[2].args.r == 0.63)
 
     s = server()
     objects = s.load(100, 100, 0, { "floor", WALL })
@@ -221,6 +221,9 @@ local function runSuite(srcs, quiet)
     s.onUse = function() objects[2]:transmitCustomColorToClients() end
     paint(s, objects[1], "PaintRed")
     check("同一段時間別的物件送顏色：照原方法，不當成這一件", #s.sent == 1 and #s.vanillaSent == 1 and s.vanillaSent[1] == objects[2])
+    s.onUse = function() objects[1]:transmitCustomColorToClients("someone") end
+    paint(s, objects[1], "PaintRed")
+    check("帶參數的呼叫不是原版那一種：照原方法", #s.sent == 2 and #s.vanillaSent == 2 and s.vanillaSent[2] == objects[1])
 
     s = server()
     objects = s.load(100, 100, 0, { CHAIR })
@@ -234,11 +237,11 @@ local function runSuite(srcs, quiet)
 
     s = server()
     ok, result = paint(s, nil, "PaintRed")
-    check("物件已經不在：原版的錯誤照舊，不多印", not ok and #s.prints == 0, s.prints[1])
+    check("物件已經不在：原版的錯誤照舊，不多印", not ok and result:find("ISPaintAction.lua", 1, true) and #s.prints == 0, result)
 
     s = server()
     objects = s.load(100, 100, 0, { CHAIR })
-    s.env.sendServerCommand = function() error("no connection") end
+    s.env.sendServerCommand = function() error("call failed") end
     ok, result, used = paint(s, objects[1], "PaintRed")
     paint(s, objects[1], "PaintRed")
     check("自己送不出去：漆照樣完成、記一行、不退回原版那一則", ok and result == true and used == 1 and #s.vanillaSent == 0 and #s.prints == 1
@@ -247,7 +250,6 @@ local function runSuite(srcs, quiet)
     s = server()
     objects = s.load(100, 100, 0, { CHAIR })
     s.classes.IsoObject.transmitCustomColorToClients = nil
-    s.env.ISPaintAction.MDFX_probe = true
     ok = paint(s, objects[1], "PaintRed")
     check("引擎拿掉那個方法：記一行，不自己補一個", not ok and s.printed("no transmitCustomColorToClients") == 1 and s.classes.IsoObject.transmitCustomColorToClients == nil)
 
@@ -284,6 +286,12 @@ local function runSuite(srcs, quiet)
     s.run(srcs.server, "server")
     s.fire("OnGameBoot")
     check("查不了停用檔：不裝、印一行 NOT installed", s.env.ISPaintAction.complete == complete and #s.prints == 1 and s.printed("NOT installed: could not check") == 1, s.prints[1])
+    s = newSide("server")
+    complete = s.env.ISPaintAction.complete
+    s.env.getModStorage = function() return { exists = function() end } end
+    s.run(srcs.server, "server")
+    check("引擎查檔案時出錯（Kahlua 回 nil、不丟錯）：不裝、印一行 NOT installed", s.env.ISPaintAction.complete == complete and #s.prints == 1
+        and s.printed("NOT installed: could not check") == 1, s.prints[1])
     for _, gone in ipairs({ "ISPaintAction", "complete" }) do
         s = server(function(side) if gone == "complete" then side.env.ISPaintAction.complete = nil else side.env.ISPaintAction = nil end end)
         s.fire("OnGameBoot")
@@ -298,13 +306,17 @@ local function runSuite(srcs, quiet)
     s.run(srcs.server, "server")
     paint(s, objects[1], "PaintRed")
     check("開機復查、重新載入這個檔：不再包一層，序號接續", s.env.ISPaintAction.complete == complete and #s.sent == 2 and s.sent[2].args.n == 2)
+    s.run(VANILLA, "ISPaintAction.lua")
+    s.env.MDFX_Guard.installed = {}
+    s.run(srcs.server, "server")
+    paint(s, objects[1], "PaintRed")
+    check("原版檔與這個檔都重新載入：重新包裝，序號接著數", s.env.ISPaintAction.complete ~= complete and #s.sent == 3 and s.sent[3].args.n == 3, #s.sent)
     for _, calls in ipairs({ true, false }) do
         s = server()
         local ours, own = s.env.ISPaintAction.complete, 0
         s.env.ISPaintAction.complete = function(self)
             own = own + 1
-            if calls then return ours(self) end
-            self.thumpable:setSpriteFromName("new_carpentry_01_4")
+            if calls then ours(self) end
             self.thumpable:setCustomColor(color(0.1, 0.2, 0.3, 1))
             self.thumpable:transmitCustomColorToClients()
             return true
@@ -313,9 +325,9 @@ local function runSuite(srcs, quiet)
         objects = s.load(100, 100, 0, { CHAIR })
         e1 = engines(s)
         paint(s, objects[1], "PaintRed")
-        a = s.sent[1] and s.sent[1].args or {}
-        check("別的 MOD 後來換掉 complete（" .. (calls and "會呼叫原本的" or "整支自己做") .. "）：兩邊都生效，只送一則",
-            own == 1 and #s.sent == 1 and #s.vanillaSent == 0 and engines(s) == e1 and (calls or a.s == "new_carpentry_01_4" and a.from == CHAIR), #s.sent)
+        a = s.sent[1] and s.sent[#s.sent].args or {}
+        check("別的 MOD 後來換掉 complete（" .. (calls and "先呼叫原本的再改色" or "整支自己做") .. "）：最後送的是它的顏色，沒有原版那一則",
+            own == 1 and #s.sent == (calls and 2 or 1) and #s.vanillaSent == 0 and engines(s) == e1 and a.r == 0.1 and a.n == #s.sent, #s.sent .. "/" .. #s.vanillaSent)
     end
 
     -- ── 玩家端 ──
@@ -370,16 +382,14 @@ local function runSuite(srcs, quiet)
 
     c = client()
     objects = c.load(100, 100, 0, { "floor", CRATE })
-    get(c, msg(11, "PaintBlue", WHITE))
-    check("木箱第二次漆的那則先到：圖塊還沒換，先不動", look(objects[2]) == CRATE .. " -")
+    get(c, msg(11, "PaintBlue", WHITE, CRATE))
     get(c, msg(10, "PaintRed", WHITE, CRATE))
-    wait(c, 300)
-    check("第一次漆的那則晚到：圖塊換好、顏色是最後的", look(objects[2]) == WHITE .. BLUE and objects[2].painted == 1, look(objects[2]))
+    check("木箱第二次漆的那則先到：圖塊換好、停在最後的顏色", look(objects[2]) == WHITE .. BLUE and objects[2].painted == 1, look(objects[2]))
 
     -- 人剛走進範圍：那一格的資料是漆之前寄出的
     c = client()
     get(c, msg(10, "PaintRed", WHITE, CRATE))
-    get(c, msg(11, "PaintBlue", WHITE))
+    get(c, msg(11, "PaintBlue", WHITE, CRATE))
     wait(c, 50000)
     objects = c.load(100, 100, 0, { "floor", CRATE })
     wait(c, 300)
@@ -457,21 +467,39 @@ local function runSuite(srcs, quiet)
     get(c, msg(3, "PaintBlue", CHAIR))
     check("上色時出錯：不往外丟、印一行、之後照常", c.escaped == 0 and #c.prints == 1 and c.printed("boom") == 1 and look(objects[2]) == CHAIR .. BLUE, #c.prints)
 
-    -- 記住的件數有上限；還有在等的就先不清，不然晚到的舊訊息會蓋掉新的
-    local function fill(waitingOne)
-        c = client()
-        objects = c.load(100, 100, 0, { "floor", CHAIR })
-        get(c, msg(5000, "PaintBlue", CHAIR))
-        if waitingOne then get(c, msg(5001, "PaintBlue", CHAIR, nil, 1, 199)) end
-        for i = 1, 1000 do
-            c.load(1000 + i, 100, 0, { "floor", CHAIR })
-            get(c, msg(6000 + i, "PaintRed", CHAIR, nil, 1, 1000 + i))
-        end
-        get(c, msg(10, "PaintRed", CHAIR))
-        return look(objects[2])
+    c = client()
+    get(c, msg(1, "PaintRed", CHAIR))
+    objects = c.load(100, 100, 0, { "floor", CHAIR })
+    objects[2].setCustomColor = function() error("boom") end
+    wait(c, 300)
+    looks = c.looks
+    wait(c, 1000)
+    check("等到載入才出錯：一樣不往外丟、不再試", c.escaped == 0 and c.looks == looks and c.printed("boom") == 1, c.escaped)
+
+    c = client()
+    c.fire("OnServerCommand", "MinidoracatFixes", "paint", nil)
+    check("指令沒帶內容（伺服器是別的版本）：不往外丟、印一行", c.escaped == 0 and #c.prints == 1, #c.prints)
+
+    -- 記住的件數有上限：滿了忘掉最舊的一半。剛收到的、還在等的不忘，不然舊顏色會蓋回來
+    c = client()
+    local function chair(i)
+        objects = c.load(1000 + i, 100, 0, { "floor", CHAIR })
+        get(c, msg(100 + i, "PaintBlue", CHAIR, nil, 1, 1000 + i))
+        return objects[2]
     end
-    check("記滿 1000 件就重新記", fill(false) == CHAIR .. RED)
-    check("還有在等的時候不清", fill(true) == CHAIR .. BLUE)
+    get(c, msg(50, "PaintRed", CHAIR))                 -- 這一格還沒載入，等著
+    local first, recent = chair(1), nil
+    for i = 2, 1005 do
+        local o = chair(i)
+        if i == 999 then recent = o end
+    end
+    get(c, msg(1, "PaintRed", CHAIR, nil, 1, 1001))
+    get(c, msg(2, "PaintRed", CHAIR, nil, 1, 1999))
+    check("超過 1000 件：最舊的忘了，剛收到的還記得", look(first) == CHAIR .. RED and look(recent) == CHAIR .. BLUE, look(first) .. " | " .. look(recent))
+    objects = c.load(100, 100, 0, { "floor", CHAIR })
+    get(c, msg(2000, "PaintBlue", CHAIR))
+    wait(c, 300)
+    check("忘掉舊的時候，還在等的那一則不會漏掉：更新的來了就不再上舊顏色", look(objects[2]) == CHAIR .. BLUE, look(objects[2]))
 
     -- ── 兩端接起來：伺服器漆，玩家端照指令上色 ──
     s, c = server(), client()
@@ -489,25 +517,28 @@ end
 
 local MUTANTS = {
     { "server", "不擋原版那一則", "        if not ok then complain(err) end\n    end\nend\n\nlocal decided", "        if not ok then complain(err) end\n        engine(other, ...)\n    end\nend\n\nlocal decided" },
-    { "server", "出錯就退回原版那一則", "local ok, err = pcall(send, object, from)\n        if not ok then complain(err) end", "local ok, err = pcall(send, object, from)\n        if not ok then complain(err) engine(other, ...) end" },
-    { "server", "別的物件也攔", "        if other ~= object then return engine(other, ...) end\n", "" },
+    { "server", "出錯就退回原版那一則", "local ok, err = pcall(send, object)\n        if not ok then complain(err) end", "local ok, err = pcall(send, object)\n        if not ok then complain(err) engine(other, ...) end" },
+    { "server", "別的物件也攔", "other ~= object or select", "select" },
+    { "server", "帶參數的也攔", ' or select("#", ...) > 0', "" },
+    { "server", "內層也換方法", "                if hooked and hooked.action == self then return originals.complete(self, ...) end\n", "" },
+    { "server", "上次留下的當成同一次", "hooked and hooked.action == self", "hooked" },
     { "server", "做完不換回", "return unhook(originals.complete(self, ...))", "return originals.complete(self, ...)" },
     { "server", "開始時不先換回上次留下的", "                unhook()\n                if self", "                if self" },
     { "server", "不傳回原版的結果", "    return ...\nend\n\nlocal function hook", "end\n\nlocal function hook" },
-    { "server", "拿掉送出的 pcall", "local ok, err = pcall(send, object, from)", "local ok, err = true, send(object, from)" },
-    { "server", "拿掉換方法的 pcall", "local hookOk, err = pcall(hook, self.thumpable)", "local hookOk, err = true, hook(self.thumpable)" },
+    { "server", "拿掉送出的 pcall", "local ok, err = pcall(send, object)", "local ok, err = true, send(object)" },
     { "server", "物件不在也硬換", "if self.thumpable then", "if true then" },
-    { "server", "引擎沒有那個方法也補一個", '    if type(engine) ~= "function" then error("no transmitCustomColorToClients") end\n', "" },
-    { "server", "不帶漆之前的圖塊", "from = from ~= tile and from or nil,", "" },
-    { "server", "沒換圖塊也帶", "from = from ~= tile and from or nil", "from = from" },
+    { "server", "引擎沒有那個方法也補一個", '    if type(engine) ~= "function" then return complain("no transmitCustomColorToClients") end\n', "" },
+    { "server", "不帶漆之前的圖塊", "from = BEFORE[tile],", "" },
     { "server", "離開格子也送", "index < 0 or ", "" },
     { "server", "全服都送", "if math.abs(player:getX() - x) <= AREA and math.abs(player:getY() - y) <= AREA then", "if true then" },
     { "server", "只看東西向", " and math.abs(player:getY() - y) <= AREA", "" },
     { "server", "只看南北向", "math.abs(player:getX() - x) <= AREA and ", "" },
     { "server", "剛好 120 格不送", "math.abs(player:getX() - x) <= AREA", "math.abs(player:getX() - x) < AREA" },
-    { "server", "序號不遞增", "    sent = sent + 1\n", "    sent = 1\n" },
-    { "server", "不看停用檔", "if not ok or off then", "if not ok then" },
-    { "server", "查不了停用檔也裝", "if not ok or off then", "if ok and off then" },
+    { "server", "序號不遞增", "PaintSyncServer.n + 1", "PaintSyncServer.n * 0 + 1" },
+    { "server", "重新載入從頭數", "MDFX_PaintSyncServer = MDFX_PaintSyncServer or { n = 0 }", "MDFX_PaintSyncServer = { n = 0 }" },
+    { "server", "不看停用檔", "if off ~= false then", "if not ok then" },
+    { "server", "查不了停用檔也裝", "if off ~= false then", "if ok and off ~= false then" },
+    { "server", "引擎查檔案出錯也裝", "if off ~= false then", "if off then" },
     { "server", "單人、玩家端也裝", "MDFX_Guard.onServer(function()", "(function(f) f() end)(function()" },
     { "client", "不看圖塊", "if tile and (tile == a.s or tile == a.from) then", "if tile then" },
     { "client", "不認漆之前的圖塊", " or tile == a.from) then", ") then" },
@@ -516,8 +547,6 @@ local MUTANTS = {
     { "client", "不查件數", "a.i < objects:size() and objects:get(a.i) or nil", "objects:get(a.i)" },
     { "client", "收舊的", "a.n <= last.n", "false" },
     { "client", "同一則再做一次", "a.n <= last.n", "a.n < last.n" },
-    { "client", "晚到的舊訊息不補圖塊", "        if pending then last.from = last.from or a.from end\n", "" },
-    { "client", "取代等待中的時不接圖塊", "    if pending then a.from = a.from or last.from end\n", "" },
     { "client", "被取代的還在等", "        last.done = true\n", "" },
     { "client", "還沒載入就放棄", "if not square then return a.tries <= 0 or not cell:isInChunkMap(a.x, a.y) end", "if not square then return true end" },
     { "client", "範圍外也等", " or not cell:isInChunkMap(a.x, a.y)", "" },
@@ -527,11 +556,13 @@ local MUTANTS = {
     { "client", "對不上也等 60 秒", "    a.tries = math.min(a.tries, MISMATCH_TRIES)\n", "" },
     { "client", "每幀都試", "    if math.abs(now - triedAt) < RETRY_MS then return end -- 系統時鐘被往回調也照樣試\n", "" },
     { "client", "時鐘往回調就停住", "math.abs(now - triedAt)", "(now - triedAt)" },
-    { "client", "拿掉上色的 pcall", "local ok, done = pcall(apply, a)", "local ok, done = true, apply(a)" },
-    { "client", "出錯的一直重試", "a.done = not ok or done", "a.done = ok and done" },
+    { "client", "拿掉上色的 pcall", "local ok, result = pcall(fn, a)", "local ok, result = true, fn(a)" },
+    { "client", "出錯的一直重試", "return not ok or result", "return ok and result" },
     { "client", "每次都印", "    told = true\n", "" },
-    { "client", "一直記不清", "        if count >= REMEMBER and #waiting == 0 then newest, count = {}, 0 end\n", "" },
-    { "client", "有在等的也清", " and #waiting == 0 then newest", " then newest" },
+    { "client", "一直記不清", "        if count >= REMEMBER then forget(a.n - REMEMBER / 2) end\n", "" },
+    { "client", "滿了全部忘掉", "a.n > n or not a.done", "not a.done" },
+    { "client", "還在等的也忘", "a.n > n or not a.done", "a.n > n" },
+    { "client", "收指令沒有保護", "guarded(receive, args)", "receive(args)" },
     { "client", "單人也收", "if installed or not isClient() then return end", "if installed then return end" },
     { "client", "每次進遊戲都登記", "if installed or not isClient() then return end", "if not isClient() then return end" },
     { "client", "重新載入再登記", "if MDFX_PaintSync then return end\n", "" },

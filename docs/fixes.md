@@ -3236,7 +3236,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 哪些家具 | 漆了是「上色」、又搬得走的木工家具，共 46 張圖塊：二級木箱、櫃台、層架、桌子、椅子。門、牆、窗框搬不走，不經過這一段。 |
 | 什麼時候不動 | 不記也不上色：沒上過漆的（資料和原版逐鍵相同）；以前就已經掉色的（沒有記過數字，維持原色）；色值不是 0～1 的數字的；附著在牆上的圖。<br>記了但不上色：同一場次原版自己還原得了的單件家具、或家具已經有顏色的；物品上的 `color` 不是遊戲的 `ColorInfo`（別的 MOD 自己寫的）的。大桌有任何一格讀不到顏色，整件照原版。<br>只讀物品最上層的數字：一般放置會把它也抄到家具上，之後重漆、再搬時它會變成裡層的舊紀錄，不能當成現在的顏色。 |
 | 和原版的差異 | 上過漆的家具，物品多一個 `MDFX_paint` 或 `MDFX_paintParts`（只有數字），一般放置會把它也抄到家具的資料裡；放下的顏色和漆的時候一樣，大桌兩格各自留著自己的顏色（放下第一格前拿掉原版存的 `color`，那是點到那一格的）。移除本 MOD 後這份資料留著、沒有作用，回到原版行為：已經放好的家具顏色還在，還沒放下的照原版。 |
-| 限制 | 更新前已經掉色的、更新時已經撿起來還沒放下的，都救不回來，要重新上漆。多人遊戲剛漆完時玩家看不到顏色、要離開再回來或重登才出現，是引擎送顏色的封包讀寫長度不同，不在這裡修（官方論壇 [#91027](https://theindiestone.com/forums/topic/91027-42132-multiplayer-paint-sign-object-painting-action-executes-but-does-not-apply-until-relog/)）。 |
+| 限制 | 更新前已經掉色的、更新時已經撿起來還沒放下的，都救不回來，要重新上漆。多人遊戲剛漆完時玩家看不到顏色是另一個問題，見 `MDFX_PaintSync`。 |
 | 和其他 MOD | 讀碼（2026-12-26，本機訂閱的 731 個 Workshop 項目全文搜尋）：沒有找到別的 MOD 讀寫這份 `color`。會包或自己呼叫同組函式的有 Plysken Solar Revolution（`placeMoveable`）、More Builds、Knox Pass：它們照樣呼叫原函式，先後不影響（中間夾著別的 MOD 時，自己的步驟只在最外層做一次）。沒訂閱的 MOD 沒查；它若在同一次搬動中重用同一個 props、搶在原版之前做同一張圖塊的物品，不保證認得出這次搬的是哪一件（原版沒有這種呼叫）；它若整支換掉這六支裡的一支、又在 `OnGameBoot` 之後才換，這項修正不保證有效。Lifestyle 附的整支舊版 `ISMoveableSpriteProps.lua` 是 Build 41 的資料夾，Build 42 不載入。 |
 
 ### 驗證與退場
@@ -3255,6 +3255,41 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 - `[MinidoracatFixes] MDFX_PaintedMoveGuard: put the paint back on <圖塊>, vanilla can lose it when furniture is moved or the game is saved. …`——每次開機第一次還原顏色時一行，屬於正常。多人印在伺服器，單人印在本機。
 - `… could not note the paint colour; …`、`… could not put the paint back; …`——記顏色、還原顏色那段自己出錯，搬動照原版完成。各自每次開機最多一行。
 - `… NOT installed: vanilla ISMoveableSpriteProps shape changed (<函式名稱>); …`——六支包裝目標少了一支，全部不作用，要回頭對版。
+
+---
+
+## MDFX_PaintSync — 多人遊戲剛漆完的家具看不到顏色
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（未發布） |
+| 檔案 | 伺服器 `server/Fixes/MDFX_PaintSyncServer.lua`、玩家端 `client/Fixes/MDFX_PaintSync.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用，兩端都要有；單人不安裝。伺服器更新並重新啟動、玩家下載到新版後生效。 |
+| 症狀 | 多人遊戲用油漆漆木工家具（箱子、櫃台、層架、桌子、椅子），漆的人和旁邊的人當場都看不到顏色，走遠再回來或重新登入才出現。在地面層漆，那一格的地板染成亂碼的顏色。在地下室漆，玩家的遊戲記一條 `IndexOutOfBoundsException`。二級木箱連白色圖塊都沒換。官方論壇 [#91027](https://theindiestone.com/forums/topic/91027-42132-multiplayer-paint-sign-object-painting-action-executes-but-does-not-apply-until-relog/)。 |
+| 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。<br>1. 漆由伺服器完成：`ISPaintAction:complete` 上色，再呼叫 `transmitCustomColorToClients`（`ISPaintAction.lua:72-73`）。<br>2. 那一則訊息寫樓層用 `putInt`（4 個位元組，`CustomColorPacket.java:53-54`），讀用 `getByte`（1 個，`:65-66`），後面的第幾件與顏色全部錯位。地面層讀到第 0 件＝地板。<br>3. 讀進來的顏色放在封包自己的 `ColorInfo`，`processClient` 直接交給物件（`:81-90`）：只修樓層的話，先漆的會跟著變成最後漆的那一色。<br>4. 二級木箱先換成白色圖塊（`ISPaintAction.lua:41-43`），這個改變沒有送。 |
+| 修法 | 伺服器包 `ISPaintAction.complete`，原函式照跑一次。執行期間把被漆物件那個類別的 `transmitCustomColorToClients` 暫時換成自己的，做完換回；只認這次被漆的物件、只認原版那種不帶參數的呼叫，其他照原方法。換成的那支從伺服器的物件讀位置、第幾件、圖塊、顏色，用 `sendServerCommand` 逐一送給兩軸各 120 格內的玩家（不看樓層），原版那一則不送。二級木箱每一則都多帶漆之前的圖塊，重漆也帶。<br>玩家端找到那一格第幾件，圖塊等於現在的或漆之前的才上色，需要時先換圖塊。 |
+| 為什麼這樣掛 | 換圖塊的牆（`transmitUpdatedSpriteToClients`）原版送得對，不用管；攔 `transmitCustomColorToClients` 正好只有上色的那條。別的 MOD 自己換掉整支 `complete` 時（例：Wallpapers，Workshop 2999595757），只要最後也呼叫這個方法，一樣有效；先呼叫原本的 `complete`、自己再改色再送的也攔得到。 |
+| 順序與載入 | 伺服器指令可靠但不保證照順序到（`PacketTypes.java:518`）：每則都是完整的現況、帶遞增的序號，玩家端每一件只留序號最大的（記滿 1000 件時忘掉最舊的一半）。<br>那一格還在畫面範圍但沒載入：每 250 毫秒看一次，最多 60 秒，載入後再上色。畫面範圍外的不等，之後的地圖資料已經是新的。格子在、圖塊對不上：再試 5 秒，還不對就放棄。 |
+| 信任界線 | 玩家端不送任何東西。位置、圖塊、顏色都是伺服器從自己的物件讀的。玩家端收到後只改自己的畫面。 |
+| 送出量 | 每漆一件，附近每位玩家一則，約 160 個位元組，二級木箱約 185 個（照封包欄位算，不含傳輸層）。遊戲原本的上色動作一件約 2 秒，一個人連續漆，每位附近玩家每秒最多約 0.5 則。 |
+| 關掉這一項 | 在伺服器的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建一個檔案 `mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt`，內容不看，空檔即可；資料夾不存在就自己建。重新啟動伺服器後整支不裝、完全照原版，log 印 `MDFX_PaintSync is turned off by …`。刪掉檔案再重新啟動就恢復。玩家端不用改。 |
+| 換版 | 不鎖版本號。`ISPaintAction.complete` 不見就不裝；引擎拿掉 `transmitCustomColorToClients` 時記一行、照原版。官方修好訊息後照樣擋下官方那一則、送自己的，兩邊內容相同，不會打架，也不會重複上色。 |
+| 限制 | 正在登入的人：地圖資料已經送出、人還沒進玩家名單的那幾秒裡漆的，要走遠再回來才看得到。<br>同一格的第幾件在訊息到之前變了：對不上就放棄，走遠再回來就好；剛好換成同款圖塊的另一件時，那位玩家的畫面會暫時塗錯件，存檔不受影響。要漆完那一則在路上晚到好幾秒，這段時間裡家具又已經搬走、原位放上同款，才會遇到。<br>門開著和關著是兩張圖塊，兩端當下不同時一樣要重新載入；原版的木門和矮柵欄漆了本來就畫不出顏色，看不出差別。<br>有人直接包 `transmitCustomColorToClients` 本身的，漆的這一次不會經過它。 |
+| 顏色的精度 | 剛漆完的人看到的是漆的原值，走遠再回來或重登的人看到的是存檔的值；存檔每色只留 0～255 的整數，兩者最多差 0.002，原版就這樣。「兩邊一致」以差不到 0.005 為準。 |
+| 出錯時 | 送的那段出錯：記一行、這次不送，漆照樣完成存好；不退回原版那一則，它只會染壞地板。原版 `complete` 自己出錯：錯誤照樣往外丟。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_paint_sync.lua [--mutants]`（漆的動作照載原版 `ISPaintAction.lua`，59 項檢查、52 個突變全抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機：還在驗（卡 #699），做完補在這裡。
+- 退場：三件都修好才退場。(1) 不同樓層都讀得對；(2) 連漆不同顏色的幾件，每件各自留著自己的顏色；(3) 二級木箱漆完當場就是白色圖塊加顏色。只把樓層改成 1 個位元組不夠。退場後保留檔案當保險。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_PaintSync: sent the new colour of <圖塊> to <n> nearby player(s) in place of vanilla's own message, …`（伺服器）：每次開機第一次漆時一行，屬於正常。只代表送出，玩家端有沒有上色看玩家端的 log。
+- `MDFX_PaintSync is turned off by MDFX_PaintSync_off.txt; …`（伺服器）：放了停用檔。
+- `MDFX_PaintSync could not send a new colour; …`（伺服器）、`MDFX_PaintSync could not show a new colour: …`（玩家端）：這一次當場看不到，走遠再回來就好。各自每次開機最多一行。伺服器只看得到自己送的時候有沒有出錯；玩家剛好斷線，引擎不會說。
+- `paintSync NOT installed: vanilla ISPaintAction shape changed; …`、`MDFX_PaintSync NOT installed: could not check for …`（伺服器）：沒有裝，照原版，要回頭對版。
 
 ---
 

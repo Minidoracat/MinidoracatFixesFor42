@@ -5,9 +5,8 @@ MDFX_PaintSync — 多人遊戲剛漆完家具，誰都看不到顏色（玩家�
 【本補丁】只在多人遊戲的玩家端（isClient()）
 收伺服器送來的「哪一格、第幾件、什麼圖塊、什麼顏色」，把自己畫面上的那件換成一樣。只改畫面，不送任何東西；
 重新登入、走遠再回來由原版的地圖資料帶顏色，不經過這裡。
-- 對圖塊才上色：同一件的圖塊要等於伺服器現在的（s），或漆之前的（from，這時順便換圖塊）。不找同一格的其他同款家具。
-- 指令不保證照順序到（PacketTypes.java:518）：同一件只留序號最大的那則，連漆、兩個人搶著漆都停在伺服器最後的顏色。
-  換圖塊只有第一次漆時會帶 from，所以先到的新訊息要從晚到的舊訊息補上。
+- 對圖塊才上色：同一件的圖塊要等於伺服器現在的（s），或漆之前的（from，只有二級木箱帶，這時順便換圖塊）。不找同一格的其他同款家具。
+- 指令不保證照順序到（PacketTypes.java:518）：每一則都是完整的現況，同一件只留序號最大的，連漆、兩個人搶著漆都停在伺服器最後的顏色。
 - 那一格正在載入（人剛走進範圍）：地圖資料可能是漆之前寄出的，等載入完再上色。畫面範圍外的不等，走近時地圖資料已經是新的。
 - 圖塊對不上：別的更新可能還沒到，再試 5 秒，還是不對就放棄、記一行；走遠再回來就會看到。
 - 伺服器沒裝或停用時收不到指令，什麼都不做。
@@ -19,7 +18,7 @@ MDFX_PaintSync = true
 local MODULE, COMMAND = "MinidoracatFixes", "paint"
 local RETRY_MS = 250
 local LOADING_TRIES, MISMATCH_TRIES = 240, 20 -- 等那一格載入最多 60 秒；格子在、圖塊對不上最多 5 秒
-local REMEMBER = 1000 -- 記到這麼多件就重新記，不讓表一直長
+local REMEMBER = 1000 -- 記到這麼多件就忘掉最舊的一半，不讓表一直長
 
 local newest, count = {}, 0 -- "x,y,z,第幾件" → 那一件序號最大的指令
 local waiting = {}
@@ -53,26 +52,39 @@ local function apply(a)
     return true
 end
 
+-- 出錯記一行，當成處理完了，不再試
+local function guarded(fn, a)
+    local ok, result = pcall(fn, a)
+    if not ok then say("could not show a new colour: " .. tostring(result) .. ".") end
+    return not ok or result
+end
+
 local function finished(a)
-    local ok, done = pcall(apply, a)
-    if not ok then say("could not show a new colour: " .. tostring(done) .. ".") end
-    a.done = not ok or done
+    a.done = guarded(apply, a)
     return a.done
+end
+
+-- 還在等的不忘：忘了的話，之後更新的那則不會叫它停，它會把舊顏色蓋回來
+local function forget(n)
+    local keep = {}
+    count = 0
+    for key, a in pairs(newest) do
+        if a.n > n or not a.done then
+            keep[key] = a
+            count = count + 1
+        end
+    end
+    newest = keep
 end
 
 local function receive(a)
     local key = a.x .. "," .. a.y .. "," .. a.z .. "," .. a.i
     local last = newest[key]
-    local pending = last and not last.done and last.s == a.s
-    if last and a.n <= last.n then
-        if pending then last.from = last.from or a.from end
-        return
-    end
-    if pending then a.from = a.from or last.from end
     if last then
+        if a.n <= last.n then return end
         last.done = true
     else
-        if count >= REMEMBER and #waiting == 0 then newest, count = {}, 0 end
+        if count >= REMEMBER then forget(a.n - REMEMBER / 2) end
         count = count + 1
     end
     newest[key] = a
@@ -96,7 +108,7 @@ Events.OnGameStart.Add(function()
     if installed or not isClient() then return end
     installed = true
     Events.OnServerCommand.Add(function(module, command, args)
-        if module == MODULE and command == COMMAND then receive(args) end
+        if module == MODULE and command == COMMAND then guarded(receive, args) end
     end)
     Events.OnTick.Add(retry)
 end)

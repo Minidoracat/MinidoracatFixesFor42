@@ -13,7 +13,7 @@ MDFX_PaintSyncServer — 多人遊戲剛漆完家具，誰都看不到顏色（�
 包裝 ISPaintAction.complete。原函式照跑，只在它執行的這段時間，把被漆物件的 transmitCustomColorToClients 換成自己的：
 從伺服器那件物件讀出位置、圖塊、顏色，用伺服器指令送給附近每位玩家，原版那一則不送。玩家端收到後照著上色。
 - 內容全部來自伺服器自己的物件；玩家端沒有東西送過來。
-- 換掉的是那個類別共用的方法，所以只認這次被漆的物件，其他物件照原方法。原函式中途出錯時錯誤照樣往外丟（不包 pcall，留住它的堆疊），
+- 換掉的是那個類別共用的方法，所以只認這次被漆的物件、只認原版那種不帶參數的呼叫，其他照原方法。原函式中途出錯時錯誤照樣往外丟（不包 pcall，留住它的堆疊），
   沒換回的方法下一次漆的時候先換回。
 - 自己的部分出錯時記一行、不送。不退回原版那一則：它只會染壞地板。
 - 停用：伺服器放一個空檔 OFF_FILE（位置見 docs/fixes.md），重新啟動後整支不裝，完全照原版。
@@ -27,20 +27,20 @@ local OFF_FILE = "MDFX_PaintSync_off.txt"
 local AREA = 120 -- 兩軸各幾格，不看樓層。和 MDFX_ServerCommandGuard 的「載入範圍」相同；玩家端沒載入那一格就略過
 local DOC = " See docs/fixes.md MDFX_PaintSync"
 
-local sent = 0 -- 序號：指令不保證照順序到（PacketTypes.java:518），玩家端靠它認出最新的
+-- 漆的時候換圖塊的只有二級木箱（ISPaintAction.lua:41-43）。每一則都帶漆之前的圖塊：重漆的那則可能比第一次漆的先到
+local BEFORE = { carpentry_02_104 = "carpentry_01_16" }
 
-local function tileOf(object)
-    local sprite = object:getSprite()
-    return sprite and sprite:getName()
-end
+-- 序號：指令不保證照順序到（PacketTypes.java:518），玩家端靠它認出最新的。放全域：reloadlua 之後要接著數，不然線上的玩家全當成舊的
+MDFX_PaintSyncServer = MDFX_PaintSyncServer or { n = 0 }
 
--- from＝漆之前的圖塊，漆的時候換過圖塊才帶
-local function send(object, from)
-    local color, square, index, tile = object:getCustomColor(), object:getSquare(), object:getObjectIndex(), tileOf(object)
+local function send(object)
+    local color, square, index, sprite = object:getCustomColor(), object:getSquare(), object:getObjectIndex(), object:getSprite()
+    local tile = sprite and sprite:getName()
     if not color or index < 0 or not tile then return end -- 已經不在格子上時索引是 -1
-    sent = sent + 1
+    local n = MDFX_PaintSyncServer.n + 1
+    MDFX_PaintSyncServer.n = n
     local x, y = square:getX(), square:getY()
-    local args = { n = sent, x = x, y = y, z = square:getZ(), i = index, s = tile, from = from ~= tile and from or nil,
+    local args = { n = n, x = x, y = y, z = square:getZ(), i = index, s = tile, from = BEFORE[tile],
         r = color:getR(), g = color:getG(), b = color:getB() }
     local players, told = getOnlinePlayers(), 0
     for i = 0, players:size() - 1 do
@@ -59,7 +59,7 @@ local function complain(err)
         .. tostring(err) .. ". Further errors not logged this session." .. DOC)
 end
 
-local hooked -- 現在被換掉的方法表與原方法
+local hooked -- 現在被換掉的方法表、原方法、為了哪一次漆
 
 local function unhook(...)
     if hooked then
@@ -69,14 +69,15 @@ local function unhook(...)
     return ...
 end
 
-local function hook(object)
+local function hook(action)
+    local object = action.thumpable
     local index = getmetatable(object).__index
-    local engine, from = index.transmitCustomColorToClients, tileOf(object)
-    if type(engine) ~= "function" then error("no transmitCustomColorToClients") end
-    hooked = { index = index, engine = engine }
+    local engine = index.transmitCustomColorToClients
+    if type(engine) ~= "function" then return complain("no transmitCustomColorToClients") end
+    hooked = { index = index, engine = engine, action = action }
     index.transmitCustomColorToClients = function(other, ...)
-        if other ~= object then return engine(other, ...) end
-        local ok, err = pcall(send, object, from)
+        if other ~= object or select("#", ...) > 0 then return engine(other, ...) end
+        local ok, err = pcall(send, object)
         if not ok then complain(err) end
     end
 end
@@ -86,8 +87,8 @@ MDFX_Guard.onServer(function()
     if decided then return end
     decided = true
     local ok, off = pcall(function() return getModStorage():exists(OFF_FILE) end)
-    if not ok or off then
-        MDFX_Guard.warnOnce("paintSync:off", ok and "MDFX_PaintSync is turned off by " .. OFF_FILE .. "; painting works as in vanilla." .. DOC
+    if off ~= false then -- 引擎那邊出錯時 pcall 照樣回 true、結果是 nil（MethodCaller.java:35-43）
+        MDFX_Guard.warnOnce("paintSync:off", ok and off and "MDFX_PaintSync is turned off by " .. OFF_FILE .. "; painting works as in vanilla." .. DOC
             or "MDFX_PaintSync NOT installed: could not check for " .. OFF_FILE .. ": " .. tostring(off) .. "." .. DOC)
         return
     end
@@ -97,11 +98,10 @@ MDFX_Guard.onServer(function()
         methods = { "complete" },
         build = function(originals)
             return { complete = function(self, ...)
+                -- 別的 MOD 夾在中間、骨架又重包一次時會進來兩次：掛鉤留給外層，那個 MOD 做完後自己送的顏色才攔得到
+                if hooked and hooked.action == self then return originals.complete(self, ...) end
                 unhook()
-                if self.thumpable then
-                    local hookOk, err = pcall(hook, self.thumpable)
-                    if not hookOk then complain(err) end
-                end
+                if self.thumpable then hook(self) end
                 return unhook(originals.complete(self, ...))
             end }
         end,
