@@ -288,9 +288,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [/list]
 [h3]In multiplayer, fresh paint on furniture doesn't show[/h3]
 [list]
-[*] [b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin. On the ground floor, the floor under the furniture also turns a strange colour.
+[*] [b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
 [*] [b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
-[*] [b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, but the floor no longer changes.
+[*] [b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, and nothing breaks.
 [*] [b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time. Paint on wooden doors and low fences never shows in vanilla, and this fix doesn't change that.
 [*] [b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
 [/list]

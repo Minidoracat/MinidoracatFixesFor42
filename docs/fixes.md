@@ -3265,7 +3265,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 狀態 | **現役**（未發布） |
 | 檔案 | 伺服器 `server/Fixes/MDFX_PaintSyncServer.lua`、玩家端 `client/Fixes/MDFX_PaintSync.lua` |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用，兩端都要有；單人不安裝。伺服器更新並重新啟動、玩家下載到新版後生效。 |
-| 症狀 | 多人遊戲用油漆漆木工家具（箱子、櫃台、層架、桌子、椅子），漆的人和旁邊的人當場都看不到顏色，走遠再回來或重新登入才出現。在地面層漆，那一格的地板染成亂碼的顏色。在地下室漆，玩家的遊戲記一條 `IndexOutOfBoundsException`。二級木箱連白色圖塊都沒換。官方論壇 [#91027](https://theindiestone.com/forums/topic/91027-42132-multiplayer-paint-sign-object-painting-action-executes-but-does-not-apply-until-relog/)。 |
+| 症狀 | 多人遊戲用油漆漆木工家具（箱子、櫃台、層架、桌子、椅子），漆的人和旁邊的人當場都看不到顏色，走遠再回來或重新登入才出現。在地面層漆，那一格地板的顏色資料變成亂碼，畫面上看不出來：地板畫的時候會用燈光色整個蓋過去（`FloorShaper.accept`、`Color.java:219-229`）。在地下室漆，玩家的遊戲記一條 `IndexOutOfBoundsException`。二級木箱連白色圖塊都沒換。官方論壇 [#91027](https://theindiestone.com/forums/topic/91027-42132-multiplayer-paint-sign-object-painting-action-executes-but-does-not-apply-until-relog/)。 |
 | 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。<br>1. 漆由伺服器完成：`ISPaintAction:complete` 上色，再呼叫 `transmitCustomColorToClients`（`ISPaintAction.lua:72-73`）。<br>2. 那一則訊息寫樓層用 `putInt`（4 個位元組，`CustomColorPacket.java:53-54`），讀用 `getByte`（1 個，`:65-66`），後面的第幾件與顏色全部錯位。地面層讀到第 0 件＝地板。<br>3. 讀進來的顏色放在封包自己的 `ColorInfo`，`processClient` 直接交給物件（`:81-90`）：只修樓層的話，先漆的會跟著變成最後漆的那一色。<br>4. 二級木箱先換成白色圖塊（`ISPaintAction.lua:41-43`），這個改變沒有送。 |
 | 修法 | 伺服器包 `ISPaintAction.complete`，原函式照跑一次。執行期間把被漆物件那個類別的 `transmitCustomColorToClients` 暫時換成自己的，做完換回；只認這次被漆的物件、只認原版那種不帶參數的呼叫，其他照原方法。換成的那支從伺服器的物件讀位置、第幾件、圖塊、顏色，用 `sendServerCommand` 逐一送給兩軸各 120 格內的玩家（不看樓層），原版那一則不送。漆會換圖塊的（原版只有二級木箱）多帶漆之前的圖塊，之後重漆也帶。<br>玩家端找到那一格第幾件，圖塊等於現在的或漆之前的才上色，需要時先換圖塊。 |
 | 為什麼這樣掛 | 換圖塊的牆（`transmitUpdatedSpriteToClients`）原版送得對，不用管；攔 `transmitCustomColorToClients` 正好只有上色的那條。別的 MOD 自己換掉整支 `complete` 時（例：Wallpapers，Workshop 2999595757），只要最後也呼叫這個方法，一樣有效；先呼叫原本的 `complete`、自己再改色再送的也攔得到。 |
@@ -3276,7 +3276,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 換版 | 不鎖版本號。`ISPaintAction.complete` 不見就不裝；引擎拿掉 `transmitCustomColorToClients` 時記一行、照原版。官方修好訊息後照樣擋下官方那一則、送自己的，兩邊內容相同，不會打架，也不會重複上色。 |
 | 限制 | 正在登入的人：地圖資料已經送出、人還沒進玩家名單的那幾秒裡漆的，要走遠再回來才看得到。<br>同一格的第幾件在訊息到之前變了：對不上就放棄，走遠再回來就好；剛好換成同款圖塊的另一件時，那位玩家的畫面會暫時塗錯件，存檔不受影響。要漆完那一則在路上晚到好幾秒，這段時間裡家具又已經搬走、原位放上同款，才會遇到；兩個人同時一漆一搬，或旁邊的人那一格還在載入時，機會大一點。<br>門開著和關著是兩張圖塊，兩端當下不同時一樣要重新載入；原版的木門和矮柵欄漆了本來就畫不出顏色，看不出差別。<br>有人直接包 `transmitCustomColorToClients` 本身的，漆的這一次不會經過它。 |
 | 顏色的精度 | 剛漆完的人看到的是漆的原值，走遠再回來或重登的人看到的是存檔的值；存檔每色只留 0～255 的整數（直接捨去），兩者每色差不到 0.004，原版就這樣。「兩邊一致」以差不到 0.005 為準。 |
-| 出錯時 | 送的那段出錯：記一行、這次不送，漆照樣完成存好；不退回原版那一則，它只會染壞地板。原版 `complete` 自己出錯：錯誤照樣往外丟。 |
+| 出錯時 | 送的那段出錯：記一行、這次不送，漆照樣完成存好；不退回原版那一則，它的內容是錯的。原版 `complete` 自己出錯：錯誤照樣往外丟。 |
 
 ### 驗證與退場
 
