@@ -4513,6 +4513,50 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
+## MDFX_RadioPreset — 多人遊戲對講機沒拿在手上時改的頻道，重新登入後變回原樣
+
+| 項目 | 內容 |
+|------|------|
+| 檔案 | `client/Fixes/MDFX_RadioPreset.lua`、`server/Fixes/MDFX_RadioPresetServer.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用，伺服器和要改頻道的玩家都要更新；伺服器更新後要重新啟動。只有一邊有裝時和原版相同。單人只有一份資料，原本就正常。 |
+| 症狀 | 多人遊戲裡，對講機掛在腰帶、背帶上，或收音機背在背上時，在「裝置選項」新增、編輯、刪除的頻道，重新登入後全部變回原樣。拿在手上改的會留著，但刪掉一個頻道後，最後一個會變成兩個；新增一個和現有頻道同名（或同頻率）的，重新登入後不見。議題 [#8](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/8)。 |
+| 根因 | 頻道清單由玩家端改自己那份，再用 `transmitPresets` 送給伺服器（`RWMChannel.lua:102`、`:160`）。收音機不在手上時，玩家端送的是「不在手上」加物品編號（`DeviceData.java:1018-1019`），伺服器的 `receiveRadioDeviceDataState` 卻只處理主手與副手（`GameServer.java:3679-3694`），其他的收下就丟掉；玩家端自己收這種封包時反而有處理（`GameClient.java:2171-2177`）。伺服器那份一直是舊的，存檔、搬移、裝到車上都用伺服器那份。<br>拿在手上的有存，但伺服器照順序逐筆改寫、不會變短（`DeviceData.java:1154-1174`），所以刪除後尾巴多一筆；多出來的一筆用 `addPreset` 加，同名或同頻率的會被丟掉（`DevicePresets.java:58-68`）。 |
+| 修法 | 玩家端包 `RWMChannel` 的 `onChildSave`、`doDeletePresetButton`：原版做完後，把玩家看到的整份清單用一則指令送給伺服器（拿在手上的也送）。伺服器從那位玩家身上（含袋子裡）找出那台收音機，檢查後清掉自己那份、照收到的重建。指令不保證照順序到（`PacketTypes.java:518`，reliability 2），所以帶序號，晚到的舊清單略過。 |
+| 伺服器的檢查 | 收音機在寄件者身上；不是電視、不是不能調頻的（`RWMChannel.lua:211`）；筆數不超過那台的上限（`:135`，原版 10 個）；頻率是整數、在那台的範圍內（`:138`、`:149` 的滑桿；下限照原版的換算，自製收音機的下限不是整數 MHz 時，滑桿拉到最低存下的可能比下限少 1）；名稱不超過 128 字。有一項不符，整份不收、不改；新的清單全部建好才換掉舊的。名稱過長的，玩家端先擋下、不送。 |
+| 和原版的差異 | 拿在手上刪除頻道後不再多出一筆；同名或同頻率的頻道，伺服器也留著（單人原本就是這樣）。 |
+| 限制 | 只處理玩家身上的收音機；放在地上和裝在車上的走原版自己的封包，刪除後同樣不會變短，不在本修復範圍。掛在身上時轉到哪個頻道、音量、開關，原版伺服器一樣不收，沒有處理。名稱超過 128 字的整份不收（原版沒有上限；128 和 MinidoracatEconomy 收收音機時的上限相同）。別的 MOD 加了頻率在 88～108 MHz 以外的電台時，自製收音機的清單可能一開始就有超出那台範圍的頻道，那台在刪掉它之前改什麼都不收（讀碼推測，`RecipeCodeOnCreate.java:578-579`）。其他 MOD 自製的收音機視窗如果不經過 `RWMChannel`，照原版。連線掉包時：拿在手上的，原版自己的封包可能比指令晚到，那一次的結果和原版相同；改完馬上把收音機放下，指令可能晚於搬移才到、因為不在身上而不算。 |
+| 和其他 MOD | MinidoracatEconomy 在頻道下拉選單尾端多放一列市場頻道；它不在收音機的清單裡，這裡只讀收音機的清單，所以不會存進去。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_radio_preset.lua [--mutants]`（載入原版 `RWMChannel.lua` 本身，104 項、56 個突變全部抓到）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（42.23.0，2026-12-28，專用伺服器＋一個一般玩家，每列 1 台玩具對講機各改 1 次，原版與有修正各 1 輪；`fixes-e2e` 的 `radio-preset`）。每台開始都有 90 MHz Alpha、95 MHz Bravo、100 MHz Charlie 三個頻道；重新登入後與伺服器重開後各讀一次，兩次讀數相同，玩家和伺服器兩份也相同：
+
+  | 對講機在哪、做了什麼 | 原版 | 有修正 |
+  |---|---|---|
+  | 腰帶：新增 110.2 MHz MyChannel | 不見，剩原本 3 個 | 4 個都在 |
+  | 腰帶：Bravo 改成 120.4 MHz Renamed | 變回 Bravo | 還是 Renamed |
+  | 腰帶：刪除 Bravo | 又出現，3 個 | 2 個 |
+  | 腰帶：3 個全刪 | 又出現，3 個 | 0 個 |
+  | 背包（情境直接開視窗；一般玩家要先掛上、背上或拿在手上）：新增、改名、刪除 | 三項都變回原樣 | 三項都留著 |
+  | 拿在手上：新增、改名 | 留著 | 留著 |
+  | 拿在手上：刪除 Bravo | Alpha、Charlie、Charlie | Alpha、Charlie |
+  | 拿在手上：連加兩個沒取名的（110.2、120.4 MHz，都叫 Unnamed） | 只剩 110.2 MHz 那個 | 兩個都在 |
+  | 腰帶：轉到 100 MHz（不在修復範圍） | 變回 91 MHz | 變回 91 MHz |
+
+  玩家端沒有這一項、只有伺服器有裝（1 輪）：讀數和原版那一欄相同，兩端沒有新的錯誤。直接送 6 則假指令（不在身上的收音機、清單不是表、頻率超出範圍、11 個頻道、文字鍵的清單、序號 1 的舊清單）：前 5 則拒絕、各記一行，第 6 則略過，伺服器那份都沒有變。
+- 退場，兩項都要成立：官方讓伺服器收下不在手上的收音機；伺服器收下後，刪除的會變短、同名或同頻率的也留著。對版工具的 `GameServer` 那條轉紅時，重跑 E2E `radio-preset` 的原版輪確認。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_RadioPreset: stored a radio channel list on the server …`——伺服器第一次存下頻道清單，每次開機一行。
+- `… MDFX_RadioPreset refused a radio channel list (<原因>): <玩家> …`——不符條件、沒有照做；每個連線最多 5 行。
+- `… NOT installed: vanilla radio channel panel shape changed …`（玩家端）、`… NOT installed: engine API shape changed …`（伺服器）——要回頭對版。
+- `… hit an internal error; a channel list change on this client may not be kept: <錯誤>. …`——玩家端出錯，那次的改動可能沒存到；每次開啟遊戲一行。
+- `… did not send a channel list: a channel name is longer than 128 characters …`——玩家端，有名稱過長，那次照原版；每次開啟遊戲一行。
+
+---
+
 ## MDFX_MissingFloorTexture — 原版地下室與部分地圖的地板整片是黑的（42.22 貼圖包少了一批地板貼圖，修其中 14 張）
 
 | 項目 | 內容 |

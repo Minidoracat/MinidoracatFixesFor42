@@ -147,7 +147,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]和原版的差異[/b]：澆水澆到一半作物被車踩爛、車又還壓在上面時，水量不會被清空。管理員用除錯選單改的作物數值也一樣。
 [*] [b]和其他 MOD[/b]：重複的通知不再交給其他 MOD 處理，例如安全屋 MOD 不會再為它記錄拒絕或發通知。
 [/list]
-=== 🧰 多人遊戲：雞舍、死亡、睡覺、爬繩、釣魚、閱讀與筆記本
+=== 🧰 多人遊戲：雞舍、死亡、睡覺、爬繩與釣魚
 [h3]雞舍誤報已滿[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲的雞舍明明還有空位，放雞進去卻顯示已滿，畜牧區介面也多算了雞隻。
@@ -192,6 +192,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]誰要更新[/b]：伺服器和玩家都要更新到 0.32.0 以上才有效，伺服器更新後要重新啟動。
 [*] [b]和 Vanilla Fishing Fix[/b]：它的沙盒選項「魚群」（EnableFishSchools）開著時，收線會把魚群嚇跑，仍然很難釣到。想釣這四種魚就關掉它。
 [/list]
+=== 🧰 多人遊戲：閱讀、筆記本與對講機
 [h3]重讀剛看過的小說、雜誌、漫畫，照樣降低無聊與不快樂[/h3]
 [list]
 [*] [b]症狀[/b]：沙盒選項「文學作品冷卻天數」在多人遊戲沒有作用。同一本可以一直重讀，每次都有完整效果。單人正常。
@@ -220,6 +221,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]以前鎖過的[/b]：要再鎖一次。
 [*] [b]誰要更新[/b]：伺服器和要上鎖的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家還是可以讀別人鎖上的本子，自己上的鎖不會存；用手把打開時會遇到原版的錯誤，更新後就不會。
 [*] [b]不包含[/b]：空白身分證這類寫了就不能再改的東西照原版。
+[/list]
+[h3]對講機掛在身上時改的頻道，重新登入後變回原樣[/h3]
+[list]
+[*] [b]症狀[/b]：多人遊戲中，對講機掛在腰帶、背帶上，或收音機背在背上時，在「裝置選項」新增、編輯、刪除的頻道，重新登入後全部變回原樣。拿在手上改的會留著，但刪掉一個頻道後，最後一個會變成兩個。單人正常。
+[*] [b]修正後[/b]：拿在手上、掛著或背著都一樣，改完就存在伺服器。重新登入、伺服器重新啟動都還在。
+[*] [b]以前改好又不見的[/b]：要再新增一次。
+[*] [b]同名的頻道[/b]：拿在手上新增一個和現有頻道同名的，以前重新登入後會不見，現在會留著。
+[*] [b]誰要更新[/b]：伺服器和要改頻道的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家和原版相同。
+[*] [b]不包含[/b]：放在地上和裝在車上的收音機照原版。掛著時轉到哪個頻道、音量、開關也照原版。
 [/list]
 === 🧰 車輛：掉到地面下、輾過屍體、維修介面、車門與收音機
 [h3]多人遊戲開車時，車掉到地面下[/h3]
@@ -439,6 +449,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]重讀書刊的冷卻[/td][td]伺服器[/td][td]MDFX_LiteratureCooldown[/td][/tr]
 [tr][td]食譜剪報[/td][td]伺服器[/td][td]MDFX_RecipeClipping[/td][/tr]
 [tr][td]筆記本的鎖[/td][td]伺服器、玩家[/td][td]MDFX_NotebookLock[/td][/tr]
+[tr][td]對講機的頻道[/td][td]伺服器、玩家[/td][td]MDFX_RadioPreset[/td][/tr]
 [tr][td]車掉到地面下[/td][td]玩家[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]輾過屍體[/td][td]玩家、單人[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
 [tr][td]拖車與燒毀車的維修介面[/td][td]玩家、單人[/td][td]MDFX_VehicleWalkFloorGuard[/td][/tr]
@@ -488,6 +499,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_RecipeClipping: … left as is[/b]：剪報上的菜名分不出是哪一種，或是其他 MOD 加的配方，照原版。
 [*] [b]MDFX_NotebookLock: stored a notebook lock change[/b]：修正第一次生效。伺服器存下了筆記本的鎖。
 [*] [b]MDFX_NotebookLock refused[/b]：不符合條件，沒有改。每個連線最多 5 行。
+[*] [b]MDFX_RadioPreset: stored a radio channel list[/b]：修正第一次生效。伺服器存下了收音機的頻道。
+[*] [b]MDFX_RadioPreset refused[/b]：不符合條件，沒有改。每個連線最多 5 行。
+[*] [b]MDFX_RadioPreset did not send a channel list[/b]：有頻道名稱超過 128 個字，這次照原版。把名稱改短再存一次。
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]：修正第一次生效。雞舍沒有空位，雞留在手上。
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]：查看雞舍空位時出錯，這次照原版處理。
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
