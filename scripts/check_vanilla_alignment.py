@@ -2170,24 +2170,67 @@ FIXES = [
         ],
         "exithint": [r"modData\.modData\s*=\s*nil"],
     },
+    # ── MDFX_PaintedMoveGuard：上過漆的家具搬起來，放下還是原本的顏色 ─────────────
     {
-        "name": "MDFX_MoveableNestGuard（顏色：撿起時存成 Java 物件，放下時只認那個物件）",
+        "name": "MDFX_PaintedMoveGuard",
         "file": "media/lua/shared/Moveables/ISMoveableSpriteProps.lua",
         "crash": [
-            # 撿起（:1311）與放下（:1356-1357）。行變了＝官方可能已經改存成存得進檔的形式，重跑 E2E painted-move 對照組
+            # 玩家蓋的：撿起（:1311）存成 Java 物件，放下（:1356-1357）只認那個物件。行變了＝官方可能已經改存成存得進檔的形式
             LuaShape("_table.color = _object:getCustomColor()"),
             LuaShape("""if type(modData.color) == "userdata" then
                 obj:setCustomColor(modData.color)"""),
+            # 其他的：撿起時只存 IsoThumpable（:1404-1405），另一條只管 movableData
+            LuaShape("""if instanceof(_object, "IsoThumpable") then
+                self:saveThumpableParameters(item:getModData(), _object);
+                else
+                if _object:hasModData() and _object:getModData().movableData then"""),
+            # 牆上層架放下時建 IsoObject，不走還原（:2346-2350）
+            LuaShape("""else
+                obj = IsoObject.new(getCell(), _square, itemSprite);
+                end
+                else
+                obj = IsoObject.new(getCell(), _square, itemSprite);"""),
+            # 收成一件的大桌：只存點到的那一格（:1290-1295）。收成的物品在送給玩家之前由 instanceItem 做出來，修正在那時記顏色
+            LuaShape("""local item = self:instanceItem(spriteGrid:getAnchorSprite():getName());
+                if instanceof(obj, "IsoThumpable") then
+                    self:saveThumpableParameters(item:getModData(), obj);
+                end
+                _character:getInventory():AddItem(item);
+                sendAddItemToContainer(_character:getInventory(), item);
+                end"""),
+            # 放下時只有第一格拿到那個物品（:2037-2043）
+            LuaShape("""for i, gridMember in ipairs(sgrid) do
+                local gridItem = self:instanceItem(gridMember.sprite:getName());
+                if gridMember.sprite == spriteGrid:getAnchorSprite() then
+                    gridItem = item;
+                end
+                self:placeMoveableInternal(_character, gridMember.square, gridItem, gridMember.sprite:getName())"""),
         ],
         "depends": [
-            # 包裝目標與參數順序（:1335），以及唯一的呼叫點（:2397-2399，在送給其他玩家之前）
-            LuaShape("function ISMoveableSpriteProps:restoreThumpableParameters(modData, obj)"),
-            LuaShape("""if _item:hasModData() then
-                self:restoreThumpableParameters(_item:getModData(), obj)"""),
+            # 六個包裝目標與參數順序（:215、:1265、:1380、:1978、:2079、:2585）
+            LuaShape("function ISMoveableSpriteProps:instanceItem(_spriteNameOverride)"),
+            LuaShape("function ISMoveableSpriteProps:placeMoveable(_character, _square, _origSpriteName, _forceAllow)"),
+            LuaShape("function ISMoveableSpriteProps:pickUpMoveable(_character, _square, _createItem, _forceAllow)"),
+            LuaShape("function ISMoveableSpriteProps:pickUpMoveableInternal(_character, _square, _object, _sprInstance, _spriteName, _createItem, _rotating)"),
+            LuaShape("function ISMoveableSpriteProps:placeMoveableInternal(_character, _square, _item, _spriteName)"),
+            LuaShape("function ISMoveableSpriteProps:restoreComponentsAfterPlacing(obj, components)"),
+            # 每一塊的物品都由 instanceItem 做（:1383）；整件的先逐格撿（:1277-1282），再做收成的那件
+            LuaShape("""local item = self:instanceItem(_spriteName);
+                if item or (objIsIsoWindow and _object:isDestroyed()) then"""),
+            LuaShape("""table.insert(items, self:pickUpMoveableInternal(_character, gridMember.square, gridMember.object, gridMember.sprInstance,
+                gridMember.sprite:getName(), createItem, _forceAllow));
+                end"""),
+            # 轉向時每一格直接拿自己那格的暫時物品放下（rotateMoveable :2889-2898）
+            LuaShape("self:placeMoveableInternal(_character, gridMember.square, items[i], gridMember.sprite:getName())"),
+            # 上色的時機：加進地圖、送給其他玩家之前（:2538-2542）
+            LuaShape("""self:restoreComponentsAfterPlacing(obj, components)
+                _square:AddSpecialObject(obj, insertIndex);
+                if isServer() then
+                    obj:transmitCompleteItemToClients();"""),
         ],
     },
     {
-        "name": "MDFX_MoveableNestGuard（顏色：物品資料存檔時略過 Java 物件）",
+        "name": "MDFX_PaintedMoveGuard（物品資料存檔時略過 Java 物件）",
         "class": "se.krka.kahlua.j2se.KahluaTableImpl",
         "crash": [
             # getValueByte（KahluaTableImpl.java:408-418）只認字串、數字、布林與表，其餘回 -1、不寫進檔
@@ -2199,7 +2242,7 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_MoveableNestGuard（顏色：讀寫用的四個色值）",
+        "name": "MDFX_PaintedMoveGuard（讀寫用的四個色值）",
         "class": "zombie.iso.IsoObject",
         "depends": [
             r"public zombie\.core\.textures\.ColorInfo getCustomColor\(\);",
@@ -2207,7 +2250,12 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_MoveableNestGuard（顏色：從 Lua 讀四個色值）",
+        "name": "MDFX_PaintedMoveGuard（大桌的第幾格）",
+        "class": "zombie.iso.sprite.IsoSpriteGrid",
+        "depends": [r"public int getSpriteIndex\(zombie\.iso\.sprite\.IsoSprite\);"],
+    },
+    {
+        "name": "MDFX_PaintedMoveGuard（從 Lua 讀四個色值）",
         "class": "zombie.core.textures.ColorInfo",
         "depends": [r"public float getR\(\);", r"public float getG\(\);", r"public float getB\(\);", r"public float getA\(\);"],
     },
