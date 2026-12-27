@@ -273,12 +273,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: it stays, no matter how often you move it. Condition, padlock, name and the charge of a lamp travel with it as in vanilla.
 [*] [b]Can't be recovered[/b]: furniture that disappeared before the update.
 [/list]
-[h3]Painted furniture loses its colour after you pick it up and restart the game[/h3]
+[h3]Painted furniture loses its colour when you pick it up and place it again[/h3]
 [list]
-[*] [b]Symptom[/b]: you pick up a painted crate, counter, table or chair, and restart the game or rejoin the server while carrying it. When you place it again, the colour is gone: chairs and tables are plain wood, crates are white. It also happens if you put it in a container or leave it on the ground, go far away and come back. Happens in singleplayer and multiplayer.
-[*] [b]After the fix[/b]: it keeps the colour you painted it.
+[*] [b]Lost after moving it once[/b]: wall-mounted shelves and furniture that was already on the map lose all of their colour. Two-tile tables you built keep the colour of one half at most, and it can end up on the other half. Happens in singleplayer and multiplayer.
+[*] [b]Lost after a restart or rejoin[/b]: you pick up a crate, counter, table or chair you built and painted, and restart the game or rejoin the server while carrying it. When you place it again, the colour is gone: chairs and tables are plain wood, crates are white. It also happens if you put it in a container or leave it on the ground, go far enough away for that area to unload, and come back. In multiplayer, setting or clearing "Favorite" or "Set to be Unusable in Recipes" on it after you pick it up can also do it.
+[*] [b]After the fix[/b]: it keeps the colour you painted it. A two-tile table with a different colour on each half keeps both.
 [*] [b]Can't be recovered[/b]: furniture that lost its colour before the update, or that was picked up but not placed yet when you updated. Paint it again.
-[*] [b]Not fixed yet[/b]: two pieces that lose colour as soon as you move them once, even without a restart. Wall-mounted shelves lose all of it, two-tile tables lose half of it. Paint that doesn't show right after painting in multiplayer is a separate problem: go far away and come back, or rejoin, and it appears.
+[*] [b]A separate problem[/b]: paint that doesn't show right after painting in multiplayer is not covered by this fix. Go far away and come back, or rejoin, and it appears.
 [/list]
 [h3]Large objects with missing pieces can't be destroyed with a sledgehammer[/h3]
 [list]
@@ -451,7 +452,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Race car radio[/td][td]Server, players, SP[/td][td]MDFX_RaceCarRadio[/td][/tr]
 [tr][td]Listening to a radio together[/td][td]Players[/td][td]MDFX_VehicleRadioReception[/td][/tr]
 [tr][td]New windows[/td][td]Server, players, SP[/td][td]MDFX_WindowFaceGuard[/td][/tr]
-[tr][td]Furniture moved many times, painted furniture[/td][td]Server, SP[/td][td]MDFX_MoveableNestGuard[/td][/tr]
+[tr][td]Furniture moved many times[/td][td]Server, SP[/td][td]MDFX_MoveableNestGuard[/td][/tr]
+[tr][td]Painted furniture[/td][td]Server, SP[/td][td]MDFX_PaintedMoveGuard[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -499,8 +501,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
 [*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]: the fix acted for the first time. It dropped what earlier moves had left on a piece of furniture; the furniture itself is unchanged. Normal once the same piece has been moved a few times.
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]: cleaning up the old records failed, so vanilla handling was used this time. The furniture is moved as usual.
-[*] [b]MDFX_MoveableNestGuard: put the paint back on …[/b]: the fix acted for the first time. The furniture was placed in the colour it was painted.
-[*] [b]MDFX_MoveableNestGuard could not note the paint colour / could not put the paint back[/b]: handling the colour failed, so vanilla handling was used this time. The furniture is moved as usual.
+[*] [b]MDFX_PaintedMoveGuard: put the paint back on …[/b]: the fix acted for the first time. The furniture was placed in the colour it was painted.
+[*] [b]MDFX_PaintedMoveGuard could not note the paint colour / could not put the paint back[/b]: handling the colour failed, so vanilla handling was used this time. The furniture is moved as usual.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]: the fix worked; one line when a world loads. The number after it is how many mod items can spawn again, 0 when no mod adds any. In multiplayer, go by the server's line.
