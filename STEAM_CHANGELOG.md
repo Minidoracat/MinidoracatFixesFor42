@@ -1,24 +1,26 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.43.0[/h1]
-[i]2026-12-28[/i]
+[h1]Minidoracat Fixes for B42 42.23.0-0.44.0[/h1]
+[i]2026-12-29[/i]
 
 [b]English summary[/b]
 [list]
-[*] On multiplayer servers with map mods, the roof now disappears when you walk into a house. Before, some houses kept the roof on and you couldn't see yourself.
-[*] Which houses were affected could change each time you connected.
-[*] It works the next time you join, once the server has updated and restarted and you have downloaded the new version.
-[*] In those houses, alarms couldn't be heard and generator fumes spread to another building. This is fixed too.
-[*] Singleplayer and servers with only the vanilla map never had this problem.
-[*] Not covered: houses that two map mods put in the same spot. Their roof may still stay on.
+[*] Wooden doors and low fences now show their paint. Before, they stayed wood-colored. Anything you painted before this update shows up too.
+[*] It works in singleplayer and multiplayer as soon as you have the new version.
+[*] Painted signs now show the real paint color. Before, blue came out grey and yellow looked washed out. 9 of the 15 colors were wrong.
+[*] Signs painted before this update keep the wrong color. Paint them again with the same color to fix them.
+[*] Still wood-colored: doors on a balcony above you, and a door while you point at it.
+[*] After a game update, the door and fence part stays off until it has been tested again.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]多人遊戲裝了地圖 MOD，走進某些房子屋頂不消失，看不到自己[/b]：現在屋頂照常消失。伺服器更新並重新啟動後，玩家下次連線就生效。
+[*] [b]木門和矮柵欄漆了還是木頭色[/b]：現在看得到漆的顏色，更新前漆的也算。單人和多人都有效，玩家下載到新版就看得到。
 [list]
-[*] 以前同一棟有時正常、有時不正常，重新連線後可能換另一棟壞。
-[*] 進入伺服器時多做一步，裝 12 張地圖時不到 1 秒。
-[*] 同一個原因還會讓這些房子的警報聽不到、屋裡發電機的毒氣多算到另一棟，也一起修好。
-[*] 單人遊戲和只有原版地圖的伺服器本來就沒有這個問題，不受影響。
-[*] 兩份地圖把房子放在同一個位置、重疊在一起的不處理，屋頂仍可能蓋著。
+[*] 站在樓下看樓上陽台的漆門，還是木頭色，上樓就看得到。
+[*] 滑鼠指著門、或在選單選中它時，會暫時變回木頭色加選取的顏色，移開就恢復。
+[*] 遊戲改版後這一項會先停用，重新測過再打開。玩家也可以自己關掉，做法寫在指南。
+[/list]
+[*] [b]用油漆畫的招牌顏色不對[/b]：藍色畫出來是灰的、黃色偏白，15 色裡有 9 色不對。現在畫出來是油漆原本的顏色。
+[list]
+[*] 更新前畫好的招牌，存的就是錯的顏色，用同一色再畫一次就好。
 [/list]
 [/list]
