@@ -12,9 +12,9 @@ MDFX_PaintDoorFence — 木門、矮柵欄漆了看不出顏色；藍、黃等 9
 【本補丁】只改玩家自己的畫面，不送任何東西、不多存任何資料
 - 門與矮柵欄這兩種畫法都會看高亮色：把高亮色設成「光 × 漆色」，畫出來就等於漆過。每位玩家各算各的光，分四組輪流，每件約 0.07 秒更新一次。
 - 高亮是大家共用的：別的功能正在用（顏色不是自己上次設的）就讓路，它放掉再接回。滑鼠指著鑰匙時遊戲會改附近每扇門的高亮色，先收掉、問完再上色。
-- 不點的：比玩家高的樓層（可能收起來了，點了會浮在半空）、畫面外、看不到的房間裡的柵欄、掛著門簾的門（門簾和門共用高亮色，會整片變成漆色；原版掛不上，IsoDoor.java:2244-2253）。
+- 不點的：比玩家高的樓層（可能收起來了，點了會浮在半空）、畫面外、別的房間裡看不到的柵欄、掛著門簾的門（門簾和門共用高亮色，會整片變成漆色；原版掛不上，IsoDoor.java:2244-2253）。
 - 招牌：建造游標建立時，只在看得出是這個錯（藍＝綠，紅綠和油漆表相同）才把藍色換回油漆表的值。已經畫好的舊招牌存的就是錯的顏色，要重畫。
-- 自己的部分出錯：收掉所有自己點的，整支停用到重開遊戲，記一行。包裝留著，只轉呼叫原函式。
+- 門柵那段出錯：收掉所有自己點的，那一段停用到重開遊戲，記一行；包裝留著，只轉呼叫原函式。招牌那段不受影響；它自己出錯時那一次照原版。
 - 只認 GAME 這一版（本 MOD 其他修復不鎖版本）：官方補上漆色後，方法名稱都不會變，這裡會再乘一次、顏色變太暗，沒有任何錯誤可看。
 - 停用：玩家在自己電腦放一個空檔 OFF_FILE（位置見 docs/fixes.md），重開遊戲。
 
@@ -111,11 +111,14 @@ end
 local function look(n)
     local p = getSpecificPlayer(n)
     if not p then view[n] = nil return end
-    local v = view[n] or {}
+    local v, sq = view[n] or {}, p:getCurrentSquare()
     view[n] = v
+    v.room = sq and sq:getRoom()
     v.x, v.y, v.z = p:getX(), p:getY(), p:getZ()
     v.sx, v.sy = isoToScreenX(n, v.x, v.y, v.z) - getPlayerScreenLeft(n), isoToScreenY(n, v.x, v.y, v.z) - getPlayerScreenTop(n)
-    v.w, v.h, v.tile = getPlayerScreenWidth(n) + 200, getPlayerScreenHeight(n) + 400, 64 / getCore():getZoom(n)
+    v.tile = 64 / getCore():getZoom(n)
+    v.pad = math.max(200, v.tile * 2) -- 門有三格寬那麼高：放大到 25% 時，下緣外 768 像素的門還露得出上半截
+    v.w, v.h = getPlayerScreenWidth(n) + v.pad, getPlayerScreenHeight(n) + v.pad * 2
 end
 
 -- 比玩家高的樓層可能收起來了，點亮會浮在半空
@@ -123,7 +126,7 @@ local function inView(e, v)
     if e.z > v.z then return false end
     local dx, dy = e.x - v.x, e.y - v.y
     local sx, sy = v.sx + (dx - dy) * v.tile, v.sy + ((dx + dy) / 2 - (e.z - v.z) * 3) * v.tile
-    return sx > -200 and sx < v.w and sy > -200 and sy < v.h
+    return sx > -v.pad and sx < v.w and sy > -v.pad and sy < v.h
 end
 
 local function edgeLight(sq, n, corners)
@@ -158,14 +161,15 @@ end
 
 local function update(e, n)
     local o, sq, mine = e.o, e.sq, e[n]
+    local room = not e.door and sq:getRoom()
     if e.a < 0.01 or e.curtains and o:HasCurtains()
-        or not e.door and sq:getRoom() and not sq:isCouldSee(n) then return off(e, n) end -- 看不到的房間是黑的，柵欄會發亮
+        or room and room ~= view[n].room and not sq:isCouldSee(n) then return off(e, n) end -- 看不到的房間是黑的，柵欄會發亮；自己站的那間不會黑
     local on = o:isHighlighted(n)
     if on and not (mine and same(o:getHighlightColor(n), mine)) then e[n] = nil return end -- 別人正在用高亮：讓路，等它放掉
+    local light = sq:getLightInfo(n)
+    if not light then return end -- 遊戲還沒算過這一格的光：四角的光這時是全黑
     local r, g, b
     if e.door then
-        local light = sq:getLightInfo(n)
-        if not light then return end
         r, g, b = light:getR(), light:getG(), light:getB()
     else
         r, g, b = edgeLight(sq, n, e.kind)

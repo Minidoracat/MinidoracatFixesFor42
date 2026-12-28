@@ -72,6 +72,7 @@ local function newGame(src, opt)
     function g.player(n, x, y, z)
         local p = { x = x or 100, y = y or 100, z = z or 0, zoom = 1 }
         p.getX, p.getY, p.getZ = function() return p.x end, function() return p.y end, function() return p.z end
+        p.getCurrentSquare = function() return p.square end
         g.players[n] = p
         return p
     end
@@ -114,7 +115,7 @@ local function newGame(src, opt)
         getRoom = function(s) return s.room end,
         isCouldSee = function(s, n) return s.seen == n end,
         getLightInfo = function(s, n) if not s.dark then return color(light(s.x, n)) end end,
-        getVertLight = function(s, i, n) local r, gg, b = corner(s.x, i, n) return r + gg * 256 + b * 65536 + 255 * 16777216 - 4294967296 end,
+        getVertLight = function(s, i, n) if s.dark then return -16777216 end local r, gg, b = corner(s.x, i, n) return r + gg * 256 + b * 65536 + 255 * 16777216 - 4294967296 end,
     })
     env.instanceof = function(o, name) return o.kind == name end
     function g.square(x, y, z) return setmetatable({ x = x or 100, y = y or 100, z = z or 0 }, { __index = g.classes.IsoGridSquare }) end
@@ -296,6 +297,7 @@ local function runSuite(src, quiet)
 
     -- ── 看不到的不點 ──
     g = newGame(src)
+    local near
     local up, far, low = g.load(g.object(DOOR, BLUE, g.square(100, 100, 1))), g.load(g.object(DOOR, BLUE, g.square(120))), g.load(g.object(DOOR, BLUE, g.square(130, 130)))
     g.tick()
     check("比玩家高的樓層、畫面左右外、畫面上下外的不點", default(up) and default(far) and default(low))
@@ -311,6 +313,20 @@ local function runSuite(src, quiet)
     far.asked = 0
     g.tick(8)
     check("畫面外被拆掉：放手，不再追", far.asked == 1, far.asked)
+    -- 放大到 25%：一格 256 像素、門 768 像素高。(105,105) 的底在畫面下緣外 740，上半截還露得出來；(107,107) 完全看不到
+    g = newGame(src)
+    g.players[0].zoom = .25
+    near, far = g.load(g.object(DOOR, BLUE, g.square(105, 105))), g.load(g.object(DOOR, BLUE, g.square(107, 107)))
+    g.tick()
+    check("放大到 25%：露出上半截的門還點著，完全在外面的不點", doorIs(near, BLUE) and default(far), show(near))
+    g = newGame(src)
+    fence = g.load(g.object(FENCE_N, BLUE))
+    fence.square.dark = true
+    g.tick()
+    check("那一格的光還沒算好：柵欄先不點，不會閃黑", default(fence), show(fence))
+    fence.square.dark = nil
+    g.tick()
+    check("光算好了：柵欄點上", fenceIs(fence, BLUE))
     g = newGame(src)
     fence, door = g.load(g.object(FENCE_N, BLUE)), g.load(g.object(DOOR, BLUE))
     door.square = fence.square
@@ -322,6 +338,11 @@ local function runSuite(src, quiet)
     fence.square.seen = 0
     g.tick()
     check("看得到那個房間了：柵欄接回", fenceIs(fence, BLUE))
+    fence.square.seen = 1
+    g.players[0].square = g.square(103)
+    g.players[0].square.room = fence.square.room
+    g.tick()
+    check("自己就在那個房間、柵欄被轉角擋住：照點", fenceIs(fence, BLUE))
 
     -- ── 讓路與接回 ──
     g = newGame(src)
@@ -565,6 +586,7 @@ local function runSuite(src, quiet)
     a, b, c = g.env.Key.setHighlightDoors(0, g.key(7))
     g.tick()
     check("停用後不出錯", g.escaped == 0, g.escaped)
+    check("門柵停用後，招牌照樣換回藍色", g.sign("PaintBlue")[3] == .8)
     check("停用後不再做事，也不會因為再進一次遊戲就復活；上色、鑰匙照原版", door.asked == 0 and default(fence) and door.paint.v[1] == .63 and c == 3 and g.printed("turned itself off") == 1)
 
     g = newGame(src)
@@ -675,9 +697,10 @@ local MUTANTS = {
     { "門簾照點", "e.curtains and o:HasCurtains()", "false" },
     { "玩家蓋的門也查門簾", 'curtains = instanceof(o, "IsoDoor")', "curtains = true" },
     { "樓上照點", "    if e.z > v.z then return false end\n", "" },
-    { "不看左右", "sx > -200 and sx < v.w and ", "" },
-    { "不看上下", " and sy > -200 and sy < v.h", "" },
+    { "不看左右", "sx > -v.pad and sx < v.w and ", "" },
+    { "不看上下", " and sy > -v.pad and sy < v.h", "" },
     { "不看縮放", "64 / getCore():getZoom(n)", "64" },
+    { "放大時邊距不跟著變", "math.max(200, v.tile * 2)", "200" },
     { "分割畫面不扣左邊", "- getPlayerScreenLeft(n)", "" },
     { "負數不補", "        if c < 0 then c = c + 4294967296 end\n", "" },
     { "紅藍對調", "r + c % 256, g + math.floor(c / 256) % 256, b + math.floor(c / 65536) % 256", "r + math.floor(c / 65536) % 256, g + math.floor(c / 256) % 256, b + c % 256" },
@@ -692,10 +715,12 @@ local MUTANTS = {
     { "門柵種類不跟著換", "    e.door = e.kind == true\n    if paint", "    if paint" },
     { "柵欄用整個取代", "a = 1 - m\n", "a, m = 1, 0\n" },
     { "純白照點", "if e.a < 0.01 or ", "if " },
-    { "暗房間的柵欄照點", "or not e.door and sq:getRoom() and not sq:isCouldSee(n) ", "" },
-    { "暗房間的門也收", "or not e.door and sq:getRoom()", "or sq:getRoom()" },
+    { "暗房間的柵欄照點", "or room and room ~= view[n].room and not sq:isCouldSee(n) ", "" },
+    { "暗房間的門也收", "local room = not e.door and sq:getRoom()", "local room = sq:getRoom()" },
+    { "自己這間看不到的也收", "room ~= view[n].room and ", "" },
     { "看得見用錯玩家", "sq:isCouldSee(n)", "sq:isCouldSee(1)" },
-    { "沒有光線資料就出錯", "        if not light then return end\n", "" },
+    { "沒有光線資料就出錯", "    if not light then return end -- 遊戲還沒算過這一格的光：四角的光這時是全黑\n", "" },
+    { "光還沒算好柵欄就點", "    if not light then return end -- ", "    if not light and e.door then return end -- " },
     { "卸載了照碰", "if not loaded or moved or not visit(e, 0, 3) then", "if moved or not visit(e, 0, 3) then" },
     { "換格子不重接", "            if moved then watch(o) end\n", "" },
     { "換格子不收", "        if moved then for n = 0, 3 do off(e, n) end end -- 物件換到別的格子：先收掉自己點的，再重新接手\n", "" },

@@ -2375,6 +2375,14 @@ FIXES = [
         ],
     },
     {
+        "name": "MDFX_PaintDoorFence（自己站的那間房間永遠算看得到，不會變黑）",
+        "class": "zombie.iso.LightingJNI",
+        "depends": [
+            r"public static boolean isRoomVisible\(int, int, int, long\);" + N + r"// Method zombie/characters/IsoPlayer\.getCurrentRoomDef:" + N
+            + r"// Field zombie/iso/RoomDef\.metaId:J",
+        ],
+    },
+    {
         "name": "MDFX_PaintDoorFence（角的光是 ABGR 整數，最高位固定 255）",
         "class": "zombie.iso.LightingJNI$JNILighting",
         "depends": [
