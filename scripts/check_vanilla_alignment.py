@@ -2314,6 +2314,163 @@ FIXES = [
         "class": "zombie.Lua.ModStorage",
         "depends": [r"public boolean exists\(java\.lang\.String\);"],
     },
+    # ── MDFX_PaintDoorFence：木門、矮柵欄看得到漆色，招牌顏色正確 ─────────────
+    # 這一支只認 42.23.0（檔頭「只認 GAME 這一版」）：任何一條 CHANGED，或遊戲換版，都要重看畫面才能改 GAME
+    {
+        "name": "MDFX_PaintDoorFence（鎖定的版本 42.23.0；變了＝線上已自動停用，要重驗再開）",
+        "class": "zombie.core.Core",
+        "depends": [
+            r"static \{\};" + N + r"bipush\s+42\s+\d+: bipush\s+23\s+\d+: iconst_0\s+\d+: ldc(?:_w)?\s+#\d+\s+// String[ ]*\n" + N
+            + r"// Field gameVersion:Lzombie/core/GameVersion;",
+            r"public java\.lang\.String getVersionNumber\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（門：用那一格的光畫 3D 模型，不看漆色，會看高亮色）",
+        "class": "zombie.iso.IsoObject",
+        "crash": [
+            r"protected boolean renderModel\(float, float, float, zombie\.core\.textures\.ColorInfo\);"
+            r"(?!(?:(?!\n  \S)[\s\S])*[cC]ustomColor)" + N + r"// Method zombie/iso/objects/IsoThumpable\.isDoor:\(\)Z" + N
+            + r"// Method zombie/iso/IsoGridSquare\.getLightInfo:" + N + r"\.shouldRenderObjectHighlight:" + N
+            + r"// Method getHighlightColor:\(I\)" + N + r"// Method zombie/core/skinnedmodel/model/IsoObjectModelDrawer\.renderMain:",
+            # 矮柵欄：漆色在 prepareToRender 乘上去，之後交給 WallShaper；高亮色在這裡變成 tint，畫完歸零
+            r"public void renderWallTileOnly\(" + N + r"// Method prepareToRender:" + N + r"\.shouldRenderObjectHighlight:" + N
+            + r"// Method getHighlightColor:\(I\)" + N + r"// Method zombie/core/Color\.colorToABGR:\(FFFF\)I" + N
+            + r"// Method zombie/iso/sprite/shapers/WallShaper\.setTintColor:\(I\)V" + N + r"// Method zombie/iso/sprite/IsoSprite\.render:" + N
+            + r"iconst_0\s+\d+: invokevirtual #\d+\s+// Method zombie/iso/sprite/shapers/WallShaper\.setTintColor:\(I\)V",
+        ],
+        "depends": [
+            r"public void renderWallTile\(" + N + r"// Method renderModel:\(FFFLzombie/core/textures/ColorInfo;\)Z",
+            # 高亮每位玩家各一份；第三個參數 false＝一直亮著；預設色 0.9,1,0,1
+            r"public boolean isHighlighted\(int\);",
+            r"public void setHighlighted\(int, boolean, boolean\);" + N + r"\.registerObject:" + N + r"\.unregisterObject:" + N
+            + r"iload_3\s+\d+: invokevirtual #\d+\s+// Method setHighlightRenderOnce:\(IZ\)V",
+            r"public zombie\.core\.textures\.ColorInfo getHighlightColor\(int\);",
+            r"public void setHighlightColor\(int, float, float, float, float\);",
+            r"getOrCreateHighlightColor\(int\);" + N + r"// float 0\.9f\s+\d+: fconst_1\s+\d+: fconst_0\s+\d+: fconst_1",
+            r"public void setCustomColor\(zombie\.core\.textures\.ColorInfo\);",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（矮柵欄：先用四角的光蓋掉漆色，再套高亮色）",
+        "class": "zombie.iso.sprite.shapers.WallShaper",
+        "crash": [
+            r"public void accept\(zombie\.core\.textures\.TextureDraw\);" + N + r"// Method zombie/core/Color\.blendBGR:\(II\)I" + N
+            + r"// Field colTint:I" + N + r"// Method zombie/core/Color\.tintABGR:\(II\)I",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（柵欄每一邊用哪幾個角的光）",
+        "class": "zombie.iso.IsoGridSquare",
+        "depends": [
+            rf"public int DoWallLighting{side}\(" + N + N.join(
+                rf"(?:iconst_|bipush\s+){i}\s+\d+: iload\s+\d+\s+\d+: invokevirtual #\d+\s+// Method getVertLight:\(II\)I" for i in corners)
+            for side, corners in (("N", (0, 1, 4, 5)), ("W", (0, 3, 4, 7)), ("NW", (0, 3, 1, 4, 7, 5)))
+        ] + [
+            r"public int getVertLight\(int, int\);" + N + r"iload_2\s+\d+: aaload\s+\d+: iload_1\s+\d+: invokeinterface #\d+,\s+2\s+// InterfaceMethod \S+\.lightverts:\(I\)I",
+            r"public zombie\.core\.textures\.ColorInfo getLightInfo\(int\);",
+            r"public boolean isCouldSee\(int\);",
+            r"public zombie\.iso\.areas\.IsoRoom getRoom\(\);",
+            r"public zombie\.iso\.IsoChunk getChunk\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（角的光是 ABGR 整數，最高位固定 255）",
+        "class": "zombie.iso.LightingJNI$JNILighting",
+        "depends": [
+            r"fload\s+8\s+\d+: f2i\s+\d+: iconst_0\s+\d+: ishl\s+\d+: fload\s+9\s+\d+: f2i\s+\d+: bipush\s+8\s+\d+: ishl\s+\d+: ior\s+"
+            r"\d+: fload\s+10\s+\d+: f2i\s+\d+: bipush\s+16\s+\d+: ishl\s+\d+: ior\s+\d+: ldc\s+#\d+\s+// int -16777216\s+\d+: ior\s+\d+: iastore",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（一格在畫面上的大小：64、32、192）",
+        "class": "zombie.iso.IsoUtils",
+        "depends": [
+            r"public static float XToScreen\(float, float, float, int\);" + N + r"float 64\.0f" + N + r"float 64\.0f\s+\d+: fmul\s+\d+: fsub",
+            r"public static float YToScreen\(float, float, float, int\);" + N + r"float 32\.0f" + N + r"float 32\.0f" + N + r"float 192\.0f",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（玩家畫面的位置與大小）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static float isoToScreenX\(int, float, float, float\);" + N + r"PlayerCamera\.getOffX:" + N + r"PlayerCamera\.zoom:F\s+\d+: fdiv" + N + r"IsoCamera\.getScreenLeft:",
+            r"public static float isoToScreenY\(int, float, float, float\);" + N + r"PlayerCamera\.getOffY:" + N + r"PlayerCamera\.zoom:F\s+\d+: fdiv" + N + r"IsoCamera\.getScreenTop:",
+            r"public static int getPlayerScreenLeft\(int\);", r"public static int getPlayerScreenTop\(int\);",
+            r"public static int getPlayerScreenWidth\(int\);", r"public static int getPlayerScreenHeight\(int\);",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（門簾用門的高亮色；原版的木門掛不上）",
+        "class": "zombie.iso.objects.IsoDoor",
+        "depends": [
+            r"private boolean renderCurtainModel\(" + N + r"\.shouldRenderObjectHighlight:" + N + r"// Method getHighlightColor:\(I\)",
+            r"public zombie\.iso\.objects\.IsoDoor HasCurtains\(\);",
+            r"public boolean canAddCurtain\(\);" + N + r"// String doorTrans",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（指著鑰匙：先改附近每扇門的高亮色，再點亮對得上的）",
+        "class": "zombie.inventory.types.Key",
+        "depends": [
+            r"public static void setHighlightDoors\(int, zombie\.inventory\.InventoryItem\);" + N + r"// Method isPadlock:\(\)Z" + N
+            + r"// Method isDigitalPadlock:\(\)Z" + N + r"IsoObject\.setHighlighted:\(IZ\)V" + N
+            + r"IsoObject\.setHighlightColor:\(ILzombie/core/textures/ColorInfo;\)V" + N + r"IsoDoor\.checkKeyHighlight:\(I\)V",
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（依圖塊名稱收地圖物件）",
+        "class": "zombie.Lua.MapObjects",
+        "depends": [r"public static void OnLoadWithSprite\(se\.krka\.kahlua\.vm\.KahluaTable, se\.krka\.kahlua\.vm\.LuaClosure, int\);"],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（招牌：藍色分量重讀第 2 格）",
+        "class": "zombie.entity.components.build.BuildLogic",
+        "crash": [
+            r"private zombie\.core\.Color getPaintColor\(java\.lang\.String\);" + N + r"// String PaintMenuItems" + N
+            + N.join(rf"iconst_{i}\s+\d+: invokeinterface #\d+,\s+2\s+// InterfaceMethod se/krka/kahlua/vm/KahluaTable\.rawget:\(I\)" for i in (1, 2, 2))
+            + N + r'// Method zombie/core/Color\."<init>":\(FFF\)V',
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（招牌：建造視窗把顏色交給游標）",
+        "file": "media/lua/client/Entity/ISUI/BuildRecipe/ISBuildPanel.lua",
+        "depends": [LuaShape("self.buildEntity = ISPaintCursor:new(_player, _wallCoveringParams.actionType:toString(), _wallCoveringParams)")],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（招牌：游標把三個值交給動作）",
+        "file": "media/lua/server/BuildingObjects/ISPaintCursor.lua",
+        "depends": [
+            LuaShape("function ISPaintCursor:new(character, action, args)"),
+            LuaShape('if self.action == "paintSign" then'),
+            LuaShape("ISPaintSignAction:new(playerObj, object, paintCan, args.sign, args.r, args.g, args.b, 100)"),
+        ],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（招牌：動作照三個值畫）",
+        "file": "media/lua/shared/BuildingObjects/TimedActions/ISPaintSignAction.lua",
+        "depends": [LuaShape('self.wall:setOverlaySprite("constructedobjects_signs_01_" .. self.sign, self.r or 1.0, self.g or 1.0, self.b or 1.0, 1)')],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（油漆表第 3 格是藍色）",
+        "file": "media/lua/shared/BuildingObjects/ISPaintMenu.lua",
+        "depends": [LuaShape('ISPaintMenu.PaintMenuItems = { { paint = "PaintBlue", text = "ContextMenu_Blue", color = { 0.35,0.35,0.80 } },')],
+    },
+    {
+        "name": "MDFX_PaintDoorFence（23 種圖塊的方向、可上漆；木門沒有 doorTrans）",
+        "file": "media/tile_definitions/newtiledefinitions.tiles.txt",
+        "depends": [
+            rf"(?m)^\s*// {tile}\s*\n\s*tile\s*\n\s*\{{(?![^}}]*doorTrans)[^}}]*IsPaintable = [^}}]*\b{prop} = "
+            for prop, tiles in (
+                ("doorW", ("carpentry_01_52", "carpentry_01_56")),
+                ("doorN", ("carpentry_01_53", "carpentry_01_57")),
+                ("PaintingType", ("carpentry_01_54", "carpentry_01_55", "carpentry_01_58")),
+                ("WallWTrans", ("carpentry_02_48", "fencing_damaged_01_163", "fencing_damaged_01_165", "fencing_damaged_03_155", "fencing_damaged_03_157")),
+                ("WallNTrans", ("carpentry_02_49", "fencing_damaged_01_160", "fencing_damaged_01_162", "fencing_damaged_03_152", "fencing_damaged_03_154")),
+                ("WallNWTrans", ("carpentry_02_50", "fencing_damaged_01_166", "fencing_damaged_01_167", "fencing_damaged_03_158", "fencing_damaged_03_159")),
+            ) for tile in tiles
+        ] + [r"(?m)^\s*// carpentry_01_59\s*\n\s*tile\s*\n\s*\{(?![^}]*doorTrans)[^}]*Material = Door"],
+    },
     # ── MDFX_StaleWornGuard：放到地上（或別的容器）的物品還留在穿戴清單，伺服器定期拿掉 ─────────────
     {
         "name": "MDFX_StaleWornGuard（成因：伺服器放下物品時不碰穿戴）",
