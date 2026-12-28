@@ -71,13 +71,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]怎麼卸[/b]：把車開到車尾在陸地上的地方再卸。其他位置照原版。
 [*] [b]誰要更新[/b]：多人遊戲在伺服器更新並重新啟動後生效。玩家也更新的話，一開始動作就會擋下。
 [/list]
-=== 🧰 物品：裝彈、合併耗材、換裝、背包與配方
-[h3]裝彈沒反應[/h3]
-[list]
-[*] [b]手拿非槍械[/b]：手上拿著手電筒這類物品，又穿著彈藥背帶（或帶快速裝填標籤的裝備）時，對彈匣裝子彈沒有反應。
-[*] [b]穿肩掛槍套、胸掛或愛麗絲揹帶[/b]：沒穿彈藥背帶時，左輪、散彈槍、栓動步槍等不用彈匣的槍一顆都裝不進去。
-[*] [b]修正後[/b]：兩種都裝得進去，速度用原版不含背帶加成的公式（原版在這兩種情況本來就不給加成）。
-[/list]
+=== 🧰 物品：合併耗材、擺家具、背包與配方
 [h3]合併同類耗材時，用量憑空消失[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲用右鍵選單把兩件同類耗材併在一起時，這一件的用量少了，另一件卻沒增加。
@@ -86,10 +80,10 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不包含一般的倒液體[/b]：把水倒進另一個容器這類動作不在這項修正裡。
 [*] [b]方便服主追查[/b]：停下時記錄檔印出兩件物品的類型。
 [/list]
-[h3]換裝或擺家具時物品已不在，伺服器出錯[/h3]
+[h3]擺家具時物品已不在，伺服器出錯[/h3]
 [list]
-[*] [b]症狀[/b]：多人遊戲換裝或擺家具時，那件物品已經被丟掉、用掉或離開同步範圍，伺服器留下錯誤訊息。
-[*] [b]修正後[/b]：動作直接結束，記錄檔不再被洗版。換不成、擺不成的結果和原版相同。
+[*] [b]症狀[/b]：多人遊戲擺家具時，那件家具已經被丟掉、用掉或離開同步範圍，伺服器留下錯誤訊息。
+[*] [b]修正後[/b]：動作直接結束，記錄檔不再被洗版。擺不成的結果和原版相同。
 [/list]
 [h3]把穿著的背包或衣物放到地上後，身上還畫著它[/h3]
 [list]
@@ -318,7 +312,21 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不變的[/b]：能不能站、腳步聲、地面材質都和原版相同，存檔不受影響。
 [*] [b]和其他 MOD[/b]：地圖 MOD 自己帶了同名貼圖、或別的 MOD 已經換過的都不動。
 [/list]
-=== 🧰 MOD 設定與充電器
+=== 🧰 物品生成、MOD 設定與充電器
+[h3]伺服器開著時改物資稀有率，要重開才會生效[/h3]
+[list]
+[*] [b]症狀[/b]：管理員在遊戲內的「沙盒設定」改了「物資稀有率」底下的類別（服裝、食物、武器等 21 類）並按「應用」。畫面顯示新的值，新生成的物品卻照舊的多寡，伺服器重開後才跟上。
+[*] [b]修正後[/b]：按「應用」之後立刻生效。只改別的設定時不會有任何變化。
+[*] [b]已經生成的東西不變[/b]：開過的箱子、有人去過的房子裡的物品都照舊。新的多寡只影響還沒生成的地方，和之後的補貨。
+[*] [b]不受影響的[/b]：單人遊戲改這些設定本來就立刻生效。
+[/list]
+[h3]有些 MOD 的外套永遠不會出現[/h3]
+[list]
+[*] [b]症狀[/b]：MOD 把外套加進原版的共用外套清單（服裝店倉庫、百貨公司、當鋪用的那張），遊戲裡卻一件也沒有，也沒有錯誤訊息。單人和多人都會發生。
+[*] [b]修正後[/b]：照那個 MOD 設定的機率出現。原版外套設定的機率不變，但箱子放得下的東西有限，MOD 的外套多時會佔掉一些位子。
+[*] [b]哪些 MOD[/b]：例如 Spongie's Clothing、ClothesBOX、Vanilla Outfits Expanded。它們加進其他清單的衣服本來就會出現。
+[*] [b]已經生成的東西不變[/b]：要到還沒去過的地方，或等補貨。
+[/list]
 [h3]MOD 設定重開遊戲就回到預設，或一次全部消失[/h3]
 [list]
 [*] [b]症狀[/b]：某些 MOD 的設定（ESC → 選項 → 模組）重開遊戲就回到預設，或所有 MOD 的設定一次全部消失，沒有任何錯誤訊息。
@@ -429,9 +437,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]撿蛋[/td][td]伺服器[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]放雞進滿的雞舍[/td][td]伺服器、單人[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
-[tr][td]裝彈[/td][td]伺服器、玩家、單人[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
-[tr][td]換裝[/td][td]伺服器[/td][td]MDFX_ClothingExtraGuard[/td][/tr]
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]放下穿著的背包[/td][td]伺服器、單人[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]配方用掉的袋子[/td][td]伺服器、單人[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
@@ -462,6 +468,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
+[tr][td]物資稀有率[/td][td]伺服器[/td][td]MDFX_LootSettingsSync[/td][/tr]
+[tr][td]MOD 的外套[/td][td]伺服器、玩家、單人[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]MOD 設定[/td][td]玩家、單人[/td][td]MDFX_ModOptionsPersist[/td][/tr]
 [tr][td]電池充電器[/td][td]伺服器、玩家、單人[/td][td]MDFX_ChargerIdleGuard[/td][/tr]
 [tr][td]健康作弊[/td][td]伺服器[/td][td]MDFX_HealthCheatPermission denied[/td][/tr]
@@ -509,6 +517,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]：整理舊紀錄時出錯，這次照原版處理。家具照常搬好。
 [*] [b]MDFX_PaintedMoveGuard: put the paint back on …[/b]：修正第一次生效。家具照原本漆的顏色放下。
 [*] [b]MDFX_PaintedMoveGuard could not note the paint colour／could not put the paint back[/b]：處理顏色時出錯，這次照原版處理。家具照常搬好。
+[*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
+[*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。
+[*] [b]MDFX_JacketDistribution removed a stray number[/b]：修正生效，進世界時一行。後面的數字是接回了幾件 MOD 物品，沒有 MOD 加東西時是 0。多人遊戲看伺服器那一行。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]：修正第一次生效。人物照車子的樓層找位置站。後面有 no free side 表示車子四邊都被擋住。
@@ -520,7 +531,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
 [*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
 [/list]
-[h3]拒絕記錄裡的玩家是誰[/h3]
+=== ⚙️ 拒絕記錄裡的玩家是誰
 [list]
 [*] [b]認人看 SteamID[/b]：名稱由客戶端提供。
 [*] [b]記錄檔裡的 SteamID 是近似值[/b]：伺服器的 Lua 讀不到完整數字。
@@ -562,6 +573,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]缺片的家具[/b]：只修大錘，仍然撿不起來、拆解不了，被打壞時也不會消失。
 [*] [b]缺片的大型設施[/b]：裝有製作設備或液體的（建造選單蓋的那類）不處理，照樣敲不掉。
 [*] [b]黑地板[/b]：只換 14 種整片的地板。地板邊緣的過渡片、找不到原本顏色的兩張、木地板的疊層片，以及 MOD 用程式另外建出來的少數物件仍可能是黑的。
+[*] [b]物資稀有率[/b]：按下「應用」的那一瞬間（約 0.1 秒內）生成的物品，仍可能照舊的多寡。
 [*] [b]MOD 設定的備份[/b]：第一次成功讀到設定後才有。只補整個不見的 MOD，不補個別選項。
 [*] [b]備份空白或損壞時[/b]：自動用目前的設定重新開始備份，不用手動處理。壞掉的那份另存在同一個資料夾，檔名是 ModOptions_MDFX_backup_damaged.ini（空白的不另存）。別直接刪掉備份檔，否則舊值可能再出現。
 [*] [b]要全部重設時[/b]：先退出遊戲，把 Zomboid/Lua/ModOptions.ini 和新舊兩個位置的 ModOptions_MDFX_backup.ini 移到別處。
@@ -609,6 +621,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]官方已修好（Build 42.21）[/b]：工具在最後一擊用壞時動作卡住、拆改自建房屋後附近玩家被踢回主選單。後者的檢查還留著，記錄檔搜尋 MDFX_StaleRoomGuard。
 [*] [b]官方已修好（Build 42.22）[/b]：離開雞舍附近時被踢回主選單。
+[*] [b]官方已修好（Build 42.23）[/b]：手拿手電筒又穿彈藥背帶、或穿肩掛槍套沒穿彈藥背帶時裝彈沒反應，多人遊戲換裝時衣物已不在、伺服器出錯。兩項的檢查都還留著，記錄檔搜尋 MDFX_ReloadSpeedGuard、MDFX_ClothingExtraGuard。
 [*] [b]已移出、不再維護[/b]：動物屍體上不了拖車、多格家具殘骸清除。
 [/list]
 === 💬 回報方式

@@ -6,7 +6,6 @@
 
   crash    爆點行還在且形狀未變 → 修復仍有必要；行變了 → 人工重新核對
   depends  修復依賴的欄位、呼叫或流程；改變時需重新判讀，不一定會拒裝
-  guarded  本版已核對的官方防護，缺任一條就報 CHANGED；不自動撤掉舊版補丁
   formula  fallback 複製的公式係數行（只有 MDFX_ReloadSpeedGuard 有）；
            變了 → fallback 公式要跟著更新
   exithint vanilla 出現自帶防護的跡象 → 提示評估退場（人工確認，不自動判定）
@@ -189,6 +188,17 @@ TAKE_GAS_QUEUE = """
     ISTimedActionQueue.add(ISTakeGasolineFromVehicle:new
 """
 
+# MDFX_LootSettingsSync：InitSandboxLootSettings 依序抄的（SandboxOptions 欄位、ItemPickerJava 欄位）；清單外多抄或少抄都要轉紅
+LOOT_COPIES = [(k + "LootNew", k + "LootModifier") for k in (
+    "other food weapon rangedWeapon ammo cannedFood literature survivalGears medical mechanics clothing container key").split()]
+LOOT_COPIES += [("keyLootNew", "keyLootModifierD100")]
+LOOT_COPIES += [(k + "LootNew", k + "LootModifier") for k in "media memento cookware material farming tool".split()]
+LOOT_COPIES += [("skillBookLoot", "skillBookLootModifier"), ("recipeResourceLoot", "recipeResourceLootModifier")]
+# getLootModifierFromType 依序比對的類別名；全部不合就回 otherLootModifier
+LOOT_TYPES = ("Memento Medical Mechanics Material Farming Tool Cookware SurvivalGears CannedFood Food Ammo Weapon RangedWeapon Key Container "
+              "SkillBook RecipeResource Literature Clothing Media").split()
+OP = r"\s+\d+: "  # 下一個位元碼
+
 FIXES = [
     {
         "name": "MDFX_ButcherMeatRatio",
@@ -271,9 +281,10 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_ReloadSpeedGuard",
+        # 42.23.0 已退場：官方補上三處缺值檢查；補丁先呼叫原版，公式只在官方撤回修正時才用得到
+        "name": "MDFX_ReloadSpeedGuard（已退場）",
         "file": "media/lua/shared/TimedActions/ISReloadWeaponAction.lua",
-        "guarded": [
+        "retired": [
             LuaShape("elseif gun.getMagazineType and gun:getMagazineType() then"),
             LuaShape('or strap and strap:getClothingItemName() == "AmmoStrap_Shells") then'),
             LuaShape('or strap and strap:getClothingItemName() == "AmmoStrap_Bullets") then'),
@@ -290,12 +301,6 @@ FIXES = [
             r"Perks\.Reloading\)\s*\*\s*0\.10(?!\d)",
             r"MoodleType\.PANIC\)\s*\*\s*0\.05(?!\d)",
             r"baseReloadSpeed\s*\*\s*0\.8(?!\d)",
-        ],
-        "exithint": [
-            # 官方若加了「手持物是否槍械」的檢查
-            r'instanceof\(gun,\s*"HandWeapon"\)',
-            # 官方若在 strap 取值前判 nil
-            r"strap\s+and\s+strap:getClothingItemName\(\)",
         ],
     },
     {
@@ -386,9 +391,10 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_ClothingExtraGuard",
+        # 42.23.0 已退場：官方讓 complete 先呼叫 isValid
+        "name": "MDFX_ClothingExtraGuard（已退場）",
         "file": "media/lua/shared/TimedActions/ISClothingExtraAction.lua",
-        "guarded": [
+        "retired": [
             LuaShape("function ISClothingExtraAction:createItemNew(item, newItem) if item == nil or newItem == nil then return nil end local visual = item:getVisual()"),
             LuaShape("function ISClothingExtraAction:complete() if not self:isValid() then return false end"),
             LuaShape("local newItem = self:createItem(self.item, self.extra) if newItem == nil then return false end"),
@@ -397,10 +403,6 @@ FIXES = [
             r"function\s+ISClothingExtraAction:complete\s*\(",
             # isValid 的同款判準，是本補丁抄的 vanilla 先例
             r"if not self\.item or self\.item:isBroken\(\) then return false end",
-        ],
-        "exithint": [
-            # 官方若把 isValid 的 nil guard 也補進 complete 入口
-            r"function ISClothingExtraAction:complete\(\)\s*\n\s*if not self\.item",
         ],
     },
     {
@@ -3341,6 +3343,109 @@ end
             ONLINE_PLAYERS,
         ],
     },
+    # ── MDFX_LootSettingsSync：伺服器收到新的沙盒設定，生成物品用的倍率沒有跟著重抄 ─────────────
+    {
+        "name": "MDFX_LootSettingsSync（缺陷：伺服器收到設定只存、不重抄）",
+        "class": "zombie.network.GameServer",
+        "crash": [
+            # GameServer.java:1614-1632：load → applySettings → toLua → saveServerLuaFile → 廣播
+            r"static void receiveSandboxOptions\([^\n]*\);\s+Code:" + OP + r"getstatic[^\n]*" + OP + "aload_0" + OP + r"getfield[^\n]*"
+            + OP + r"invokevirtual[^\n]*// Method zombie/SandboxOptions\.load:\(Ljava/nio/ByteBuffer;\)V" + OP + r"getstatic[^\n]*"
+            + OP + r"invokevirtual[^\n]*// Method zombie/SandboxOptions\.applySettings:\(\)V" + OP + r"getstatic[^\n]*"
+            + OP + r"invokevirtual[^\n]*// Method zombie/SandboxOptions\.toLua:\(\)V" + OP + r"getstatic[^\n]*" + OP + r"getstatic[^\n]*"
+            + OP + r"invokevirtual[^\n]*// Method zombie/SandboxOptions\.saveServerLuaFile:\(Ljava/lang/String;\)Z" + OP + "pop" + OP + "iconst_0",
+        ],
+        "exithint": [r"ItemPickerJava\.InitSandboxLootSettings", r"IsoWorld\.parseDistributions"],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（缺陷：倍率是另外存的一份；對照表）",
+        "class": "zombie.inventory.ItemPickerJava",
+        "crash": [
+            # ItemPickerJava.java:462-485，整支依序 22 次、之後就 return
+            r"public static void InitSandboxLootSettings\(\);\s+Code:" + "".join(
+                OP + r"invokestatic[^\n]*// Method zombie/SandboxOptions\.getInstance:[^\n]*" + OP + r"getfield[^\n]*// Field zombie/SandboxOptions\." + a
+                + r":Lzombie/SandboxOptions\$DoubleSandboxOption;" + OP + r"invokevirtual[^\n]*DoubleSandboxOption\.getValue:\(\)D" + OP + "d2f"
+                + OP + r"putstatic[^\n]*// Field " + b + ":F" for a, b in LOOT_COPIES) + OP + "return",
+        ],
+        "depends": [
+            # :1507-1552：先放 other、Generator 現讀設定，其餘照類別名回自己那份
+            r"public static float getLootModifierFromType\(java\.lang\.String\);\s+Code:" + OP + r"getstatic[^\n]*// Field otherLootModifier:F"
+            + OP + "fstore_1" + OP + "aload_0" + OP + r"ldc_w[^\n]*// String Generator" + N + r"generatorSpawning" + N + "freturn"
+            + "".join(OP + "aload_0" + OP + r"ldc(?:_w)?[^\n]*// String " + t + OP + r"invokestatic[^\n]*Objects\.equals:[^\n]*" + OP + r"ifeq[^\n]*"
+                      + OP + r"getstatic[^\n]*// Field " + t[0].lower() + t[1:] + "LootModifier:F" + OP + r"(?:freturn|goto[^\n]*)" for t in LOOT_TYPES)
+            + OP + "fload_1" + OP + "freturn",
+        ],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（依賴：選項名稱、double、物件不換）",
+        "class": "zombie.SandboxOptions",
+        "depends": [r"public static final zombie\.SandboxOptions instance;",
+                    r"public zombie\.SandboxOptions\$SandboxOption getOptionByName\(java\.lang\.String\);"] + [
+            r"// String " + a[0].upper() + a[1:] + OP + "dconst_0" + OP + r"ldc2_w[^\n]*// double 4\.0d" + OP + r"ldc2_w[^\n]*" + OP
+            + r"invokevirtual[^\n]*newDoubleOption:[^\n]*" + OP + r"putfield[^\n]*// Field " + a + ":" for a, b in LOOT_COPIES if b != "keyLootModifierD100"],
+        "exithint": [r"ItemPickerJava\.InitSandboxLootSettings"],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（依賴：設定值是 double）",
+        "class": "zombie.config.DoubleConfigOption",
+        "depends": [r"public double getValue\(\);"],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（依賴：拿來轉成 float 的函式）",
+        "class": "zombie.core.math.PZMath",
+        "depends": [r"public static float clampFloat\(float, float, float\);"],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（依賴：OnTickEvenPaused 在暫停判斷和世界更新之前）",
+        "class": "zombie.gameStates.IngameState",
+        "depends": [r"updateInternal\(\);" + N + r"// String OnTickEvenPaused" + N + r"putfield[^\n]*// Field paused:Z" + OP + "aload_0" + OP
+                    + r"getfield[^\n]*// Field paused:Z" + N + r"// Method zombie/iso/IsoWorld\.update:\(\)V"],
+    },
+    {
+        "name": "MDFX_LootSettingsSync（缺陷：套用時只在管理員那一端重抄）",
+        "file": "media/lua/client/ISUI/AdminPanel/ISServerSandboxOptionsUI.lua",
+        "crash": [
+            LuaShape("""function ISServerSandboxOptionsUI:onButtonApply()
+                self:settingsFromUI(self.options)
+                if isClient() then self.options:sendToServer() end
+                IsoWorld.parseDistributions()"""),
+        ],
+    },
+    # ── MDFX_JacketDistribution：共用外套清單多一個數字，MOD 接在後面的全部讀不到 ─────────────
+    {
+        "name": "MDFX_JacketDistribution",
+        "file": "media/lua/server/Items/ProceduralDistributions.lua",
+        "crash": [
+            # :11356-11374 整張；最後一行多一個 7。轉紅＝官方改了清單，拿掉 7 就退場
+            LuaShape("""ClothingStorageAllJackets = { isShop = true, rolls = 4, items = {
+                "JacketLong_Random", 2, "JacketLong_Random", 2, "Jacket_Black", 1, "Jacket_Leather", 1, "Jacket_Leather_Punk", 0.1,
+                "Jacket_Shellsuit_Black", 4, "Jacket_Shellsuit_Blue", 4, "Jacket_Shellsuit_Green", 4, "Jacket_Shellsuit_Pink", 4,
+                "Jacket_Shellsuit_Teal", 4, "Jacket_Shellsuit_TINT", 10, "Jacket_Shellsuit_TINT", 10, "Jacket_Varsity", 2,
+                "Jacket_WhiteTINT", 10,7 },"""),
+        ],
+    },
+    {
+        "name": "MDFX_JacketDistribution（缺陷：引擎兩格一組讀，型別不合就跳過）",
+        "class": "zombie.inventory.ItemPickerJava",
+        "crash": [
+            # ItemPickerJava.java:395-417：配不成對就跳到迴圈尾端的 i += 2，再回到開頭的比較
+            r"ItemPickerContainer ExtractContainersFromLua\([^\n]*\);" + N + r"KahluaTableImpl\.len:\(\)I" + OP + r"istore\s+6" + OP + "iconst_0"
+            + OP + r"istore\s+7\s+(?P<top>\d+): iload\s+7" + OP + r"iload\s+6" + OP + "if_icmpge" + N + "iconst_1" + N + r"// class java/lang/String" + N
+            + r"Type\.tryCastTo:" + N + "iconst_2" + N + r"// class java/lang/Double" + N + r"Type\.tryCastTo:" + N + r"astore\s+9" + OP + r"aload\s+8"
+            + OP + r"ifnull[^\n]*" + OP + r"aload\s+9" + OP + r"ifnonnull[^\n]*" + OP + r"goto\s+(?P<next>\d+)" + N
+            + r"\s(?P=next): iinc\s+7, 2" + OP + r"goto\s+(?P=top)\s",
+        ],
+    },
+    {
+        "name": "兩項戰利品修復的開機順序（merge 事件 → OnInitWorld → 讀設定 → Parse → 抄倍率）",
+        "class": "zombie.iso.IsoWorld",
+        "depends": [
+            # IsoWorld.java:1911-1930
+            N.join([r"// String OnPreDistributionMerge", r"// String OnDistributionMerge", r"// String OnPostDistributionMerge", r"// String OnInitWorld",
+                    r"// Method zombie/SandboxOptions\.load:\(\)V", r"// Method zombie/inventory/ItemPickerJava\.Parse:\(\)V",
+                    r"// Method zombie/inventory/ItemPickerJava\.InitSandboxLootSettings:\(\)V"]),
+        ],
+    },
     # ── MDFX_TakeEnginePartsGuard：強化伺服器端驗證，拿取引擎零件照原版機械選單的條件檢查 ─────────────
     {
         "name": "MDFX_TakeEnginePartsGuard",
@@ -4942,15 +5047,9 @@ def main():
             with open(path, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read()
 
-        guarded = "guarded" in fix
-        for pat in fix.get("guarded" if guarded else "crash", ()):
+        for pat in fix.get("crash", ()):
             m = pat.search(content) if isinstance(pat, LuaShape) else re.search(pat, content)
-            if guarded and m:
-                print(f"  OK       原版防護仍在（:{line_of(content, m)}）— 待實機確認是否退場")
-            elif guarded:
-                print(f"  CHANGED  原版防護形狀已變：/{pat}/")
-                problems += 1
-            elif m:
+            if m:
                 print(f"  OK       爆點仍在（:{line_of(content, m)}）— 修復仍有必要")
             else:
                 print(f"  CHANGED  爆點形狀已變：/{pat}/")
@@ -4985,7 +5084,7 @@ def main():
                 print("           人工核對是否可讓本修復退場（見 docs/fixes.md 該節退場條件）")
 
         for pat in fix.get("retired", []):
-            m = re.search(pat, content)
+            m = pat.search(content) if isinstance(pat, LuaShape) else re.search(pat, content)
             if m:
                 print(f"  OK       官方修正仍在（:{line_of(content, m)}）— 這條原版問題不必再由補丁承接")
             else:

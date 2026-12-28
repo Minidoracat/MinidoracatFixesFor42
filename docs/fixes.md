@@ -10,8 +10,8 @@ Steam 108600 public build 27379912（42.23.0，revision `bda9fe80f6`，jar SHA-2
 
 | 修復 | 原版改動與處置 | 依據（42.23.0） |
 |---|---|---|
-| `MDFX_ReloadSpeedGuard` | 三處缺值檢查官方已補，兩條退場條件都成立；守衛包原函式、原版不再拋錯時完全透傳。是否標成已退場（五處同步）待決定，這版保留現役。 | `ISReloadWeaponAction.lua:95,100,102` |
-| `MDFX_ClothingExtraGuard` | `complete()` 入口已先呼叫 `isValid()`（同款 nil 判準），退場條件成立；守衛在 `self.item` 為 nil 時先回 false，結果與原版相同、只多一行診斷。處置同上。 | `ISClothingExtraAction.lua:5-6,83,139-144` |
+| `MDFX_ReloadSpeedGuard` | 三處缺值檢查官方已補，兩條退場條件都成立，**已退場**（使用者 2026-12-27 裁定）。守衛先呼叫原函式，原版不再拋錯時完全透傳，檔案保留為 regression 保險。 | `ISReloadWeaponAction.lua:95,100,102` |
+| `MDFX_ClothingExtraGuard` | `complete()` 入口已先呼叫 `isValid()`（同款 nil 判準），退場條件成立，**已退場**（同上）。守衛在 `self.item` 為 nil 時先回 false，結果與原版相同、只多一行診斷。 | `ISClothingExtraAction.lua:5-6,83,139-144` |
 | `MDFX_DeathSync`、`MDFX_SleepThermoGuard`、`MDFX_StaleFallGuard` | 伺服器玩家清單改以 `List` 宣告，仍建立 `ArrayList`；存活時數更新與 Lua 取得線上玩家的路徑都在，保留修正。 | `GameTime.java:533-537`、`GameServer.java:3477-3496`、`LuaManager.java:4584-4588` |
 | `MDFX_StaleWornGuard` | 仍在地上或容器裡的物品不再一律移出更新清單，重複登記會去重。伺服器現在只傳給該位置的相關連線，不再廣播給所有人。保留原版同步路徑，正式版要測離開後再靠近。 | `IsoGameCharacter.java:3482-3522`、`InventoryItem.java:5067-5086`、`IsoCell.java:717-724`、`IsoPlayer.java:8752-8756`、`INetworkPacket.java:174-190` |
 | `MDFX_VehicleActionGuard` | 抽油選單可指定容器與清單，動作多兩個卸下旗標。原有欄位、油管與走到車旁的條件仍在，保留檢查。 | `ISVehiclePartMenu.lua:270-290`、`ISTakeGasolineFromVehicle.lua:95-102,165-180` |
@@ -257,9 +257,9 @@ Vanilla Foods Expanded 只加部位。
 | 項目 | 內容 |
 |------|------|
 | 檔案 | `shared/Fixes/MDFX_ReloadSpeedGuard.lua` |
-| 影響版本 | 形狀一（手持非槍械）Build 42.20.4 起；形狀二（穿 `RELOAD_FAST_MAGAZINES` 裝備、沒穿彈藥背帶）Build 42.22.0 起，42.22.2 仍在 |
+| 影響版本 | 形狀一（手持非槍械）Build 42.20.4 起；形狀二（穿 `RELOAD_FAST_MAGAZINES` 裝備、沒穿彈藥背帶）Build 42.22.0 起，42.22.2 仍在。兩種 42.23.0 都已由官方修正 |
 | 端 | shared（server／client／單人同一段程式碼同一爆點，三端都保護） |
-| 狀態 | **現役** |
+| 狀態 | **已退場**（42.23.0 官方補上三處缺值檢查；補丁先呼叫原版、原版沒出錯就不介入，保留為 regression 保險）。實機 42.23.0（2026-12-27，`fixes-e2e` 的 `reload-strap`，單人與專用伺服器各 1 輪）：裝彈速度 0.920，和官方算法相同，裝得進子彈，沒有接手的診斷行 |
 
 ### 症狀
 
@@ -401,6 +401,10 @@ log 出現一行 `[MinidoracatFixes] setReloadSpeed crashed ... fallback`。
 形狀二：官方在 :100／:102 對 `strap` 判 nil（exithint：`strap and strap:getClothingItemName()`）。
 兩種都修好才移出；只修一種時，把那一種的辨識拿掉。
 
+42.23.0 兩種都已達成：`ISReloadWeaponAction.lua:95` 先看 `gun.getMagazineType` 在不在，`:100`／`:102` 先看 `strap` 是不是 nil。
+官方修好後，手持手電筒＋穿彈藥背帶對彈匣裝子彈會拿到背帶的 1.15 倍加成（`:102`、`:107`；0.8 變成 0.92），以前拋錯後補丁算的是沒有加成的 0.8。
+`check_vanilla_alignment.py` 改登記「官方修正仍在」的 3 條 retired 指紋，官方拿掉時會提醒。
+
 ---
 
 ## MDFX_PetAnimalGuard — 撫摸動作 server 端解析不到動物
@@ -512,7 +516,7 @@ exithint）。
 | MDFX_WorldObjectCheckWeapon | `MDFX_WorldObjectCheckWeapon.lua` | 全域 `ISWorldObjectContextMenu` 在 server 上是 nil；`ISDestroyStuffAction.lua:312`、`ISPickUpGroundCoverItem.lua:35`、`ISRemoveBush.lua:79` 無條件呼叫 `checkWeapon` | 20–140 次/天（最大單項） | 工具最後一擊用壞時動作沒收尾、壞工具不卸裝 | **42.21 已退場**：官方把 `checkWeapon` 搬成 `shared/Items/ItemUtils.lua` 的 `ItemUtils.checkWeapon`，三個呼叫點改呼叫它；偵測到就不安裝 | `test_world_object_check_weapon.lua`（37 項） |
 | MDFX_MilkAnimalGuard | `MDFX_MilkAnimalGuard.lua` | `ISMilkAnimal.lua:70`（同形狀另有 `:92`、`stress():41`） | 爆發日 50–320 次 | 擠奶動畫演完、桶子沒有奶 | 判準改成「桶子存在**且**有流體容器」並修掉 `:41` | `test_milk_animal_guard.lua`（43 項） |
 | MDFX_ConsolidateDrainableGuard | `MDFX_ConsolidateDrainableGuard.lua` | `ISConsolidateDrainable.lua:33` 扣來源、`:35` 目的物缺 `setUsedDelta` | 12 次/3 天 | **部分更新**：液體憑空消失、client 與 server 量不一致（本批唯一資產風險） | `:33` 之前驗兩邊型別，或 `setUsedDelta` 提到 `InventoryItem` 基類 | `test_consolidate_drainable_guard.lua`（58 項；`--mutants` 14 個） |
-| MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | `complete()` 入口補上 `isValid:6` 同款 nil guard | `test_clothing_extra_guard.lua`（26 項） |
+| MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | **42.23.0 已退場**：官方讓 `complete()` 先呼叫 `isValid()`（`:139-140`），`createItemNew` 也先判 nil（`:83`）；衣物不在時補丁回同樣的 false，保留為 regression 保險 | `test_clothing_extra_guard.lua`（26 項） |
 | MDFX_MoveablesActionGuard | `MDFX_MoveablesActionGuard.lua` | `ISMoveablesAction.lua:308`（`place` 模式 `item` 為 nil） | 16 次/3 天 | 無——引擎本來就當「動作被拒」（`NetTimedAction.java:159-163`），只有 log 噪音 | `:308` 之前檢查 `item` | `test_moveables_action_guard.lua`（28 項） |
 | MDFX_LockDoorsGuard | `MDFX_LockDoorsGuard.lua` | `ISLockDoors.lua:46` 對 `VehiclePart` 做 `..` | 2 次/8 天 | 車門只鎖到一半（邊走邊寫留下部分更新） | `:46` 的 `part` 包上 `tostring`（像 `:42`） | `test_lock_doors_guard.lua`（47 項；`--mutants` 22 個） |
 
@@ -3227,7 +3231,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 
 | 項目 | 內容 |
 |------|------|
-| 狀態 | **現役**（未發布） |
+| 狀態 | **現役**（`42.23.0-0.40.0` 起） |
 | 檔案 | `shared/Fixes/MDFX_PaintedMoveGuard.lua` |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。三端、無閘門：多人由伺服器完成搬動，單人由遊戲自己做。伺服器更新並重新啟動後生效。 |
 | 症狀 | 用油漆漆過的木工家具撿起來再放下，顏色不見：椅子、桌子變回木頭色，木箱變白色（上過漆的木箱用的是白色圖塊，靠顏色染色）。<br>**搬一次就掉**：裝在牆上的層架（`carpentry_02_68`～`_71`、`crafted_05_40`～`_43`）與地圖上原本就有的家具整個掉色；玩家蓋的、佔兩格、收成一個物品的大桌（`carpentry_01_28`～`_35`）最多剩一格有色：只留點到那一格的，而且一律塗在第一格；點到沒漆的那格就兩格都沒有。<br>**物品資料重讀後掉**（多人撿起後改「收藏」、「禁止在製作時使用」，同一場次也會）：玩家蓋的木箱、櫃台、直立層架、單格桌與椅子。單人是存檔後重開，多人只要那位玩家重新登入就會，伺服器不必重開。收進箱子、裝進袋子或丟在地上，走遠到那塊地卸載，回來重新載入也會，不必重開。 |
@@ -3245,7 +3249,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 - 實機（2026-12-27，42.23.0，隔離新存檔，每種各 1 輪；都另外載測試探針）。漆好的顏色（紅、綠、藍）：大桌 0.790,0.440,0.190 與 0.350,0.350,0.800、層架 0.840,0.780,0.300、只漆一格的二級大桌 0.630,0.100,0.100。
   - 不裝任何模組，專用伺服器 2 人與單人：撿起再原地放下，大桌只剩點到的那一格有色，層架與二級大桌（點沒漆的那格撿）完全沒有顏色；地圖上原本就有的椅子與層架搬一次、專用伺服器上的地圖大桌轉一次，也都沒有顏色。
   - 裝了本修復：在撿起再放、轉方向、設成收藏與禁止在製作時使用、丟在地上再放下、重新登入、重開、再搬一次這些測點，受檢家具兩端的顏色和漆的時候每色差都小於 0.005（存檔與傳送時每色只留 0～255 的整數；多人剛漆完玩家端看不到，離開再回來後才比）。專用伺服器 2 人 178 項檢查（丟在地上的由另一位玩家撿起來放）、只有伺服器有這支修正 178 項（測試時關閉 Lua checksum）、單人 140 項、正式伺服器那組 168 個 MOD（1 人）159 項，0 失敗。沒漆的櫃台一直沒有顏色。拆掉、打壞家具之後，其他受檢家具顏色不變。
-  - 地圖上原本就有的家具：單人 62 項，0 失敗；專用伺服器 2 人：轉向、搬動與同場次再搬一次共 52 項，0 失敗；之後第二次離開那一區時測試情境本身逾時，整輪沒有跑完，沒驗到走遠後撿回地上的椅子與另一位玩家看到的樣子。
+  - 地圖上原本就有的家具：單人 62 項，0 失敗；專用伺服器 2 人 74 項，0 失敗，包含走遠再回來後再搬一次，以及另一位玩家看到的顏色。
   - 不重開，收進木箱、裝進袋子、丟在地上，移到 400 格外再回來放下（單人）：不裝任何模組時 6 件全部沒有顏色，有修正 6 件都在，同款兩張椅子一紅一藍沒有混。
   - 更新前就撿起來的家具，更新後放下：沒有顏色、不出錯；還放在地上的漆色家具照樣搬得走顏色（單人 93 項、專用伺服器 102 項，0 失敗）。
 - 退場：官方把顏色存成存得進檔的形式，而且牆上層架、地圖上的家具、大桌的每一格都存、都還原。那時放下的家具已經有顏色，本補丁不再上色（撿起時仍會多記數字），確認後先移出撿起的三支（`pickUpMoveable`、`pickUpMoveableInternal`、`instanceItem`）。放下的三支要多留一段時間：舊存檔裡還沒放下的家具只有這些數字，拿掉就掉色。
@@ -3255,6 +3259,90 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 - `[MinidoracatFixes] MDFX_PaintedMoveGuard: put the paint back on <圖塊>, vanilla can lose it when furniture is moved or the game is saved. …`——每次開機第一次還原顏色時一行，屬於正常。多人印在伺服器，單人印在本機。
 - `… could not note the paint colour; …`、`… could not put the paint back; …`——記顏色、還原顏色那段自己出錯，搬動照原版完成。各自每次開機最多一行。
 - `… NOT installed: vanilla ISMoveableSpriteProps shape changed (<函式名稱>); …`——六支包裝目標少了一支，全部不作用，要回頭對版。
+
+---
+
+## MDFX_LootSettingsSync — 伺服器開著時改物品多寡，要重開伺服器才會生效
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（`42.23.0-0.40.0` 起） |
+| 檔案 | `server/Fixes/MDFX_LootSettingsSync.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人伺服器安裝（含從遊戲裡開的伺服器：引擎另開一個 `GameServer` 程序）；單人與多人客戶端不安裝。伺服器更新並重新啟動後生效。 |
+| 症狀 | 管理員在遊戲內的沙盒設定改了「物資稀有率」底下的類別（服裝、食物、武器……共 21 類）並套用，畫面顯示新的值，伺服器生成的物品卻照舊的多寡，重開伺服器才跟上。 |
+| 根因 | 這 21 個倍率是 `ItemPickerJava` 自己存的一份副本，只有 `InitSandboxLootSettings()` 會從沙盒設定抄進去（42.23.0 反編譯快照 `ItemPickerJava.java:462-485`；抽物品時讀 `getLootModifierFromType`，`:1507-1552`）。引擎只在載入世界（`IsoWorld.java:1930`）與 `IsoWorld.parseDistributions()`（`:3261-3264`）抄。原版設定畫面套用後只在管理員自己的電腦上重抄（`ISServerSandboxOptionsUI.lua` 的 `onButtonApply`），伺服器收到新設定只存、不抄（`GameServer.receiveSandboxOptions`，`GameServer.java:1614-1632`），也沒有 Lua 事件。 |
+| 修法 | 掛 `OnTickEvenPaused`（`IngameState.java:1338`，每次更新的開頭、世界更新之前；沒人在線而暫停時照樣觸發）。每次讀 21 個設定值，和上次核對過的比；有變的才再比引擎正在用的倍率，真的不同才呼叫一次 `InitSandboxLootSettings()`。 |
+| 什麼時候不重抄 | 只改這 21 個以外的設定、同樣的值再套用一次、別的 MOD 已經自己重抄過。發電機、各檔倍率（`…LootFactor`）、擲骰倍率、移除清單引擎每次現讀，本來就即時生效。 |
+| 和原版的差異 | 套用之後，伺服器接著生成和補貨的物品用新的倍率；原版要到重開才會。**已經生成的物品不變**：打開過的箱子、已經載入過的房子裡的東西都照舊。不重讀戰利品清單、不改任何設定值、不寫檔、不廣播。 |
+| 限制 | 收到設定到下一次更新（約 0.1 秒）之間生成的物品仍用舊倍率。別的 MOD 讓引擎的倍率和沙盒設定不同時，本補丁平常不會主動改回去；但開機後第一次核對、或之後核對設定有變的類別時，只要發現倍率不符，21 類就一起照沙盒設定重抄。已經載入的車，鑰匙掉落率照載入當時的設定（`BaseVehicle.java:439`）。 |
+| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_LootSettingsSync.lua` 就回到原版行為，不影響存檔。執行中出錯、重抄後引擎的倍率仍對不上設定、或某一類的設定不是有效數字時，自己停用到下次開機並記一行。遇到無效的值時本補丁不重抄，也不復原引擎先前已經載入的值。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_loot_settings_sync.lua [--mutants]`（要 Lua 5.3 以上；85 項、34 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機：`fixes-e2e` 的 `loot-fixes`，2026-12-26，42.23.0，專用伺服器＋1 個客戶端，有修正與原版各一輪。管理畫面的「沙盒設定」與「應用」都是真的點；每組抽 `ClothingStorageAllJackets` 1,000 箱。
+
+  | 服裝倍率 | 有修正：伺服器用的倍率／原版外套 | 原版：伺服器用的倍率／原版外套 |
+  |---|---|---|
+  | 0.6（改之前） | 0.6／1,384 件 | 0.6／1,411 件 |
+  | 套用 0 | 0／0 件 | 0.6／1,448 件 |
+  | 套用回 0.6 | 0.6／1,384 件 | 0.6／1,386 件 |
+
+  - 套用 0 之後第一次去 Rosewood，讀引擎自己生成的 635 個容器：有修正 2,590 件物品裡 0 件衣物，原版 2,535 件裡 80 件。
+  - 只改一個無關的設定（「武器多重打擊」）套用一次、同樣的值再套用兩次：重抄次數都沒有增加。
+  - 伺服器自己用程式一次改 21 類：重抄 1 次、21 類全部對上；原版有 20 類沒跟上（另一類彈藥設的值剛好等於舊值，看不出來）。
+  - 沒有人在線、世界暫停時由伺服器改成 0、0.0000005、0.6：都在下一次更新生效。
+  - 成本：平常每次更新的檢查約 0.004 ms（20,000 次共 82 ms），重抄一次不到 0.001 ms（2,000 次共 1 ms）。
+- 退場：官方在伺服器收到或改動沙盒設定後自己重抄，或抽物品時直接讀設定。那時引擎的倍率一直等於設定，本補丁自動不介入（診斷行不再出現），就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_LootSettingsSync loot settings changed while the server was running (<類別> <舊> -> <新>); …`——每次開機第一次重抄時一行，印在伺服器。類別是引擎的名稱（服裝＝`Clothing`）；一次改了好幾類只列第一個，全部都會生效。
+- `… disabled: <類別> loot still uses <舊> instead of <新> after re-reading the settings …`——重抄後仍對不上，多半是別的 MOD 換掉了重抄那一步；停用到下次開機。
+- `… disabled: the <類別> loot setting is not a valid number …`——別的 MOD 把那一類的設定寫成無效的值（例如 0 除以 0）；本補丁不重抄，停用到下次開機。
+- `… disabled after an internal error …`——自己出錯，停用到下次開機，之後和原版相同。
+- `… NOT installed: engine API shape changed; …`——要回頭對版。
+
+---
+
+## MDFX_JacketDistribution — 別的 MOD 加進共用外套清單的物品永遠不會出現
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（`42.23.0-0.40.0` 起） |
+| 檔案 | `server/Fixes/MDFX_JacketDistribution.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人與多人伺服器都作用（無閘門；多人客戶端也會整理自己那份清單，但物品由伺服器生成）。伺服器更新並重新啟動後生效。 |
+| 症狀 | MOD 把外套加進原版的共用清單 `ClothingStorageAllJackets`（服裝店倉庫、百貨公司、當鋪），遊戲裡卻一件也不會出現，沒有錯誤訊息。 |
+| 根因 | 戰利品清單是「名稱、權重」兩格一組。這張清單的最後一行多寫了一個 7（`media/lua/server/Items/ProceduralDistributions.lua:11373`：`"Jacket_WhiteTINT", 10,7`），整張變成 29 格。引擎兩格兩格讀，名稱不是字串或權重不是數字就跳過、不報錯（`ItemPickerJava.java:395-417`），所以接在後面的每一組都錯開一格、全部被丟掉。原版自己的 14 組不受影響。 |
+| 修法 | 掛 `OnInitWorld`（三個 `DistributionMerge` 事件之後、引擎讀清單之前，`IsoWorld.java:1911-1925`）：從頭兩格兩格核對，找到第一個配不成對的位置，那一格是 7、前一組是 `Jacket_WhiteTINT`、拿掉後後面每一組都是「字串、數字」，才拿掉那一格。 |
+| 什麼時候不動 | 清單已經對齊（官方修好，或別的 MOD 已經拿掉）。清單不是認得的樣子（例如 MOD 接的東西自己就配不成對）時整張不動，記一行。 |
+| 和原版的差異 | 原版 14 組外套的名稱、權重、順序和設定的輪數不變，引擎每組各自擲骰。MOD 接在這張清單後面的物品，從永遠不出現變成照它寫的權重出現。抽中的東西箱子放不下、或那種容器不收時（例如衣架不收湯匙，`ItemContainer.java:284`），引擎整個停止再抽（`ItemPickerJava.java:1039-1042`），所以 MOD 物品多時會佔掉一些原版外套的位子（和其他正常的清單一樣）。只影響之後生成的箱子。 |
+| 限制 | 在本補丁之後才執行、又不核對內容就刪固定第 29 格的 MOD 會刪錯；目前沒有看到這種 MOD。只在進世界時核對一次：有人在遊戲開著時用指令重新載入那支原版檔，7 會回來，重開就好。 |
+| 和其他 MOD | 離線把真的 MOD 檔接到原版清單上（2026-12-26）：接回 Spongie's Clothing 18 組、ClothesBOX 17 組、Vanilla Outfits Expanded 8 組、Kuromi 7 組、Frockin Wiseguys 1 組，五個一起共 51 組。世界載入後才接、再自己重讀清單的 MOD（例如 School's Out - Clothes）也正確。 |
+| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_JacketDistribution.lua` 就回到原版行為，不影響存檔。 |
+| 官方回報 | 不回報。原版自己的 14 組照樣抽得到，要有 MOD 在清單後面加東西才看得出錯；官方的回報版不收裝了 MOD 才碰得到的問題 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_jacket_distribution.lua [--mutants]`（照載本機原版 `ProceduralDistributions.lua`；37 項、21 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機：`fixes-e2e` 的 `loot-fixes`（前一項同一個情境），2026-12-26，42.23.0，單人與專用伺服器各三輪。清單後面接兩件權重 100 的測試物品：湯匙在載入檔案時接，叉子在世界載入後才接、再自己重讀清單。每組抽 1,000 箱：
+
+  | 條件 | 單人：湯匙／叉子 | 專用伺服器：湯匙／叉子 |
+  |---|---|---|
+  | 原版 | 0／0 件 | 0／0 件 |
+  | 有修正 | 2,399／2,421 件 | 2,364／2,426 件 |
+  | 別的 MOD 已經拿掉 7，再加本修正 | 2,394／2,338 件 | 2,340／2,377 件 |
+
+  - 別的 MOD 已經拿掉 7 的那兩輪，本修正拿掉 0 次。
+  - 原版 12 種外套合計（服裝倍率 0.6）：沒有修正 6 組平均每 1,000 箱 1,403.8 件，有修正 9 組平均 1,404.6 件，差 0.05%。
+- 退場：官方拿掉那個 7，或引擎改成不靠兩格一組讀。官方拿掉後清單自己就對齊，本補丁自動不動（診斷行不再出現），就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_JacketDistribution removed a stray number (entry <位置>) from the ClothingStorageAllJackets loot list; <n> item(s) added behind it by mods can spawn again.`——進世界時一行；同一次開機再進世界，清單已經對齊就不再印。單人、伺服器和多人玩家自己的遊戲都會印，多人的生成結果以伺服器那一行為準。沒有 MOD 加東西時 n 是 0，屬於正常。
+- `… NOT installed: the ClothingStorageAllJackets list has an unknown shape at entry <位置> …`——清單被官方或別的 MOD 改成不認得的樣子，整張沒動。
+- `… NOT installed: there is no ClothingStorageAllJackets item list …`——這張清單不在，或沒有 `items`。
+- `… NOT installed: …`（其他）——掛點或清單不在，要回頭對版。
 
 ---
 
@@ -3312,8 +3400,8 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
   不補的話，被別人撿走的那件會停止更新（讀碼：例如設了鬧鐘的手錶，`AlarmClockClothing.java:106-140`）。另建的物件不登記。
 - **拿不掉的不碰、不重試**：可以同時穿多件的部位（`BodyLocationGroup.isMultiItem`）不呼叫 `removeWornItem`：`WornItems.setItem` `:54-59` 在那裡不移除，`setWornItem` 還會把該部位的第一件（不一定是這一件）移出每幀更新清單。
   呼叫後那件還在穿戴清單的（Java 端出錯被 Kahlua 記錄後照常返回）一樣。兩種都記一行 `could not remove stale worn item …`（每次啟動只記第一件），這個編號之後不再處理，不讓伺服器每兩秒重送一次穿戴清單。
-- **不動的**：沒有先例的另建物件。繃帶與傷口模型由客戶端建立（`IsoGameCharacter.java:17421-17429`，只在非伺服器端），伺服器照清單另建，
-  在伺服器上從來不在物品欄裡；客戶端自己建物品穿上的 MOD 也是這個形狀。死亡的角色不看。
+- **不動的**：沒有先例的另建物件。繃帶與傷口模型在 42.22.2 由客戶端建立（`IsoGameCharacter.java:17421-17429`，只在非伺服器端），伺服器照清單另建，
+  在伺服器上從來不在物品欄裡（42.23.0 起由伺服器自己建、放進物品欄再穿上，`:17215`、`:17306-17314`，照一般穿著的物品看，同樣不動）；客戶端自己建物品穿上的 MOD 也是這個形狀。死亡的角色不看。
 - **自保**：每次檢查整段 `pcall`；出錯就停用本補丁並印一次。缺事件（伺服器 `OnTick`、單人 `OnTickEvenPaused`）、玩家清單（伺服器 `getOnlinePlayers`、單人 `getNumActivePlayers`／`getSpecificPlayer`）、`getTimestampMs` 或 `getCell` 印 `NOT installed`、不登記。
 - **診斷**：每次介入印一行 `MDFX_StaleWornGuard removed stale worn item <物品>#<編號> (on the ground|in another container|re-created from a client list) from player="<帳號>" at <x>,<y>,<z> (#n)`，
   每次啟動最多 20 行（之後照樣處理、不再記）。要能從伺服器 console 統計發生次數，所以不是一個 session 一次。
