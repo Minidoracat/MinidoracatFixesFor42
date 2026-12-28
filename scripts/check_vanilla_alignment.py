@@ -2314,6 +2314,90 @@ FIXES = [
         "class": "zombie.Lua.ModStorage",
         "depends": [r"public boolean exists\(java\.lang\.String\);"],
     },
+    # ── MDFX_DoorSheetView：多人拆掉玻璃門上拉著的床單，看出去還是黑的 ─────────────
+    {
+        "name": "MDFX_DoorSheetView（缺陷：客戶端拆床單時沒給角色，丟例外後沒重算；依賴：拆掉只看得到 HasCurtains 變 nil）",
+        "class": "zombie.iso.objects.IsoDoor",
+        "crash": [
+            # IsoDoor.java:2538-2539
+            r"public void loadChange\(" + N + r"IsoObjectChange\.REMOVE_SHEET:" + N + r"if_acmpne\s+\d+\s+\d+: aload_0\s+\d+: aconst_null\s+\d+: invokevirtual #\d+\s+// Method removeSheet:",
+            # :2381-2387、2391-2401：先記成沒有床單，馬上用沒給的角色；重算只在有角色時做
+            r"public void removeSheet\(zombie\.characters\.IsoGameCharacter\);" + N + r"iconst_0\s+\d+: putfield\s+#\d+\s+// Field hasCurtain:Z\s+\d+: aload_1\s+"
+            r"\d+: invokevirtual #\d+\s+// Method zombie/characters/IsoGameCharacter\.getInventory:" + N + r"IsoObjectChange\.REMOVE_SHEET:" + N
+            + r"\d+: aload_1\s+\d+: ifnull" + N + r"LosUtil\.cachecleared:" + N + r"GameTime\.lightSourceUpdate:F" + N + r"IsoGridSquare\.setRecalcLightTime:" + N + r"IsoGridSquare\.RecalcProperties:",
+        ],
+        "depends": [
+            r"public boolean canAddCurtain\(\);" + N + r"IsoPropertyType\.GARAGE_DOOR:" + N + r"// String SlidingGlassDoor" + N + r"// String doorTrans",
+            r"public zombie\.iso\.objects\.IsoDoor HasCurtains\(\);" + N + r"// Field hasCurtain:Z",
+            # :2291：拉動門簾時多做視線陰影
+            r"public void setCurtainOpen\(boolean\);" + N + r"IsoGridSquare\.RecalcProperties:" + N + r"// Method invalidateVispolyChunkLevel:",
+            # :2718-2753：雙開門中間兩扇拆掉重建，直接放進清單
+            r"private static void toggleDoubleDoorObject\(" + N + r"IsoGridSquare\.RemoveTileObject:" + N + r"// class zombie/iso/objects/IsoDoor" + N
+            + r"IsoGridSquare\.getSpecialObjects:\(\)Ljava/util/List;\s+\d+: aload\s+\d+\s+\d+: invokeinterface #\d+,\s+2\s+// InterfaceMethod java/util/List\.add:",
+        ],
+    },
+    {
+        "name": "MDFX_DoorSheetView（依賴：圖塊表是 HashMap，轉得成 Lua 表；invalidateLighting 清舊視線）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static se\.krka\.kahlua\.vm\.KahluaTable transformIntoKahluaTable\(java\.util\.HashMap<java\.lang\.Object, java\.lang\.Object>\);",
+            r"public static void invalidateLighting\(\);" + N + r"LosUtil\.cachecleared:" + N + r"IsoGridSquare\.setRecalcLightTime:" + N + r"GameTime\.lightSourceUpdate:F",
+        ],
+    },
+    {
+        "name": "MDFX_DoorSheetView（依賴：圖塊表）",
+        "class": "zombie.iso.sprite.IsoSpriteManager",
+        "depends": [r"public java\.util\.Map<java\.lang\.String, zombie\.iso\.sprite\.IsoSprite> getNamedMap\(\);" + N + r"// Field namedMap:Ljava/util/HashMap;"],
+    },
+    {
+        "name": "MDFX_DoorSheetView（依賴：依圖塊名稱收地圖物件）",
+        "class": "zombie.Lua.MapObjects",
+        "depends": [r"public static void OnLoadWithSprite\(se\.krka\.kahlua\.vm\.KahluaTable, se\.krka\.kahlua\.vm\.LuaClosure, int\);"],
+    },
+    {
+        "name": "MDFX_DoorSheetView（依賴：圖塊都載入後、地圖之前觸發事件並帶 manager）",
+        "class": "zombie.iso.IsoWorld",
+        "depends": [r"// String OnLoadedTileDefinitions\s+\d+: aload_3\s+\d+: invokestatic\s+#\d+\s+// Method zombie/Lua/LuaEventManager\.triggerEvent:" + N + r"// Method loadedTileDefinitions:\(\)V"],
+    },
+    # ── MDFX_AddSheetQueue：多人連續掛床單只掛上第一片 ─────────────
+    {
+        "name": "MDFX_AddSheetQueue（缺陷：門窗已有床單或背包沒床單就不成立）",
+        "file": "media/lua/shared/TimedActions/ISAddSheetAction.lua",
+        "crash": [
+            LuaShape("""function ISAddSheetAction:isValid()
+                if self.item:HasCurtains() then return false end
+                return self.character:getInventory():contains("Sheet");
+            end"""),
+        ],
+        "depends": [LuaShape("self.item:addSheet(self.character)")],
+    },
+    {
+        "name": "MDFX_AddSheetQueue（缺陷：中斷會清掉整條佇列）",
+        "file": "media/lua/shared/TimedActions/ISBaseTimedAction.lua",
+        "crash": [LuaShape("""function ISBaseTimedAction:stop()
+            ISTimedActionQueue.getTimedActionQueue(self.character):resetQueue();""")],
+        "depends": [LuaShape("""function ISBaseTimedAction:isStarted()
+            return self.action and self.action:isStarted()
+        end""")],
+    },
+    {
+        "name": "MDFX_AddSheetQueue（缺陷：做完了要 isValid 成立、進 update 才收得到）",
+        "class": "zombie.characters.CharacterTimedActions.LuaTimedActionNew",
+        "crash": [r"public void update\(\);" + N + r"ActionManager\.isDone:" + N + r"// Method forceComplete:\(\)V" + N + r"ActionManager\.isRejected:" + N + r"// Method forceStop:\(\)V"],
+    },
+    {
+        "name": "MDFX_AddSheetQueue（缺陷：伺服器先執行再通知做完）",
+        "class": "zombie.core.ActionManager",
+        "crash": [r"public static void update\(\);" + N + r"// Method zombie/core/Action\.perform:\(\)Z" + N + r"TransactionState\.Done:" + N + r"PacketType\.send:"],
+    },
+    {
+        "name": "MDFX_AddSheetQueue（依賴：窗的 HasCurtains 兩側都看，要掛的那一側由站的位置決定）",
+        "class": "zombie.iso.objects.IsoWindow",
+        "depends": [
+            r"public zombie\.iso\.objects\.IsoCurtain HasCurtains\(\);" + N + r"// Method getOppositeSquare:" + N + r"IsoGridSquare\.getCurtain:" + N + r"// Method getSquare:" + N + r"IsoGridSquare\.getCurtain:",
+            r"public zombie\.iso\.IsoGridSquare getAddSheetSquare\(zombie\.characters\.IsoGameCharacter\);",
+        ],
+    },
     # ── MDFX_PaintDoorFence：木門、矮柵欄看得到漆色，招牌顏色正確 ─────────────
     # 這一支只認 42.23.0（檔頭「只認 GAME 這一版」）：任何一條 CHANGED，或遊戲換版，都要重看畫面才能改 GAME
     {
