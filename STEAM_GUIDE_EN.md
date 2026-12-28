@@ -289,7 +289,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Lost after a restart or rejoin[/b]: you pick up a crate, counter, table or chair you built and painted, and restart the game or rejoin the server while carrying it. When you place it again, the colour is gone: chairs and tables are plain wood, crates are white. It also happens if you put it in a container or leave it on the ground, go far enough away for that area to unload, and come back. In multiplayer, setting or clearing "Favorite" or "Set to be Unusable in Recipes" on it after you pick it up can also do it.
 [*] [b]After the fix[/b]: it keeps the colour you painted it. A two-tile table with a different colour on each half keeps both.
 [*] [b]Can't be recovered[/b]: furniture that lost its colour before the update, or that was picked up but not placed yet when you updated. Paint it again.
-[*] [b]A separate problem[/b]: paint that doesn't show right after painting in multiplayer is not covered by this fix. Go far away and come back, or rejoin, and it appears.
+[/list]
+[h3]In multiplayer, fresh paint on furniture doesn't show[/h3]
+[list]
+[*] [b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
+[*] [b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
+[*] [b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, and nothing breaks.
+[*] [b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time. Paint on wooden doors and low fences never shows in vanilla, and this fix doesn't change that.
+[*] [b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
 [/list]
 [h3]Large objects with missing pieces can't be destroyed with a sledgehammer[/h3]
 [list]
@@ -465,6 +472,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]New windows[/td][td]Server, players, SP[/td][td]MDFX_WindowFaceGuard[/td][/tr]
 [tr][td]Furniture moved many times[/td][td]Server, SP[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]Painted furniture[/td][td]Server, SP[/td][td]MDFX_PaintedMoveGuard[/td][/tr]
+[tr][td]Fresh paint[/td][td]Server, client[/td][td]MDFX_PaintSync[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -517,6 +525,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]: cleaning up the old records failed, so vanilla handling was used this time. The furniture is moved as usual.
 [*] [b]MDFX_PaintedMoveGuard: put the paint back on …[/b]: the fix acted for the first time. The furniture was placed in the colour it was painted.
 [*] [b]MDFX_PaintedMoveGuard could not note the paint colour / could not put the paint back[/b]: handling the colour failed, so vanilla handling was used this time. The furniture is moved as usual.
+[*] [b]MDFX_PaintSync: sent the new colour of …[/b]: the fix acted for the first time. The server sent the fresh colour to the players nearby.
+[*] [b]MDFX_PaintSync is turned off by …[/b]: the server owner turned this fix off, so painting works as in vanilla.
+[*] [b]MDFX_PaintSync could not send / could not show a new colour[/b]: the colour didn't show right away this time. The paint is saved, and it appears after you go far away and come back.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]: the fix worked; one line when a world loads. The number after it is how many mod items can spawn again, 0 when no mod adds any. In multiplayer, go by the server's line.

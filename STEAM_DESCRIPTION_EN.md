@@ -18,6 +18,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] New windows can't go back on a north or south wall
 [*] A piece of furniture you have moved many times disappears
 [*] Painted furniture loses its colour when you pick it up and place it again
+[*] In multiplayer, fresh paint on furniture doesn't show until you go far away and come back
 [*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
 [*] A boulder with missing pieces can't be broken with a sledgehammer
 [*] Stepping onto the stairs from the side drops you outside the basement walls

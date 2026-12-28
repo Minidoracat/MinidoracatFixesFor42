@@ -2261,6 +2261,59 @@ FIXES = [
         "class": "zombie.core.textures.ColorInfo",
         "depends": [r"public float getR\(\);", r"public float getG\(\);", r"public float getB\(\);", r"public float getA\(\);"],
     },
+    # ── MDFX_PaintSync：多人剛漆完的顏色由伺服器指令送，擋掉原版那一則 ─────────────
+    {
+        "name": "MDFX_PaintSync（漆的動作）",
+        "file": "media/lua/shared/BuildingObjects/TimedActions/ISPaintAction.lua",
+        "crash": [
+            # 木箱換成白色圖塊（:41-43）沒有送給玩家。行變了＝官方可能補了 transmitUpdatedSpriteToClients
+            LuaShape("""function ISPaintAction:complete()
+                if self.thumpable:getSprite() == getSprite("carpentry_01_16") then
+                    self.thumpable:setSpriteFromName("carpentry_02_104")
+                end
+                local modData = self.thumpable:getModData();"""),
+            # 上色、送顏色（:70-73）：補丁靠攔這一次 transmitCustomColorToClients 知道漆好了
+            LuaShape("""if not sprite then
+                local color = OtherPainting[paintingType][self.painting];
+                self.thumpable:setCustomColor(ColorInfo.new(color.r, color.g, color.b, 1));
+                self.thumpable:transmitCustomColorToClients();
+                else"""),
+        ],
+    },
+    {
+        "name": "MDFX_PaintSync（顏色訊息的樓層寫 4 個位元組、讀 1 個）",
+        "class": "zombie.network.packets.CustomColorPacket",
+        "crash": [
+            r"public void write\(zombie\.core\.network\.ByteBufferWriter\);" + N + r"// Field squareZ:B\s+\d+: invokevirtual #\d+\s+// Method zombie/core/network/ByteBufferWriter\.putInt:\(I\)V",
+            r"public void parse\(zombie\.core\.network\.ByteBufferReader, zombie\.network\.IConnection\);" + N
+            + r"ByteBufferReader\.getByte:\(\)B\s+\d+: putfield\s+#\d+\s+// Field squareZ:B",
+        ],
+        "depends": [
+            # 只修樓層還不能退場：同一個顏色物件會交給每一件（processClient），先漆的會跟著變成最後那一色
+            r"public void processClient\(zombie\.core\.raknet\.UdpConnection\);" + N
+            + r"// Field colorInfo:Lzombie/core/textures/ColorInfo;\s+\d+: invokevirtual #\d+\s+// Method zombie/iso/IsoObject\.setCustomColor:\(Lzombie/core/textures/ColorInfo;\)V",
+        ],
+    },
+    {
+        "name": "MDFX_PaintSync（讀寫物件用的引擎函式）",
+        "class": "zombie.iso.IsoObject",
+        "depends": [
+            r"public void transmitCustomColorToClients\(\);",
+            r"public int getObjectIndex\(\);",
+            r"public void setSpriteFromName\(java\.lang\.String\);",
+            r"public void setCustomColor\(float, float, float, float\);",
+        ],
+    },
+    {
+        "name": "MDFX_PaintSync（那一格還在不在畫面範圍）",
+        "class": "zombie.iso.IsoCell",
+        "depends": [r"public boolean isInChunkMap\(int, int\);"],
+    },
+    {
+        "name": "MDFX_PaintSync（停用檔）",
+        "class": "zombie.Lua.ModStorage",
+        "depends": [r"public boolean exists\(java\.lang\.String\);"],
+    },
     # ── MDFX_StaleWornGuard：放到地上（或別的容器）的物品還留在穿戴清單，伺服器定期拿掉 ─────────────
     {
         "name": "MDFX_StaleWornGuard（成因：伺服器放下物品時不碰穿戴）",

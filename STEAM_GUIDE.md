@@ -289,7 +289,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]重開或重新登入後掉的[/b]：自己蓋的木箱、櫃台、桌子或椅子，撿起來帶在身上，重開遊戲或重新登入伺服器後再放下，顏色就不見了。收進箱子或丟在地上，走遠到那一區卸載再回來也會。多人遊戲中，撿起後改「收藏」或「禁止在製作時使用」也可能會。椅子和桌子變回木頭色，木箱變成白色。
 [*] [b]修正後[/b]：放下時還是原本漆的顏色。大桌兩格漆成不同顏色，也會各自留著。
 [*] [b]救不回來的[/b]：更新前已經掉色的、更新時已經撿起來還沒放下的家具，要重新上漆。
-[*] [b]另一個問題[/b]：多人遊戲剛漆完看不到顏色，不在這項修正裡。走遠再回來或重新登入，顏色就會出現。
+[/list]
+[h3]多人遊戲剛漆完的家具看不到顏色[/h3]
+[list]
+[*] [b]症狀[/b]：漆的人和旁邊的人當場都看不到顏色，要走遠再回來或重新登入才出現。
+[*] [b]修正後[/b]：漆完當場就看得到，旁邊的人也看得到。適用箱子、櫃台、層架、桌子、椅子。
+[*] [b]伺服器和玩家都要更新[/b]：只有伺服器更新時，玩家當場還是看不到顏色，不會出錯。
+[*] [b]照舊的情況[/b]：正在登入的人，可能要走遠再回來才看得到登入途中漆的顏色。木門和矮柵欄漆了本來就看不出顏色，不在這項修正裡。
+[*] [b]服主想關掉這一項[/b]：在伺服器的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b]（資料夾不存在就自己建），重新啟動伺服器。關掉後和原版一樣。刪掉檔案再重新啟動就恢復。
 [/list]
 [h3]缺了幾片的大型物件用大錘敲不掉[/h3]
 [list]
@@ -465,6 +472,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]新款窗[/td][td]伺服器、玩家、單人[/td][td]MDFX_WindowFaceGuard[/td][/tr]
 [tr][td]反覆搬動的家具[/td][td]伺服器、單人[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]漆過的家具[/td][td]伺服器、單人[/td][td]MDFX_PaintedMoveGuard[/td][/tr]
+[tr][td]剛漆完的家具[/td][td]伺服器、玩家[/td][td]MDFX_PaintSync[/td][/tr]
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -517,6 +525,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]：整理舊紀錄時出錯，這次照原版處理。家具照常搬好。
 [*] [b]MDFX_PaintedMoveGuard: put the paint back on …[/b]：修正第一次生效。家具照原本漆的顏色放下。
 [*] [b]MDFX_PaintedMoveGuard could not note the paint colour／could not put the paint back[/b]：處理顏色時出錯，這次照原版處理。家具照常搬好。
+[*] [b]MDFX_PaintSync: sent the new colour of …[/b]：修正第一次生效。伺服器把剛漆好的顏色送給附近的玩家。
+[*] [b]MDFX_PaintSync is turned off by …[/b]：服主放了停用檔，這一項照原版。
+[*] [b]MDFX_PaintSync could not send／could not show a new colour[/b]：這一次當場看不到顏色。漆照樣存好，走遠再回來就會出現。
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]：修正生效，進世界時一行。後面的數字是接回了幾件 MOD 物品，沒有 MOD 加東西時是 0。多人遊戲看伺服器那一行。
