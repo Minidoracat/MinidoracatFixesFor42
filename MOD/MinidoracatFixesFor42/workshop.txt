@@ -22,6 +22,7 @@ description=[*] New windows can't go back on a north or south wall
 description=[*] A piece of furniture you have moved many times disappears
 description=[*] Painted furniture loses its colour when you pick it up and place it again
 description=[*] In multiplayer, fresh paint on furniture doesn't show until you go far away and come back
+description=[*] Painted wooden doors and low fences still look like bare wood, and blue paint makes grey signs
 description=[*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
 description=[*] A boulder with missing pieces can't be broken with a sledgehammer
 description=[*] Stepping onto the stairs from the side drops you outside the basement walls

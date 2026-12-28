@@ -3278,7 +3278,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 送出量 | 每漆一件，附近每位玩家一則，約 160 個位元組，二級木箱約 185 個（照封包欄位算，不含傳輸層）。遊戲原本的上色動作一件約 2 秒，一個人連續漆，每位附近玩家每秒最多約 0.5 則。 |
 | 關掉這一項 | 在伺服器的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建一個檔案 `mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt`，內容不看，空檔即可；資料夾不存在就自己建。重新啟動伺服器後整支不裝、完全照原版，log 印 `MDFX_PaintSync is turned off by …`。刪掉檔案再重新啟動就恢復。玩家端不用改。 |
 | 換版 | 不鎖版本號。`ISPaintAction.complete` 不見就不裝；引擎拿掉 `transmitCustomColorToClients` 時記一行、照原版。官方修好訊息後照樣擋下官方那一則、送自己的，兩邊內容相同，不會打架，也不會重複上色。 |
-| 限制 | 正在登入的人：地圖資料已經送出、人還沒進玩家名單的那幾秒裡漆的，要走遠再回來才看得到。<br>同一格的第幾件在訊息到之前變了：對不上就放棄，走遠再回來就好；剛好換成同款圖塊的另一件時，那位玩家的畫面會暫時塗錯件，存檔不受影響。要漆完那一則在路上晚到好幾秒，這段時間裡家具又已經搬走、原位放上同款，才會遇到；兩個人同時一漆一搬，或旁邊的人那一格還在載入時，機會大一點。<br>門開著和關著是兩張圖塊，兩端當下不同時一樣要重新載入；原版的木門和矮柵欄漆了本來就畫不出顏色，看不出差別。<br>有人直接包 `transmitCustomColorToClients` 本身的，漆的這一次不會經過它。 |
+| 限制 | 正在登入的人：地圖資料已經送出、人還沒進玩家名單的那幾秒裡漆的，要走遠再回來才看得到。<br>同一格的第幾件在訊息到之前變了：對不上就放棄，走遠再回來就好；剛好換成同款圖塊的另一件時，那位玩家的畫面會暫時塗錯件，存檔不受影響。要漆完那一則在路上晚到好幾秒，這段時間裡家具又已經搬走、原位放上同款，才會遇到；兩個人同時一漆一搬，或旁邊的人那一格還在載入時，機會大一點。<br>門開著和關著是兩張圖塊，兩端當下不同時一樣要重新載入。木門和矮柵欄的顏色也會送到，但畫不畫得出來要看玩家端的 `MDFX_PaintDoorFence`：沒裝（舊版、放了停用檔）時原版畫不出來。<br>有人直接包 `transmitCustomColorToClients` 本身的，漆的這一次不會經過它。 |
 | 顏色的精度 | 剛漆完的人看到的是漆的原值，走遠再回來或重登的人看到的是存檔的值；存檔每色只留 0～255 的整數（直接捨去），兩者每色差不到 0.004，原版就這樣。「兩邊一致」以差不到 0.005 為準。 |
 | 出錯時 | 送的那段出錯：記一行、這次不送，漆照樣完成存好；不退回原版那一則，它的內容是錯的。原版 `complete` 自己出錯：錯誤照樣往外丟。 |
 
@@ -3300,6 +3300,42 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 - `MDFX_PaintSync is turned off by MDFX_PaintSync_off.txt; …`（伺服器）：放了停用檔。
 - `MDFX_PaintSync could not send a new colour; …`（伺服器）、`MDFX_PaintSync could not show a new colour: …`（玩家端）：這一次當場看不到，走遠再回來就好。各自每次開機最多一行。伺服器只看得到自己送的時候有沒有出錯；玩家剛好斷線，引擎不會說。
 - `paintSync NOT installed: vanilla ISPaintAction shape changed; …`、`MDFX_PaintSync NOT installed: could not check for …`（伺服器）：沒有裝，照原版，要回頭對版。
+
+---
+
+## MDFX_PaintDoorFence — 木門、矮柵欄漆了看不出顏色，9 色油漆畫的招牌顏色不對
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（未發布） |
+| 檔案 | 玩家端 `client/Fixes/MDFX_PaintDoorFence.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），**只在這個版本號啟用**。單人與多人都作用，只有玩家端；伺服器不用裝這一支，但多人要當場看得到新漆的顏色，靠的是 `MDFX_PaintSync`。 |
+| 症狀 | 1. 木門（一、二、三級）與木頭矮柵欄用油漆漆過，畫面上還是木頭色。單人和多人都一樣，重登也沒用。顏色有存，只是沒畫出來。<br>2. 用油漆畫招牌，15 色裡有 9 色不對：藍色變灰、黃色偏白。另外 6 色的綠和藍本來就相同，看不出錯。 |
+| 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。<br>1. 門用 3D 模型畫：`IsoObject.renderModel`（`IsoObject.java:6144-6228`）只拿那一格的光，不讀 `customColor`。<br>2. 矮柵欄照牆的畫法（`renderWallTileOnly`，`IsoObject.java:3725-3792`）：漆色先乘上去，接著 `WallShaper.accept`（`WallShaper.java:16-21`）用四角的光整個蓋掉（`Color.blendBGR`）。<br>3. 招牌：`BuildLogic.getPaintColor`（`BuildLogic.java:133-150`）的藍色在 `:142-144` 重讀第 2 格（綠色），一路傳到 `ISBuildPanel.lua:348`、`ISPaintCursor.lua:38,254-267`、`ISPaintSignAction.lua:35`，存進去的就是錯的顏色。 |
+| 修法 | **門與矮柵欄**：這兩種畫法都會看高亮色，所以把漆過的那幾件點亮，高亮色設成「光 × 漆色」，畫出來就等於漆過。門用那一格的光；矮柵欄用它那一邊的四角光（轉角 6 個），把漆色拆成「去掉多少白」與剩下的顏色。只改自己畫面上的東西，漆色資料不動、不送任何訊息、不存檔。<br>物件從地圖載入、`OnObjectAdded`、`setCustomColor` 三處收件，分四組輪流、每件約 0.07 秒更新一次；畫面外、比玩家高的樓層、漆掉或拆掉的就收掉。<br>**招牌**：包 `ISPaintCursor.new`，只在「畫招牌、藍等於綠、紅綠和油漆表第一筆相同、油漆表第三格不同」時把 `args.b` 換成油漆表的第三格。其他情形不動。 |
+| 高亮是大家共用的 | 別的功能正在用（顏色不是自己上次設的）就讓路，它放掉再接回，所以滑鼠指著、拆除選單選中時照樣看得出選的是哪一件。滑鼠指著鑰匙時遊戲會改附近每扇門的高亮色（`Key.java:46-99`），所以包 `Key.setHighlightDoors`：先收掉自己的、讓它做完、再上色。 |
+| 為什麼鎖版本 | 本 MOD 其他修復都不鎖版本號，靠檢查原版形狀。這一項例外：官方把漆色補進門或柵欄的畫法時，方法名稱、參數都不會變，形狀檢查看不出來，這裡會再乘一次漆色，畫面變太暗，也沒有任何錯誤可看。所以遊戲換版本後先自動停用（log 印 `NOT installed: only checked against game version 42.23.0`），重跑過對版與實機才改檔頭的 `GAME`。同一個版本號、不同 build 擋不到，靠 `check_vanilla_alignment.py` 的指紋。 |
+| 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建空檔 `mod_storage/minidoracatfixesfor42/MDFX_PaintDoorFence_off.txt`，資料夾不存在就自己建，重開遊戲。關掉後門、柵欄、招牌都和原版一樣，log 印 `MDFX_PaintDoorFence is turned off by …`。只管那台電腦，服主不能替玩家關。 |
+| 限制 | 比自己高的樓層不點亮（那一層可能收起來了，點了會浮在半空）：站在樓下看樓上陽台的漆門，還是木頭色。<br>別的功能點亮它的那段時間（滑鼠指著、選單選中）看不到漆色，移開就回來。<br>已經畫好的舊招牌，存的就是錯的顏色，要重畫一次。<br>隔壁房間裡視線被擋住的矮柵欄不點亮（那間可能整間塗黑，點了會發亮），看得到那一格就恢復；自己站的那間不受影響。<br>掛著門簾的門不點亮：門簾和門共用高亮色（`IsoDoor.renderCurtainModel`，`IsoDoor.java:487-540`），點了門簾會整片變成漆色。原版的木門掛不上門簾（`canAddCurtain`，`:2244-2253`，要有 `doorTrans` 的圖塊），只有別的 MOD 硬掛才遇得到；拆掉就恢復。<br>別的 MOD 先設好顏色、隔一陣子才點亮，或剛好用完全相同的顏色時，分不出是誰點的。<br>只認原版的 8 張木門（`carpentry_01_52`～`59`）、3 張矮柵欄（`carpentry_02_48`～`50`）和漆色會留著的破柵欄圖；別的 MOD 的門不管。 |
+| 出錯時 | 門柵那段出錯：把自己點亮的全部收掉，那一段停用到重開遊戲，印一行；門和柵欄變回木頭色，資料不受影響，招牌照修。算招牌顏色時出錯：這一次照原版，印一行。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_paint_door_fence.lua [--mutants]`（油漆表、油漆游標、畫招牌照載原版 `ISPaintMenu.lua`、`ISPaintCursor.lua`、`ISPaintSignAction.lua`，108 項檢查、92 個突變全抓到）。對版：`python scripts/check_vanilla_alignment.py`（這一項 17 條）。
+- 實機：進行中。
+- 退場：官方畫木門、畫矮柵欄時都用漆色，而且 `BuildLogic.getPaintColor` 讀第 3 格。三件分開修好時，先拿掉修好的那一段。退場後保留檔案當保險。
+
+### Log
+
+全部在玩家的 `console.txt`，前面都有 `[MinidoracatFixes] MDFX_PaintDoorFence`，每次開遊戲各最多一行。
+
+- `: showing the paint on <圖塊>, vanilla leaves it out on wooden doors and low fences. …`：第一次點亮一件漆過的門或矮柵欄，屬於正常。
+- `: gave a <油漆> sign its blue value back, vanilla copies green into it. …`：第一次換回招牌的藍色，屬於正常。
+- `is turned off by MDFX_PaintDoorFence_off.txt`：玩家放了停用檔。
+- `turned itself off after an error (…): … Painted doors and low fences look unpainted until the game restarts.`：出錯停用，要回頭查。
+- `could not check the colour of a sign, it is painted as in vanilla: …`：這一次的招牌照原版。
+- `NOT installed: only checked against game version 42.23.0, this is …`：遊戲換版本了，要重跑對版與實機。
+- `NOT installed: engine or vanilla shape changed (<缺什麼>)`、`NOT installed: could not check for …`：沒有裝，照原版，要回頭對版。
 
 ---
 
