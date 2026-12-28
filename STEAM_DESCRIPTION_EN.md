@@ -22,6 +22,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] A boulder with missing pieces can't be broken with a sledgehammer
 [*] Stepping onto the stairs from the side drops you outside the basement walls
 [*] Basement floors are pitch black
+[*] With map mods in multiplayer, the roof stays on when you walk into some houses
 [*] Race car radios don't work, and passengers miss the first broadcast
 [*] Your car drops below the ground while driving and the screen goes black
 [*] Driving over a pile of corpses tips the car far over or flips it, and higher FPS makes it worse

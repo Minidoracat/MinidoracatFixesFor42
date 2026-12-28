@@ -302,6 +302,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Unchanged[/b]: whether you can stand on them, footstep sounds and ground material are the same as in vanilla, and saves are unaffected.
 [*] [b]Other mods[/b]: tiles a map mod ships its own texture for, or that another mod already replaced, are left alone.
 [/list]
+[h3]In multiplayer, the roof stays on when you walk into some houses[/h3]
+[list]
+[*] [b]Symptom[/b]: the server uses map mods, and when you walk into some houses the roof stays on, so you can't see yourself or anything inside. The house next door may be fine.
+[*] [b]The same house can work one time and not the next[/b]: it depends on which of two houses the game loaded first since you connected; the other one is affected. After reconnecting it may be the other way round. Singleplayer doesn't have this problem.
+[*] [b]Why[/b]: when two maps both have houses in the same area, two of them may end up with the same number, and the game treats them as one building.
+[*] [b]After the fix[/b]: the roof disappears when you go in, and once you leave it behaves like any other house. Joining a server has one extra step, under a second with 12 maps.
+[*] [b]Not affected[/b]: singleplayer, and servers with only the vanilla map.
+[/list]
 === 🧰 Loot, mod settings & battery chargers
 [h3]Loot Rarity changes only take effect after a server restart[/h3]
 [list]
@@ -457,6 +465,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
+[tr][td]Roof stays on[/td][td]Players[/td][td]MDFX_BuildingRenumber[/td][/tr]
 [tr][td]Loot Rarity[/td][td]Server[/td][td]MDFX_LootSettingsSync[/td][/tr]
 [tr][td]Jackets from mods[/td][td]Server, players, SP[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]Mod settings[/td][td]Players, SP[/td][td]MDFX_ModOptionsPersist[/td][/tr]
@@ -468,12 +477,22 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Other vanilla commands[/td][td]Server[/td][td]MDFX_ServerCommandGuard denied[/td][/tr]
 [tr][td]Log lines players send[/td][td]Server[/td][td]MDFX_ClientLogGuard denied[/td][/tr]
 [/table]
+[h3]Who is the player in a refusal line?[/h3]
+[list]
+[*] [b]Identify players by SteamID[/b]: the name comes from the client.
+[*] [b]The SteamID in these lines is approximate[/b]: the server's Lua can't read the full number.
+[*] [b]Exact number for the health cheat[/b]: the *_cmd.txt line from the same second in the server's Logs folder.
+[*] [b]Exact number for the sledgehammer, engine, vehicle actions, other vanilla commands and log lines[/b]: the player's fully connected line in *_user.txt.
+[*] [b]A health cheat denied line isn't always a cheater[/b]: an admin using it on split-screen player 2–4, or a player's game answering after more than 30 seconds, is logged as denied too. Check *_cmd.txt for an admin's player.onHealthCheat shortly before.
+[*] [b]One or two too far lines for other vanilla commands aren't always a cheater[/b]: they also appear right after a teleport, when you walk away as your own zombie after dying, or when you walk away with the rename window open.
+[/list]
 === ⚙️ What the log messages mean
 [h3]Please report these[/h3]
 [list]
 [*] [b]NOT installed[/b]: that one fix is not active, and the others still work. Either a game update or another mod may have changed the same code.
 [*] [b]NOT masking it[/b]: an error it doesn't recognize.
 [*] [b]could not keep what a used-up container held[/b]: a recipe used up a bag and this time not everything inside could be kept.
+[*] [b]MDFX_BuildingRenumber could not renumber the buildings[/b]: the fix failed this time, and the roof may stay on in some houses.
 [*] [b]Part of the sledgehammer check is not running[/b]: could not run the extra server rule checks, could not read AllowDestructionBySledgehammer, could not check the safehouse permission, target-kind check skipped.
 [*] [b]Part of the engine check is not running[/b]: could not check taking engine parts, could not check repairing the engine, could not find the engine area.
 [*] [b]Part of the vehicle action check is not running[/b]: could not check, could not find the … area, could not run the part test.
@@ -503,6 +522,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]: cleaning up the old records failed, so vanilla handling was used this time. The furniture is moved as usual.
 [*] [b]MDFX_PaintedMoveGuard: put the paint back on …[/b]: the fix acted for the first time. The furniture was placed in the colour it was painted.
 [*] [b]MDFX_PaintedMoveGuard could not note the paint colour / could not put the paint back[/b]: handling the colour failed, so vanilla handling was used this time. The furniture is moved as usual.
+[*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]: the fix worked, one line each time you join a multiplayer server that has two or more map folders. It gives the number of map folders and the milliseconds it took.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]: the fix worked; one line when a world loads. The number after it is how many mod items can spawn again, 0 when no mod adds any. In multiplayer, go by the server's line.
@@ -516,15 +536,6 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]: they were revived before they finished falling, so they can sprint again.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.
-[/list]
-[h3]Who is the player in a refusal line?[/h3]
-[list]
-[*] [b]Identify players by SteamID[/b]: the name comes from the client.
-[*] [b]The SteamID in these lines is approximate[/b]: the server's Lua can't read the full number.
-[*] [b]Exact number for the health cheat[/b]: the *_cmd.txt line from the same second in the server's Logs folder.
-[*] [b]Exact number for the sledgehammer, engine, vehicle actions, other vanilla commands and log lines[/b]: the player's fully connected line in *_user.txt.
-[*] [b]A health cheat denied line isn't always a cheater[/b]: an admin using it on split-screen player 2–4, or a player's game answering after more than 30 seconds, is logged as denied too. Check *_cmd.txt for an admin's player.onHealthCheat shortly before.
-[*] [b]One or two too far lines for other vanilla commands aren't always a cheater[/b]: they also appear right after a teleport, when you walk away as your own zombie after dying, or when you walk away with the rename window open.
 [/list]
 === ⚠️ Known limitations
 [h3]Animals and crops[/h3]
@@ -548,6 +559,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Everyone sleeping[/b]: three or more players sleeping together were not tested in game.
 [*] [b]Sleeping outdoors at 35°C or hotter[/b]: the first-level hyperthermia icon may show, but you are not woken (vanilla behavior).
 [*] [b]Hopping a railing[/b]: it doesn't fix why your game froze. A freeze while climbing through a window is probably the same problem, not tested in game.
+[*] [b]Roof stays on[/b]: houses that two maps put in the same spot, overlapping each other, aren't handled, so their roof may still stay on.
 [*] [b]Vehicle below the ground[/b]: it doesn't stop the drop itself. Only vehicles your game is simulating are handled: the one you drive, or one you just hit. Squares without a floor (e.g. the map edge) aren't handled either.
 [*] [b]A vehicle already stuck below the ground with no driver[/b]: the server has to reload it from the save before vanilla pulls it back up. Relogging may not help.
 [*] [b]With the vehicle fix of Minidoracat JavaPatch installed too[/b]: a vehicle it already put back isn't moved again by this mod.
