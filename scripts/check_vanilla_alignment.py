@@ -5133,6 +5133,127 @@ end
         # 現在只收 _0/_1/_2；多出別的編號表示官方開始自己處理，人工看要不要退場
         "exithint": [r"// String floors_exterior_natural_01_(?![012]\s)\d+"],
     },
+    {
+        "name": "MDFX_BuildingRenumber（爆點：每份地圖檔的建築從 0 編號）",
+        "class": "zombie.iso.IsoMetaGrid$MetaGridLoaderThread",
+        "crash": [
+            # 迴圈變數歸零 → new BuildingDef → 編號＝makeID(大格 X, 大格 Y, 迴圈變數)：沒有加上前面幾份地圖的棟數
+            r"iconst_0\s+\d+: istore\s+(\d+)\s+\d+: iload\s+\1\s+\d+: iload\s+\d+\s+\d+: if_icmpge\s+\d+\s+"
+            r"\d+: new\s+#\d+\s+// class zombie/iso/BuildingDef\s" + N + r"iload_2\s+\d+: iload_3\s+\d+: iload\s+\1\s+"
+            r"\d+: invokestatic\s+#\d+\s+// Method zombie/iso/BuildingID\.makeID:\(III\)J\s+"
+            r"\d+: putfield\s+#\d+\s+// Field zombie/iso/BuildingDef\.id:J"
+            # 加進清單前後都沒有再改一次編號
+            r"(?!" + N + r"// Field zombie/iso/BuildingDef\.id:J)",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（爆點：以建築編號共用 IsoBuilding）",
+        "class": "zombie.iso.IsoMetaGrid",
+        "crash": [
+            r"public zombie\.iso\.areas\.IsoRoom getRoomByID\(long\);" + N + r"// Field zombie/iso/BuildingDef\.id:J\s+\d+: lstore\s+(\d+)\s"
+            + N + r"// Field zombie/iso/IsoMetaCell\.isoBuildings:Ljava/util/HashMap;\s+\d+: lload\s+\1\s+\d+: invokestatic\s+#\d+\s+"
+            r"// Method java/lang/Long\.valueOf:\(J\)Ljava/lang/Long;\s+\d+: invokevirtual\s+#\d+\s+"
+            r"// Method java/util/HashMap\.containsKey:\(Ljava/lang/Object;\)Z\s+\d+: ifne\s+(\d+)\s" + N
+            # 已有同號的就直接拿來用，沒核對是不是同一棟
+            + r"\n\s+\2: aload\s+(\d+)\s+\d+: aload\s+\d+\s+\d+: getfield\s+#\d+\s+// Field zombie/iso/IsoMetaCell\.isoBuildings:Ljava/util/HashMap;\s+"
+            r"\d+: lload\s+\1\s+\d+: invokestatic\s+#\d+\s+// Method java/lang/Long\.valueOf:\(J\)Ljava/lang/Long;\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method java/util/HashMap\.get:\(Ljava/lang/Object;\)Ljava/lang/Object;\s+"
+            r"\d+: checkcast\s+#\d+\s+// class zombie/iso/areas/IsoBuilding\s+"
+            r"\d+: putfield\s+#\d+\s+// Field zombie/iso/areas/IsoRoom\.building:Lzombie/iso/areas/IsoBuilding;\s+"
+            r"\d+: aload\s+\3\s+\d+: getfield\s+#\d+\s+// Field zombie/iso/areas/IsoRoom\.building:Lzombie/iso/areas/IsoBuilding;\s+"
+            r"\d+: getfield\s+#\d+\s+// Field zombie/iso/areas/IsoBuilding\.rooms:",
+            # 全部地圖載完的那一步沒有統一重編
+            r"public void CreateStep2\(\);(?!" + N + r"(?:BuildingID\.makeID|recalculateBuildingAndRoomIDs|BuildingRoomsEditor))",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（爆點：多人客戶端跳過重新編號；時機：OnLoadedMapZones 在建築載完之後）",
+        "class": "zombie.iso.IsoWorld",
+        "crash": [
+            # init：GameClient.client → 跳到只有 beforeLoadMetaGrid 的分支；否則 load()（→ applyChanges(true)）；兩邊都接到 OnLoadedMapZones
+            r"// Field zombie/network/GameClient\.client:Z\s+\d+: ifne\s+(\d+)\s+"
+            r"\d+: invokestatic\s+#\d+\s+// Method zombie/basements/Basements\.getInstance:\(\)[^\n]+\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method zombie/basements/Basements\.beforeLoadMetaGrid:\(\)V\s+"
+            r"\d+: invokestatic\s+#\d+\s+// Method zombie/buildingRooms/BuildingRoomsEditor\.getInstance:\(\)[^\n]+\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method zombie/buildingRooms/BuildingRoomsEditor\.load:\(\)V" + N
+            + r"goto\s+(\d+)\s+\1: invokestatic\s+#\d+\s+// Method zombie/basements/Basements\.getInstance:\(\)[^\n]+\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method zombie/basements/Basements\.beforeLoadMetaGrid:\(\)V\s+"
+            # 會合處到事件之間只有一行 log：官方若在共用區段補重新編號，這裡就對不上
+            r"\2: getstatic\s+#\d+\s+// Field zombie/debug/DebugType\.General:[^\n]+\s+\d+: ldc_w\s+#\d+\s+// String triggerEvent OnLoadedMapZones\s+"
+            r"\d+: invokevirtual\s+#\d+\s+// Method zombie/debug/DebugType\.println:\(Ljava/lang/String;\)V\s+"
+            r"\d+: ldc_w\s+#\d+\s+// String OnLoadedMapZones\s+"
+            r"\d+: invokestatic\s+#\d+\s+// Method zombie/Lua/LuaEventManager\.triggerEvent:\(Ljava/lang/String;\)V",
+        ],
+        "depends": [
+            # 事件之前 metaGrid 已載完（建築清單齊全）
+            r"// Method zombie/iso/IsoMetaGrid\.CreateStep2:\(\)V" + N + r"// String OnLoadedMapZones\s",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（依賴：重新編號）",
+        "class": "zombie.buildingRooms.BuildingRoomsEditor",
+        "depends": [
+            r"public static zombie\.buildingRooms\.BuildingRoomsEditor getInstance\(\);",
+            # 伺服器與單人的 load() 走的就是 applyChanges(true)
+            r"public void load\(\);" + N + r"iconst_1\s+\d+: invokevirtual\s+#\d+\s+// Method applyChanges:\(Z\)V",
+            # 兩份清單都空時只剩檢查與最後的重新編號；帶 true 就在這裡結束，不碰畫面、不回呼 Lua
+            r"public void applyChanges\(boolean\);" + N + r"// Method recalculateBuildingAndRoomIDs:\(\)V\s+\d+: iload_1\s+\d+: ifne\s+(\d+)\s"
+            + N + r"\n\s+\1: return",
+            # Reset 清掉兩份待套用的清單
+            r"public static void Reset\(\);" + N + r"// Field buildings:Ljava/util/ArrayList;\s+\d+: invokevirtual\s+#\d+\s+"
+            r"// Method java/util/ArrayList\.clear:\(\)V" + N + r"// Field preEditBuildings:Ljava/util/ArrayList;\s+\d+: invokevirtual\s+#\d+\s+"
+            r"// Method java/util/ArrayList\.clear:\(\)V",
+            # 編號＝清單裡的位置
+            r"\n  void recalculateBuildingAndRoomIDs\(zombie\.iso\.IsoMetaCell\);" + N + r"// Field zombie/iso/IsoMetaCell\.buildings:Ljava/util/ArrayList;\s+"
+            r"\d+: iload\s+(\d+)\s+\d+: invokevirtual\s+#\d+\s+// Method java/util/ArrayList\.get:\(I\)Ljava/lang/Object;\s+"
+            r"\d+: checkcast\s+#\d+\s+// class zombie/iso/BuildingDef\s+\d+: astore\s+(\d+)\s+\d+: aload\s+\2\s+"
+            r"\d+: iload_2\s+\d+: iload_3\s+\d+: iload\s+\1\s+\d+: invokestatic\s+#\d+\s+// Method zombie/iso/BuildingID\.makeID:\(III\)J\s+"
+            r"\d+: putfield\s+#\d+\s+// Field zombie/iso/BuildingDef\.id:J",
+            # 編號不符的那行 ERROR 走 DebugType.General
+            r"public void checkBuildingAndRoomIDs\(zombie\.iso\.IsoMetaCell\);" + N + r"// Field zombie/debug/DebugType\.General:Lzombie/debug/DebugType;\s+"
+            r"\d+: ldc_w\s+#\d+\s+// String buildingDef\.ID=%d expected=%d\s",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（依賴：地圖清單、時鐘、錯誤計數）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static java\.util\.ArrayList<java\.lang\.String> getLotDirectories\(\);",
+            r"public static long getTimestampMs\(\);",
+            r"public static int getLuaDebuggerErrorCount\(\);" + N + r"// Field se/krka/kahlua/vm/KahluaThread\.errorCount:I",
+            r"public static java\.util\.ArrayList<java\.lang\.String> getLuaDebuggerErrors\(\);" + N
+            + r"// Field se/krka/kahlua/vm/KahluaThread\.m_errors_list:Ljava/util/ArrayList;",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（依賴：引擎方法的例外不傳回 Lua，只加錯誤計數）",
+        "class": "se.krka.kahlua.integration.expose.caller.MethodCaller",
+        "depends": [
+            r"private static void logException\(java\.lang\.Throwable\);" + N
+            + r"// Method se/krka/kahlua/vm/KahluaThread\.debugException:\(Ljava/lang/Throwable;\)V",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（依賴：debugException 會增加錯誤計數）",
+        "class": "se.krka.kahlua.vm.KahluaThread",
+        "depends": [
+            r"public void debugException\(java\.lang\.Throwable\);" + N + r"getstatic\s+#\d+\s+// Field errorCount:I\s+\d+: iconst_1\s+\d+: iadd",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（依賴：log 等級）",
+        "class": "zombie.debug.DebugType",
+        "depends": [
+            r"public static final zombie\.debug\.DebugType General;",
+            r"public zombie\.debug\.LogSeverity getLogSeverity\(\);",
+            r"public void setLogSeverity\(zombie\.debug\.LogSeverity\);",
+        ],
+    },
+    {
+        "name": "MDFX_BuildingRenumber（依賴：log 等級 Off）",
+        "class": "zombie.debug.LogSeverity",
+        "depends": [r"public static final zombie\.debug\.LogSeverity Off;"],
+    },
 ]
 
 

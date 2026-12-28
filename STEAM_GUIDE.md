@@ -298,6 +298,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]照舊的情況[/b]：正在登入的人，可能要走遠再回來才看得到登入途中漆的顏色。
 [*] [b]服主想關掉這一項[/b]：在伺服器的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b]（資料夾不存在就自己建），重新啟動伺服器。關掉後和原版一樣。刪掉檔案再重新啟動就恢復。
 [/list]
+[h3]木門和矮柵欄漆了還是木頭色，招牌顏色不對[/h3]
+[list]
+[*] [b]症狀[/b]：木門和木頭矮柵欄花油漆漆過，看起來和沒漆一樣，單人和多人都是。藍色油漆畫的招牌是灰的，黃色的偏白；15 種顏色裡有 9 種不對。
+[*] [b]修正後[/b]：漆過的木門和矮柵欄看得到顏色，更新前漆的也算。新畫的招牌是油漆原本的顏色。
+[*] [b]舊招牌要重畫[/b]：更新前畫好的招牌，存的就是錯的顏色。用同一色再畫一次就好。
+[*] [b]照舊的情況[/b]：站在樓下看樓上陽台的漆門，還是木頭色，上樓就看得到。滑鼠指著門、或選單選中它的時候，會暫時變回木頭色加上選取的顏色。
+[*] [b]更新的是玩家這邊[/b]：每位玩家下載到新版就看得到，和伺服器重不重啟無關。
+[*] [b]遊戲改版後會先停用[/b]：這一項只在核對過的遊戲版本啟用（目前是 42.23.0），避免官方修好後重複上色、顏色變太暗。重新測過會再打開。
+[*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_PaintDoorFence_off.txt[/b]（資料夾不存在就自己建），重開遊戲。只影響你自己看到的畫面。
+[/list]
 [h3]缺了幾片的大型物件用大錘敲不掉[/h3]
 [list]
 [*] [b]症狀[/b]：佔好幾格的物件（2×2 的大石頭、雙格長椅這類）少了幾片時，大錘的動作跑完、照常耗損，東西卻還在原地。常見的是地圖只生成一半的大石頭，單人與多人都會發生。
@@ -318,6 +328,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]修正後[/b]：替 14 種沒有貼圖的地板換上顏色相近的原版貼圖。不是原本的圖，顏色與花紋會有些不同。
 [*] [b]不變的[/b]：能不能站、腳步聲、地面材質都和原版相同，存檔不受影響。
 [*] [b]和其他 MOD[/b]：地圖 MOD 自己帶了同名貼圖、或別的 MOD 已經換過的都不動。
+[/list]
+[h3]多人遊戲走進某些房子，屋頂不消失[/h3]
+[list]
+[*] [b]症狀[/b]：伺服器裝了地圖 MOD，走進某些房子時屋頂照樣蓋著，看不到自己和屋裡的東西。旁邊的房子可能完全正常。
+[*] [b]同一棟有時正常、有時不正常[/b]：這次連線遊戲先載入哪一棟，壞的就是另一棟。重新連線後可能換一棟。單人遊戲沒有這個問題。
+[*] [b]為什麼[/b]：兩份地圖在同一帶各有房子時，可能有兩棟用到同一個編號，遊戲把它們當成同一棟。
+[*] [b]修正後[/b]：進屋屋頂照常消失，離開後和其他房子一樣。進入伺服器時多做一步，裝 12 張地圖時不到 1 秒。
+[*] [b]不受影響的[/b]：單人遊戲和只有原版地圖的伺服器。
 [/list]
 === 🧰 物品生成、MOD 設定與充電器
 [h3]伺服器開著時改物資稀有率，要重開才會生效[/h3]
@@ -473,9 +491,11 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]反覆搬動的家具[/td][td]伺服器、單人[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]漆過的家具[/td][td]伺服器、單人[/td][td]MDFX_PaintedMoveGuard[/td][/tr]
 [tr][td]剛漆完的家具[/td][td]伺服器、玩家[/td][td]MDFX_PaintSync[/td][/tr]
+[tr][td]漆過的木門、矮柵欄與招牌[/td][td]玩家、單人[/td][td]MDFX_PaintDoorFence[/td][/tr]
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
+[tr][td]屋頂不消失[/td][td]玩家[/td][td]MDFX_BuildingRenumber[/td][/tr]
 [tr][td]物資稀有率[/td][td]伺服器[/td][td]MDFX_LootSettingsSync[/td][/tr]
 [tr][td]MOD 的外套[/td][td]伺服器、玩家、單人[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]MOD 設定[/td][td]玩家、單人[/td][td]MDFX_ModOptionsPersist[/td][/tr]
@@ -493,6 +513,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]NOT installed[/b]：那一項沒有啟用，其他修正照常。可能是原版更新，也可能是其他 MOD 改寫了同一段程式。
 [*] [b]NOT masking it[/b]：遇到不認識的錯誤。
 [*] [b]could not keep what a used-up container held[/b]：配方用掉袋子時，這次沒能保住裡面全部的東西。
+[*] [b]MDFX_BuildingRenumber could not renumber the buildings[/b]：這次沒修成，走進某些房子屋頂可能不消失。
 [*] [b]大錘拆除的檢查有一部分沒在運作[/b]：could not run the extra server rule checks、could not read AllowDestructionBySledgehammer、could not check the safehouse permission、target-kind check skipped。
 [*] [b]引擎的檢查有一部分沒在運作[/b]：could not check taking engine parts、could not check repairing the engine、could not find the engine area。
 [*] [b]車輛動作的檢查有一部分沒在運作[/b]：could not check、could not find the … area、could not run the part test。
@@ -521,6 +542,11 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]：修正第一次生效。雞舍沒有空位，雞留在手上。
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]：查看雞舍空位時出錯，這次照原版處理。
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
+[*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
+[*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
+[/list]
+=== ⚙️ 記錄檔訊息：家具、房屋、物資、車輛與死亡
+[list]
 [*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]：修正第一次生效。拿掉一件家具以前搬動留下的舊紀錄，家具本身不變。同一件家具搬過幾次就會看到，屬於正常。
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]：整理舊紀錄時出錯，這次照原版處理。家具照常搬好。
 [*] [b]MDFX_PaintedMoveGuard: put the paint back on …[/b]：修正第一次生效。家具照原本漆的顏色放下。
@@ -528,6 +554,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_PaintSync: sent the new colour of …[/b]：修正第一次生效。伺服器把剛漆好的顏色送給附近的玩家。
 [*] [b]MDFX_PaintSync is turned off by …[/b]：服主放了停用檔，這一項照原版。
 [*] [b]MDFX_PaintSync could not send／could not show a new colour[/b]：這一次當場看不到顏色。漆照樣存好，走遠再回來就會出現。
+[*] [b]MDFX_PaintDoorFence: showing the paint on …[/b]：修正第一次生效。漆過的木門或矮柵欄顯示出顏色。
+[*] [b]MDFX_PaintDoorFence: gave a … sign its blue value back[/b]：修正第一次生效。招牌用回油漆原本的顏色。
+[*] [b]MDFX_PaintDoorFence is turned off by …[/b]：你放了停用檔，這一項照原版。
+[*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]：遊戲改版了，這一項先停用，等重新測過。
+[*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]：出錯停用，門和柵欄變回木頭色，重開遊戲會再試。請把記錄檔回報給我。
+[*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]：修正生效，每次進入有兩個以上地圖資料夾的多人伺服器時一行。後面是地圖資料夾的數量和花掉的毫秒數。
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]：修正生效，進世界時一行。後面的數字是接回了幾件 MOD 物品，沒有 MOD 加東西時是 0。多人遊戲看伺服器那一行。
@@ -539,8 +571,6 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_DeathSync ignored a death report[/b]：角色出生不到 30 秒，這次略過。可能是重生前遲到的舊通知，也可能是真的死亡。
 [*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]：有人在衝刺中死亡，已取消他的衝刺，讓他照常倒下。
 [*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]：還沒倒完就被救活，可以照常衝刺。
-[*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
-[*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
 [/list]
 === ⚙️ 拒絕記錄裡的玩家是誰
 [list]
@@ -573,6 +603,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]一起睡覺[/b]：三位以上玩家一起睡沒有實機驗過。
 [*] [b]在 35°C 以上的室外睡覺[/b]：可能出現 1 級中暑的圖示，不會被叫醒（原版行為）。
 [*] [b]爬繩翻欄杆[/b]：不處理遊戲為什麼卡住。爬窗戶時卡住推測是同一個問題，沒有實機驗過。
+[*] [b]屋頂不消失[/b]：兩份地圖把房子放在同一個位置、重疊在一起時不處理，屋頂仍可能蓋著。
 [*] [b]車掉到地面下[/b]：不處理車為什麼掉下去。只管你的遊戲正在模擬的車，也就是你開的車，或你剛撞到的車。沒有地板的格子（例如地圖邊緣）也不處理。
 [*] [b]車已經陷在地下、沒有人在開[/b]：要等伺服器從存檔重新載入那台車，原版才會把它拉回地板。玩家重新登入不一定有用。
 [*] [b]也裝了 Minidoracat JavaPatch 的車輛修正[/b]：它已經放回的車，本 MOD 不會再動一次。

@@ -298,6 +298,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time.
 [*] [b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
 [/list]
+[h3]Painted wooden doors and low fences still look like bare wood, and signs get the wrong colour[/h3]
+[list]
+[*] [b]Symptom[/b]: you spend paint on a wooden door or a low wooden fence and it looks the same as before, in SP and multiplayer. Signs painted with blue come out grey and yellow ones look pale; 9 of the 15 colours are wrong.
+[*] [b]After the fix[/b]: painted wooden doors and low fences show their colour, including ones you painted before the update. New signs get the real colour of the paint.
+[*] [b]Old signs need repainting[/b]: a sign painted before the update has the wrong colour saved. Paint it again with the same colour.
+[*] [b]Unchanged[/b]: from downstairs, a painted door on an upper balcony still looks like bare wood. Go up and it shows. While you point at a door or pick it in a menu, it shows the selection colour on bare wood.
+[*] [b]It runs on your side[/b]: each player sees the colours once they have the new version. The server doesn't need a restart for this one.
+[*] [b]Off after a game update[/b]: this fix only runs on the game version it was checked against (now 42.23.0). If the devs fix it, painting twice would make the colours too dark. It comes back once it has been tested again.
+[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintDoorFence_off.txt[/b] (create the folders if they don't exist) and restart the game. It only changes what you see.
+[/list]
 [h3]Large objects with missing pieces can't be destroyed with a sledgehammer[/h3]
 [list]
 [*] [b]Symptom[/b]: when an object that covers several squares (a 2x2 boulder, a two-square bench and the like) lacks some pieces, the sledgehammer action finishes and wears the tool, but the object stays. The usual case is a boulder that only half spawned. Happens in singleplayer and multiplayer.
@@ -318,6 +328,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: 14 floors without a texture get a vanilla texture of a similar color. It isn't the original picture, so colors and patterns differ somewhat.
 [*] [b]Unchanged[/b]: whether you can stand on them, footstep sounds and ground material are the same as in vanilla, and saves are unaffected.
 [*] [b]Other mods[/b]: tiles a map mod ships its own texture for, or that another mod already replaced, are left alone.
+[/list]
+[h3]In multiplayer, the roof stays on when you walk into some houses[/h3]
+[list]
+[*] [b]Symptom[/b]: the server uses map mods, and when you walk into some houses the roof stays on, so you can't see yourself or anything inside. The house next door may be fine.
+[*] [b]The same house can work one time and not the next[/b]: it depends on which of two houses the game loaded first since you connected; the other one is affected. After reconnecting it may be the other way round. Singleplayer doesn't have this problem.
+[*] [b]Why[/b]: when two maps both have houses in the same area, two of them may end up with the same number, and the game treats them as one building.
+[*] [b]After the fix[/b]: the roof disappears when you go in, and once you leave it behaves like any other house. Joining a server has one extra step, under a second with 12 maps.
+[*] [b]Not affected[/b]: singleplayer, and servers with only the vanilla map.
 [/list]
 === 🧰 Loot, mod settings & battery chargers
 [h3]Loot Rarity changes only take effect after a server restart[/h3]
@@ -473,9 +491,11 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Furniture moved many times[/td][td]Server, SP[/td][td]MDFX_MoveableNestGuard[/td][/tr]
 [tr][td]Painted furniture[/td][td]Server, SP[/td][td]MDFX_PaintedMoveGuard[/td][/tr]
 [tr][td]Fresh paint[/td][td]Server, client[/td][td]MDFX_PaintSync[/td][/tr]
+[tr][td]Painted wooden doors, low fences and signs[/td][td]Players, SP[/td][td]MDFX_PaintDoorFence[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
+[tr][td]Roof stays on[/td][td]Players[/td][td]MDFX_BuildingRenumber[/td][/tr]
 [tr][td]Loot Rarity[/td][td]Server[/td][td]MDFX_LootSettingsSync[/td][/tr]
 [tr][td]Jackets from mods[/td][td]Server, players, SP[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]Mod settings[/td][td]Players, SP[/td][td]MDFX_ModOptionsPersist[/td][/tr]
@@ -493,6 +513,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]NOT installed[/b]: that one fix is not active, and the others still work. Either a game update or another mod may have changed the same code.
 [*] [b]NOT masking it[/b]: an error it doesn't recognize.
 [*] [b]could not keep what a used-up container held[/b]: a recipe used up a bag and this time not everything inside could be kept.
+[*] [b]MDFX_BuildingRenumber could not renumber the buildings[/b]: the fix failed this time, and the roof may stay on in some houses.
 [*] [b]Part of the sledgehammer check is not running[/b]: could not run the extra server rule checks, could not read AllowDestructionBySledgehammer, could not check the safehouse permission, target-kind check skipped.
 [*] [b]Part of the engine check is not running[/b]: could not check taking engine parts, could not check repairing the engine, could not find the engine area.
 [*] [b]Part of the vehicle action check is not running[/b]: could not check, could not find the … area, could not run the part test.
@@ -521,6 +542,11 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
+[*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
+[*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.
+[/list]
+=== ⚙️ Log messages: furniture, buildings, loot, vehicles and deaths
+[list]
 [*] [b]MDFX_MoveableNestGuard: dropped the leftover records of earlier moves from …[/b]: the fix acted for the first time. It dropped what earlier moves had left on a piece of furniture; the furniture itself is unchanged. Normal once the same piece has been moved a few times.
 [*] [b]MDFX_MoveableNestGuard could not check the saved furniture data[/b]: cleaning up the old records failed, so vanilla handling was used this time. The furniture is moved as usual.
 [*] [b]MDFX_PaintedMoveGuard: put the paint back on …[/b]: the fix acted for the first time. The furniture was placed in the colour it was painted.
@@ -528,6 +554,12 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_PaintSync: sent the new colour of …[/b]: the fix acted for the first time. The server sent the fresh colour to the players nearby.
 [*] [b]MDFX_PaintSync is turned off by …[/b]: the server owner turned this fix off, so painting works as in vanilla.
 [*] [b]MDFX_PaintSync could not send / could not show a new colour[/b]: the colour didn't show right away this time. The paint is saved, and it appears after you go far away and come back.
+[*] [b]MDFX_PaintDoorFence: showing the paint on …[/b]: the fix acted for the first time. A painted wooden door or low fence shows its colour.
+[*] [b]MDFX_PaintDoorFence: gave a … sign its blue value back[/b]: the fix acted for the first time. The sign uses the real colour of the paint.
+[*] [b]MDFX_PaintDoorFence is turned off by …[/b]: you turned this fix off, so painting looks as in vanilla.
+[*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]: the game was updated, and this fix stays off until it has been tested again.
+[*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]: doors and fences look like bare wood again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]: the fix worked, one line each time you join a multiplayer server that has two or more map folders. It gives the number of map folders and the milliseconds it took.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]: the fix worked; one line when a world loads. The number after it is how many mod items can spawn again, 0 when no mod adds any. In multiplayer, go by the server's line.
@@ -539,8 +571,6 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_DeathSync ignored a death report[/b]: the character spawned less than 30 seconds ago, so it was skipped. It may be a late message from before a respawn, or a real death.
 [*] [b]MDFX_SprintDeathGuard let a character who died while sprinting fall down[/b]: someone died while sprinting. Their sprint was cancelled so the character falls as usual.
 [*] [b]MDFX_SprintDeathGuard gave sprinting back to a revived character[/b]: they were revived before they finished falling, so they can sprint again.
-[*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
-[*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.
 [/list]
 === ⚙️ Who is the player in a refusal line?
 [list]
@@ -573,6 +603,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Everyone sleeping[/b]: three or more players sleeping together were not tested in game.
 [*] [b]Sleeping outdoors at 35°C or hotter[/b]: the first-level hyperthermia icon may show, but you are not woken (vanilla behavior).
 [*] [b]Hopping a railing[/b]: it doesn't fix why your game froze. A freeze while climbing through a window is probably the same problem, not tested in game.
+[*] [b]Roof stays on[/b]: houses that two maps put in the same spot, overlapping each other, aren't handled, so their roof may still stay on.
 [*] [b]Vehicle below the ground[/b]: it doesn't stop the drop itself. Only vehicles your game is simulating are handled: the one you drive, or one you just hit. Squares without a floor (e.g. the map edge) aren't handled either.
 [*] [b]A vehicle already stuck below the ground with no driver[/b]: the server has to reload it from the save before vanilla pulls it back up. Relogging may not help.
 [*] [b]With the vehicle fix of Minidoracat JavaPatch installed too[/b]: a vehicle it already put back isn't moved again by this mod.

@@ -27,6 +27,7 @@ description=[*] Jackets from some mods never spawn in clothing storerooms, depar
 description=[*] A boulder with missing pieces can't be broken with a sledgehammer
 description=[*] Stepping onto the stairs from the side drops you outside the basement walls
 description=[*] Basement floors are pitch black
+description=[*] With map mods in multiplayer, the roof stays on when you walk into some houses
 description=[*] Race car radios don't work, and passengers miss the first broadcast
 description=[*] Your car drops below the ground while driving and the screen goes black
 description=[*] Driving over a pile of corpses tips the car far over or flips it, and higher FPS makes it worse
