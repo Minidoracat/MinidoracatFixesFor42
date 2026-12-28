@@ -4659,6 +4659,96 @@ end
         "class": "zombie.inventory.ItemContainer",
         "depends": [r"public zombie\.inventory\.InventoryItem getItemWithIDRecursiv\(int\);"],
     },
+    # ── MDFX_RadioPreset：沒拿在手上的收音機改了頻道清單，伺服器不收 ─────────────
+    {
+        "name": "MDFX_RadioPreset（缺陷：伺服器只收主手與副手拿著的收音機）",
+        "class": "zombie.network.GameServer",
+        "crash": [
+            # 物品型那一段（存下 hand 到下一種 deviceType）只讀兩次 hand，比 1 和 2，都不是就什麼都不做：取完副手接著就判空，
+            # 整段沒有 getInt（玩家端送的物品編號沒人讀）。轉紅＝官方可能補上不在手上的，重跑 E2E radio-preset none
+            r"public static void receiveRadioDeviceDataState\([^)]*\);" + N + r"istore\s+6\b"
+            + r"(?:(?!\n  \S|iload\s+6\b|getInt:)[\s\S])*?iload\s+6\s+\d+: iconst_1\s+\d+: if_icmpne"
+            + r"(?:(?!\n  \S|iload\s+6\b|getInt:)[\s\S])*?getPrimaryHandItem:"
+            + r"(?:(?!\n  \S|iload\s+6\b|getInt:)[\s\S])*?iload\s+6\s+\d+: iconst_2\s+\d+: if_icmpne"
+            + r"(?:(?!\n  \S|iload\s+6\b|getInt:)[\s\S])*?getSecondaryHandItem:[^\n]*\s+\d+: checkcast[^\n]*\s+\d+: astore\s+7\s+\d+: aload\s+7\s+\d+: ifnull"
+            + r"(?:(?!\n  \S|iload\s+6\b|getInt:)[\s\S])*?receiveDeviceDataStatePacket:"
+            + r"(?:(?!\n  \S|iload\s+6\b|getInt:)[\s\S])*?iload_3\s+\d+: iconst_2\s+\d+: if_icmpne",
+        ],
+    },
+    {
+        "name": "MDFX_RadioPreset（缺陷：伺服器照順序改寫，清單不會變短）",
+        "class": "zombie.radio.devices.DeviceData",
+        "crash": [
+            r"public void receiveDeviceDataStatePacket\((?:(?!\n  \S|clearPresets|removePreset|ArrayList\.(?:clear|remove|removeLast|subList):)[\s\S])*?"
+            r"DevicePresets\.addPreset:(?:(?!\n  \S|clearPresets|removePreset|ArrayList\.(?:clear|remove|removeLast|subList):)[\s\S])*\n  \S",
+        ],
+        "depends": [
+            r"public zombie\.radio\.devices\.DevicePresets getDevicePresets\(\);",
+            r"public int getMinChannelRange\(\);",
+            r"public int getMaxChannelRange\(\);",
+            r"public boolean getIsTelevision\(\);",
+            r"public boolean isNoTransmit\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_RadioPreset（依賴：讀寫頻道清單）",
+        "class": "zombie.radio.devices.DevicePresets",
+        "depends": [
+            r"public java\.util\.ArrayList<zombie\.radio\.devices\.PresetEntry> getPresets\(\);",
+            r"public int getMaxPresets\(\);",
+            r"public void clearPresets\(\);",
+            # 同名或同頻率的丟掉：所以伺服器端不用它
+            r"public void addPreset\(java\.lang\.String, int\);" + N + r"PresetEntry\.getFrequency:" + N + r"Objects\.equals:" + N + r"\breturn\b",
+        ],
+    },
+    {
+        "name": "MDFX_RadioPreset（依賴：一筆頻道）",
+        "class": "zombie.radio.devices.PresetEntry",
+        "depends": [
+            r"public zombie\.radio\.devices\.PresetEntry\(java\.lang\.String, int\);",
+            r"public java\.lang\.String getName\(\);",
+            r"public int getFrequency\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_RadioPreset（依賴：從玩家身上連袋子一起找物品）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [r"public zombie\.inventory\.InventoryItem getItemWithIDRecursiv\(int\);"],
+    },
+    {
+        "name": "MDFX_RadioPreset（依賴：頻道區的存檔與刪除）",
+        "file": "media/lua/client/RadioCom/RadioWindowModules/RWMChannel.lua",
+        "crash": [
+            # :101-103、:159-161：整個原版只有這兩處送清單
+            LuaShape("""if self.deviceData then
+                self.deviceData:transmitPresets();
+                end
+                end
+                self.presetMode = nil;"""),
+            LuaShape("""self.comboBox.selected = self.comboBox.selected-1;
+                if self.deviceData then
+                self.deviceData:transmitPresets();
+                end"""),
+            r"\A(?:(?!transmitPresets)[\s\S])*transmitPresets(?:(?!transmitPresets)[\s\S])*transmitPresets(?:(?!transmitPresets)[\s\S])*\Z",
+        ],
+        "depends": [
+            # :14、:52：視窗第一次建立時就記住這兩支
+            LuaShape("RWMSubEditPreset:new (0, 0, self.width, 0, self, RWMChannel.onChildSave);"),
+            LuaShape('getText("IGUI_RadioRemovePreset"),self, RWMChannel.doDeletePresetButton);'),
+            # :135、:138：伺服器端照這兩個上限查
+            LuaShape("if self.presets:size() < self.deviceData:getDevicePresets():getMaxPresets() then"),
+            LuaShape("self.deviceData:getMinChannelRange()/self.frequencyDivider, self.deviceData:getMaxChannelRange()/self.frequencyDivider, 0.2, 2 );"),
+            # :398：伺服器端用同一個 1000 算下限
+            LuaShape("o.frequencyDivider = 1000;"),
+            LuaShape("if _deviceData:getIsTelevision() or _deviceData:isNoTransmit() then return false; end"),
+        ],
+        "exithint": [r"sendClientCommand"],
+    },
+    {
+        "name": "MDFX_RadioPreset（依賴：頻道區記得是哪位玩家、哪一台）",
+        "file": "media/lua/client/RadioCom/RadioWindowModules/RWMPanel.lua",
+        "depends": [LuaShape("self.player = _player; self.device = _deviceObject;")],
+    },
     # ── MDFX_TrailerAnimalWaterGuard：卸下拖車裡的動物之前，沒先看出口那一格能不能放 ─────────────
     {
         "name": "MDFX_TrailerAnimalWaterGuard（缺陷：動作不看出口就卸下）",

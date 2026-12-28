@@ -141,7 +141,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Difference from vanilla[/b]: if a vehicle tramples a crop while someone is watering it and stays on it, the water level isn't wiped. The same goes for crop values an admin changed in the debug menu.
 [*] [b]Other mods[/b]: repeat reports no longer reach them. For example, a safehouse mod no longer logs a denial or sends a notice for them.
 [/list]
-=== 🧰 Multiplayer: hen houses, deaths, sleeping, ropes, fishing, reading, notebooks
+=== 🧰 Multiplayer: hen houses, deaths, sleeping, ropes and fishing
 [h3]A hen house shows as full when it isn't[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, a hen house still has room but says it is full when you put a chicken in, and the animal zone window counts too many chickens.
@@ -186,6 +186,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Who needs to update[/b]: both the server and the players need version 0.32.0 or later, and the server must restart after updating.
 [*] [b]With Vanilla Fishing Fix[/b]: while its sandbox option EnableFishSchools is on, reeling in scares the fish school away, so these fish stay very hard to catch. Turn it off to fish for them.
 [/list]
+=== 🧰 Multiplayer: reading, notebooks and radios
 [h3]Re-reading a novel, magazine or comic you just read still lowers boredom and unhappiness[/h3]
 [list]
 [*] [b]Symptom[/b]: the sandbox option Literature Cooldown Days does nothing in multiplayer. You can re-read the same one over and over with the full effect every time. Singleplayer works.
@@ -214,6 +215,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Notebooks locked before the update[/b]: lock them once more.
 [*] [b]Who needs to update[/b]: the server and the players who want to lock notebooks. The server also needs a restart. Players who haven't updated can still read locked notebooks, but their own locks aren't kept. With a controller, opening one triggers a vanilla error that the update removes.
 [*] [b]Not included[/b]: items that can't be edited once written, such as blank ID cards, follow vanilla.
+[/list]
+[h3]Presets changed on a walkie talkie you carry are back to the old ones after relogging[/h3]
+[list]
+[*] [b]Symptom[/b]: in multiplayer, with a walkie talkie on your belt or webbing, or a radio on your back, presets you added, edited or removed under Device Options were back to the old ones after relogging. Changes made with it in your hand were kept, but after removing a preset the last one showed up twice. Singleplayer works.
+[*] [b]After the fix[/b]: in your hand, on your belt or on your back, changes are saved on the server right away. They stay through relogging and server restarts.
+[*] [b]Presets lost before the update[/b]: add them once more.
+[*] [b]Presets with the same name[/b]: with the radio in your hand, a new preset sharing the name of an existing one used to be gone after relogging. Now it stays.
+[*] [b]Who needs to update[/b]: the server and the players who want to change presets. The server also needs a restart. Players who haven't updated get vanilla behavior.
+[*] [b]Not included[/b]: radios on the ground and in vehicles follow vanilla. So do the tuned channel, volume and power of a radio you aren't holding.
 [/list]
 === 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
@@ -445,6 +455,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Re-reading cooldown[/td][td]Server[/td][td]MDFX_LiteratureCooldown[/td][/tr]
 [tr][td]Recipe clippings[/td][td]Server[/td][td]MDFX_RecipeClipping[/td][/tr]
 [tr][td]Notebook locks[/td][td]Server, players[/td][td]MDFX_NotebookLock[/td][/tr]
+[tr][td]Radio presets[/td][td]Server, players[/td][td]MDFX_RadioPreset[/td][/tr]
 [tr][td]Vehicle below the ground[/td][td]Players[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]Driving over corpses[/td][td]Players, SP[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
 [tr][td]Mechanics on trailers and burnt cars[/td][td]Players, SP[/td][td]MDFX_VehicleWalkFloorGuard[/td][/tr]
@@ -496,6 +507,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_RecipeClipping: … left as is[/b]: the name on the clipping fits more than one dish, or another mod added the recipe. Vanilla handling was kept.
 [*] [b]MDFX_NotebookLock: stored a notebook lock change[/b]: the fix acted for the first time. The server stored a notebook lock.
 [*] [b]MDFX_NotebookLock refused[/b]: the change didn't meet the conditions, so nothing was changed. Up to 5 lines per connection.
+[*] [b]MDFX_RadioPreset: stored a radio channel list[/b]: the fix acted for the first time. The server stored a radio's presets.
+[*] [b]MDFX_RadioPreset refused[/b]: the change didn't meet the conditions, so nothing was changed. Up to 5 lines per connection.
+[*] [b]MDFX_RadioPreset did not send a channel list[/b]: a preset name is longer than 128 characters, so vanilla handling was kept. Shorten the name and save it again.
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
@@ -517,7 +531,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.
 [/list]
-[h3]Who is the player in a refusal line?[/h3]
+=== ⚙️ Who is the player in a refusal line?
 [list]
 [*] [b]Identify players by SteamID[/b]: the name comes from the client.
 [*] [b]The SteamID in these lines is approximate[/b]: the server's Lua can't read the full number.
