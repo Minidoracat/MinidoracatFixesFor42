@@ -1,6 +1,10 @@
 --[[
 MDFX_ReloadSpeedGuard — setReloadSpeed 兩種已知壞形狀的三端保護
 
+【狀態】42.23.0 已退場
+官方在 ISReloadWeaponAction.lua:95 先看 gun.getMagazineType 在不在、:100／:102 先看 strap 是不是 nil，兩種形狀都不再拋錯。
+本補丁先原樣呼叫原版、原版成功就不介入，所以保留檔案當 regression 保險。以下是 42.20～42.22 的情況與行號。
+
 【缺陷】
 vanilla `ISReloadWeaponAction.setReloadSpeed`（shared/TimedActions/
 ISReloadWeaponAction.lua:75-114）在 :86 取 `character:getPrimaryHandItem()` 當

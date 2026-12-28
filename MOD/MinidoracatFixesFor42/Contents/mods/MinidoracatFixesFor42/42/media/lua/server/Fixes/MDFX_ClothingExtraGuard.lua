@@ -1,6 +1,10 @@
 --[[
 MDFX_ClothingExtraGuard — 換裝動作在 server 端解析不到衣物時拋錯
 
+【狀態】42.23.0 已退場
+官方讓 complete() 一開始就先呼叫 isValid()（ISClothingExtraAction.lua:139-140），衣物不在時自己回 false。
+本補丁在同一個情況回同樣的 false，只多一行診斷，所以保留檔案當 regression 保險。以下是修正前的情況與行號。
+
 【缺陷】
 `ISClothingExtraAction:isValid()`（`shared/TimedActions/ISClothingExtraAction.lua:5-9`）
 自己就有 nil guard：

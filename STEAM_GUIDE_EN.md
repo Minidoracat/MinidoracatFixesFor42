@@ -71,13 +71,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]To unload[/b]: drive until the back of the trailer is over land. Everywhere else works as in vanilla.
 [*] [b]Who needs to update[/b]: in multiplayer it takes effect once the server has updated and restarted. If players update too, it is blocked as soon as the action starts.
 [/list]
-=== 🧰 Items: reloading, combining, clothing, bags and recipes
-[h3]Reloading does nothing[/h3]
-[list]
-[*] [b]Non-firearm in hand[/b]: holding something like a flashlight while wearing a bandolier (or gear with the fast-reload tag), loading rounds into a magazine does nothing.
-[*] [b]Shoulder holster, chest rig or ALICE belt[/b]: without a bandolier, revolvers, shotguns, bolt-action rifles and other guns without a magazine can't be loaded at all.
-[*] [b]After the fix[/b]: both load, at the speed of vanilla's formula without the bandolier bonus (vanilla gives no bonus in either case).
-[/list]
+=== 🧰 Items: combining, placing furniture, bags and recipes
 [h3]Uses vanish when you combine two items of the same type[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, you combine two partly used items of the same type from the right-click menu. One loses uses, but the other gains none.
@@ -86,10 +80,10 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Ordinary pouring is not included[/b]: moving water from one container to another isn't part of this fix.
 [*] [b]For admins[/b]: when it stops a combine, the log shows both item types.
 [/list]
-[h3]Server error when the clothing or furniture item is already gone[/h3]
+[h3]Server error when the furniture you place is already gone[/h3]
 [list]
-[*] [b]Symptom[/b]: in multiplayer, when you change clothes or place furniture and the item was already dropped, used up or out of sync range, the server logs an error.
-[*] [b]After the fix[/b]: the action simply ends and no longer floods the log. As in vanilla, nothing is worn or placed.
+[*] [b]Symptom[/b]: in multiplayer, when you place furniture and the item was already dropped, used up or out of sync range, the server logs an error.
+[*] [b]After the fix[/b]: the action simply ends and no longer floods the log. As in vanilla, nothing is placed.
 [/list]
 [h3]A worn bag or clothing item placed on the ground still shows on your character[/h3]
 [list]
@@ -147,7 +141,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Difference from vanilla[/b]: if a vehicle tramples a crop while someone is watering it and stays on it, the water level isn't wiped. The same goes for crop values an admin changed in the debug menu.
 [*] [b]Other mods[/b]: repeat reports no longer reach them. For example, a safehouse mod no longer logs a denial or sends a notice for them.
 [/list]
-=== 🧰 Multiplayer: hen houses, deaths, sleeping, ropes, fishing, reading, notebooks
+=== 🧰 Multiplayer: hen houses, deaths, sleeping, ropes and fishing
 [h3]A hen house shows as full when it isn't[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, a hen house still has room but says it is full when you put a chicken in, and the animal zone window counts too many chickens.
@@ -192,6 +186,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Who needs to update[/b]: both the server and the players need version 0.32.0 or later, and the server must restart after updating.
 [*] [b]With Vanilla Fishing Fix[/b]: while its sandbox option EnableFishSchools is on, reeling in scares the fish school away, so these fish stay very hard to catch. Turn it off to fish for them.
 [/list]
+=== 🧰 Multiplayer: reading, notebooks and radios
 [h3]Re-reading a novel, magazine or comic you just read still lowers boredom and unhappiness[/h3]
 [list]
 [*] [b]Symptom[/b]: the sandbox option Literature Cooldown Days does nothing in multiplayer. You can re-read the same one over and over with the full effect every time. Singleplayer works.
@@ -220,6 +215,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Notebooks locked before the update[/b]: lock them once more.
 [*] [b]Who needs to update[/b]: the server and the players who want to lock notebooks. The server also needs a restart. Players who haven't updated can still read locked notebooks, but their own locks aren't kept. With a controller, opening one triggers a vanilla error that the update removes.
 [*] [b]Not included[/b]: items that can't be edited once written, such as blank ID cards, follow vanilla.
+[/list]
+[h3]Presets changed on a walkie talkie you carry are back to the old ones after relogging[/h3]
+[list]
+[*] [b]Symptom[/b]: in multiplayer, with a walkie talkie on your belt or webbing, or a radio on your back, presets you added, edited or removed under Device Options were back to the old ones after relogging. Changes made with it in your hand were kept, but after removing a preset the last one showed up twice. Singleplayer works.
+[*] [b]After the fix[/b]: in your hand, on your belt or on your back, changes are saved on the server right away. They stay through relogging and server restarts.
+[*] [b]Presets lost before the update[/b]: add them once more.
+[*] [b]Presets with the same name[/b]: with the radio in your hand, a new preset sharing the name of an existing one used to be gone after relogging. Now it stays.
+[*] [b]Who needs to update[/b]: the server and the players who want to change presets. The server also needs a restart. Players who haven't updated get vanilla behavior.
+[*] [b]Not included[/b]: radios on the ground and in vehicles follow vanilla. So do the tuned channel, volume and power of a radio you aren't holding.
 [/list]
 === 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
@@ -315,7 +319,21 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Unchanged[/b]: whether you can stand on them, footstep sounds and ground material are the same as in vanilla, and saves are unaffected.
 [*] [b]Other mods[/b]: tiles a map mod ships its own texture for, or that another mod already replaced, are left alone.
 [/list]
-=== 🧰 Mod settings & battery chargers
+=== 🧰 Loot, mod settings & battery chargers
+[h3]Loot Rarity changes only take effect after a server restart[/h3]
+[list]
+[*] [b]Symptom[/b]: an admin changes a category under Loot Rarity (Clothing, Food, Weapon and so on, 21 in all) in the in-game Sandbox Options and clicks Apply Changes. The new value is shown, but new loot still follows the old one until the server restarts.
+[*] [b]After the fix[/b]: it takes effect right after Apply Changes. Nothing happens when you only change other settings.
+[*] [b]Existing loot stays as it is[/b]: opened containers and houses someone has already been to don't change. The new value only affects places whose loot hasn't been generated yet, and later respawns.
+[*] [b]Not affected[/b]: in singleplayer these settings always took effect right away.
+[/list]
+[h3]Jackets from some mods never spawn[/h3]
+[list]
+[*] [b]Symptom[/b]: a mod adds jackets to the shared vanilla jacket list (used by clothing storerooms, department stores and pawnshops), but not one of them ever appears, and no error is shown. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: they spawn at the chance the mod set. Vanilla jackets keep their set chances, but a container only holds so much, so mod jackets can take up some of the room.
+[*] [b]Which mods[/b]: for example Spongie's Clothing, ClothesBOX and Vanilla Outfits Expanded. The clothes they add to other lists already spawned.
+[*] [b]Existing loot stays as it is[/b]: go somewhere you haven't been yet, or wait for loot to respawn.
+[/list]
 [h3]Mod settings reset to defaults after a restart, or all vanish at once[/h3]
 [list]
 [*] [b]Symptom[/b]: some mods' settings (ESC → Options → Mods) are back to defaults after a restart, or every mod's settings vanish at once. No error is shown.
@@ -426,9 +444,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]Chicken into a full hen house[/td][td]Server, SP[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
-[tr][td]Reloading[/td][td]Server, players, SP[/td][td]MDFX_ReloadSpeedGuard[/td][/tr]
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
-[tr][td]Changing clothes[/td][td]Server[/td][td]MDFX_ClothingExtraGuard[/td][/tr]
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]Placed bag still worn[/td][td]Server, SP[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]Bag used up by a recipe[/td][td]Server, SP[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
@@ -446,6 +462,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Re-reading cooldown[/td][td]Server[/td][td]MDFX_LiteratureCooldown[/td][/tr]
 [tr][td]Recipe clippings[/td][td]Server[/td][td]MDFX_RecipeClipping[/td][/tr]
 [tr][td]Notebook locks[/td][td]Server, players[/td][td]MDFX_NotebookLock[/td][/tr]
+[tr][td]Radio presets[/td][td]Server, players[/td][td]MDFX_RadioPreset[/td][/tr]
 [tr][td]Vehicle below the ground[/td][td]Players[/td][td]MDFX_VehicleSinkGuard[/td][/tr]
 [tr][td]Driving over corpses[/td][td]Players, SP[/td][td]MDFX_CorpseBumpGuard[/td][/tr]
 [tr][td]Mechanics on trailers and burnt cars[/td][td]Players, SP[/td][td]MDFX_VehicleWalkFloorGuard[/td][/tr]
@@ -459,6 +476,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
+[tr][td]Loot Rarity[/td][td]Server[/td][td]MDFX_LootSettingsSync[/td][/tr]
+[tr][td]Jackets from mods[/td][td]Server, players, SP[/td][td]MDFX_JacketDistribution[/td][/tr]
 [tr][td]Mod settings[/td][td]Players, SP[/td][td]MDFX_ModOptionsPersist[/td][/tr]
 [tr][td]Battery chargers[/td][td]Server, players, SP[/td][td]MDFX_ChargerIdleGuard[/td][/tr]
 [tr][td]Health cheat[/td][td]Server[/td][td]MDFX_HealthCheatPermission denied[/td][/tr]
@@ -496,6 +515,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_RecipeClipping: … left as is[/b]: the name on the clipping fits more than one dish, or another mod added the recipe. Vanilla handling was kept.
 [*] [b]MDFX_NotebookLock: stored a notebook lock change[/b]: the fix acted for the first time. The server stored a notebook lock.
 [*] [b]MDFX_NotebookLock refused[/b]: the change didn't meet the conditions, so nothing was changed. Up to 5 lines per connection.
+[*] [b]MDFX_RadioPreset: stored a radio channel list[/b]: the fix acted for the first time. The server stored a radio's presets.
+[*] [b]MDFX_RadioPreset refused[/b]: the change didn't meet the conditions, so nothing was changed. Up to 5 lines per connection.
+[*] [b]MDFX_RadioPreset did not send a channel list[/b]: a preset name is longer than 128 characters, so vanilla handling was kept. Shorten the name and save it again.
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
@@ -506,6 +528,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_PaintSync: sent the new colour of …[/b]: the fix acted for the first time. The server sent the fresh colour to the players nearby.
 [*] [b]MDFX_PaintSync is turned off by …[/b]: the server owner turned this fix off, so painting works as in vanilla.
 [*] [b]MDFX_PaintSync could not send / could not show a new colour[/b]: the colour didn't show right away this time. The paint is saved, and it appears after you go far away and come back.
+[*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
+[*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
+[*] [b]MDFX_JacketDistribution removed a stray number[/b]: the fix worked; one line when a world loads. The number after it is how many mod items can spawn again, 0 when no mod adds any. In multiplayer, go by the server's line.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]: the fix acted for the first time. The character looked for a spot on the vehicle's floor. "no free side" at the end means all four sides of the vehicle were blocked.
@@ -517,7 +542,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.
 [/list]
-[h3]Who is the player in a refusal line?[/h3]
+=== ⚙️ Who is the player in a refusal line?
 [list]
 [*] [b]Identify players by SteamID[/b]: the name comes from the client.
 [*] [b]The SteamID in these lines is approximate[/b]: the server's Lua can't read the full number.
@@ -559,6 +584,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Furniture with missing pieces[/b]: only the sledgehammer is fixed. It still can't be picked up or disassembled, and it doesn't disappear when it is broken.
 [*] [b]Large stations with missing pieces[/b]: those that hold crafting equipment or fluids (the kind built from the build menu) aren't handled and still can't be destroyed.
 [*] [b]Black floors[/b]: only the 14 solid floors are replaced. Edge pieces over other floors, two tiles whose original color couldn't be found, wooden floor overlays and a few objects that mods create in code may stay black.
+[*] [b]Loot Rarity[/b]: items generated within about 0.1 seconds of clicking Apply Changes may still follow the old value.
 [*] [b]Mod settings backup[/b]: it exists only after the settings were read successfully once. It restores whole missing mods, not individual settings.
 [*] [b]If the backup is empty or damaged[/b]: a new one is started from your current settings, with nothing for you to do. The damaged file is kept in the same folder as ModOptions_MDFX_backup_damaged.ini (an empty one isn't). Don't just delete the backup, or old values can come back.
 [*] [b]To reset everything[/b]: quit the game, then move Zomboid/Lua/ModOptions.ini and ModOptions_MDFX_backup.ini from both the new and the old location somewhere else.
@@ -606,6 +632,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [list]
 [*] [b]Fixed officially (Build 42.21)[/b]: actions stuck when a tool breaks on its last swing, and players near a player-built house kicked to the main menu after it was changed. The check for the second one is still there; search the log for MDFX_StaleRoomGuard.
 [*] [b]Fixed officially (Build 42.22)[/b]: being kicked to the main menu when leaving a hen house.
+[*] [b]Fixed officially (Build 42.23)[/b]: reloading that did nothing with a flashlight in hand and a bandolier on, or with a shoulder holster and no bandolier; and a server error when the clothing you were changing was already gone. Both checks are still there; search the log for MDFX_ReloadSpeedGuard and MDFX_ClothingExtraGuard.
 [*] [b]Removed, no longer maintained[/b]: animal corpses that couldn't go on a trailer, and debris of multi-tile furniture.
 [/list]
 === 💬 Reporting

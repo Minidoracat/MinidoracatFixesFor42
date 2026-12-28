@@ -1,27 +1,20 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.39.0[/h1]
-[i]2026-12-26[/i]
+[h1]Minidoracat Fixes for B42 42.23.0-0.41.0[/h1]
+[i]2026-12-28[/i]
 
 [b]English summary[/b]
 [list]
-[*] A piece of furniture you have moved many times no longer disappears. It stays, no matter how often you move it, in singleplayer and multiplayer.
-[*] Condition, padlock, name and the charge of a lamp travel with the furniture as before.
-[*] In multiplayer the furniture fix works once the server has updated and restarted. Furniture that is already gone does not come back.
-[*] After you have been upstairs, the mechanics window opens on trailers and burnt cars again. Your character walks up to the vehicle instead of walking away backwards.
-[*] It also opens with other cars parked tight on all four sides. If crates or the like leave no way up to the vehicle, your character stays put until you clear a path.
-[*] In multiplayer the trailer fix works once the server has updated and restarted and you have downloaded the new version. Vehicles with a hood are unchanged.
+[*] In multiplayer, channel presets you add, edit or remove on a walkie talkie on your belt or webbing, or on a radio on your back, now stay after you rejoin.
+[*] In your hand, removing a preset no longer leaves the last one on the list twice, and a new preset with the same name as another one is kept.
+[*] Presets that were already lost have to be added once more. Radios on the ground and in vehicles work as before.
+[*] This works once the server has updated and restarted and you have downloaded the new version. Singleplayer never had this problem.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]同一件家具搬很多次之後會不見[/b]：現在搬多少次都不會再不見。伺服器更新並重新啟動後生效，玩家不用另外做什麼；單人遊戲同樣生效。
+[*] [b]對講機掛在身上時改的頻道，重新登入後變回原樣[/b]：現在會留著。多人遊戲在伺服器更新並重新啟動、玩家下載到新版後生效；單人遊戲本來就正常。
 [list]
-[*] 耐久、鎖頭、名稱、燈的電量都和以前一樣跟著家具走。
-[*] 已經不見的家具救不回來。
-[/list]
-[*] [b]上過樓之後，拖車和燒毀的車打不開維修介面[/b]：現在會正常打開，人物不會再倒退走開。多人遊戲在伺服器更新並重新啟動、玩家下載到新版後生效；單人遊戲同樣生效。
-[list]
-[*] 以前會遇到的情況：在樓上讓人物自動走過去（例如右鍵「走到」、開抽屜），再用鍵盤走下樓，接著對沒有引擎蓋的車選「車輛資訊」。
-[*] 車子四邊都緊貼別的車時，介面也打得開。被木箱這類東西圍住、沒有路走到車旁時，人物會停在原地，不再亂走或跳錯誤；清出一條路就能維修。
-[*] 有引擎蓋的車和以前一樣。
+[*] 掛在腰帶、背帶上，或背在背上時，新增、編輯、刪除頻道都算。
+[*] 拿在手上改的以前就會留著，但刪掉一個頻道後最後一個會變成兩個，和現有頻道同名的新頻道會不見。這兩種也一起修好了。
+[*] 更新前已經不見的頻道要再新增一次。放在地上和裝在車上的收音機照原版。
 [/list]
 [/list]

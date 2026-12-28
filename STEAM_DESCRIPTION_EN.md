@@ -7,8 +7,6 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [h2]✨ What it fixes[/h2]
 [h3]What players notice[/h3]
 [list]
-[*] With a bandolier on and a flashlight in hand, you can't load rounds into a magazine
-[*] With a shoulder holster or chest rig but no bandolier, revolvers and shotguns can't be loaded
 [*] In multiplayer, combining two partly used items of the same type drains one without topping up the other
 [*] A recipe uses up a bag, and the items inside vanish with it
 [*] A bag you placed on the ground still shows on your back
@@ -21,6 +19,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] A piece of furniture you have moved many times disappears
 [*] Painted furniture loses its colour when you pick it up and place it again
 [*] In multiplayer, fresh paint on furniture doesn't show until you go far away and come back
+[*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
 [*] A boulder with missing pieces can't be broken with a sledgehammer
 [*] Stepping onto the stairs from the side drops you outside the basement walls
 [*] Basement floors are pitch black
@@ -39,6 +38,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] In multiplayer, re-reading a novel, magazine or comic you just read still cures boredom
 [*] In multiplayer, reading a cooking recipe clipping doesn't teach you the dish
 [*] In multiplayer, a locked notebook is unlocked again once it goes into a container
+[*] In multiplayer, presets added to a walkie talkie on your belt are gone after you relog
 [*] A pile of crop errors pops up right after you join a server
 [/list]
 
@@ -47,10 +47,11 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] A vehicle parked on crops slows the server down (Server is too busy)
 [*] Server errors when an animal or egg is already gone during petting, watering, leashing or egg collecting
 [*] Server errors when butchering an animal corpse with incomplete data (no more errors, but still no meat)
-[*] Server errors when the clothing or furniture item is already gone
+[*] Server errors when the furniture item you place is already gone
 [*] Some vehicles lock only half their doors (now no door is touched)
 [*] Idle battery chargers slow down the server and players
 [*] The server re-sends unchanged crop data when players cross farmland
+[*] Loot Rarity changes made while the server is running only take effect after a restart
 [*] Stronger server-side validation: only accounts with the permission can use the health cheat
 [*] Stronger server-side validation: sledgehammer destruction, engine work and vehicle actions follow the vanilla conditions
 [*] Stronger server-side validation: admin tools, trailers, stoves and other vanilla commands follow the vanilla menu conditions
