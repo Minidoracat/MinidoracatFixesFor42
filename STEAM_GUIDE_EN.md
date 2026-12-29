@@ -248,7 +248,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: every sheet comes down in order and the actions behind them still run. You get one sheet back per door or window, at the same speed as before.
 [*] [b]If another player takes the sheet you're working on[/b]: you don't get an extra sheet, and you carry on with the next one. If you both finish the same window at the same moment, there is still only one sheet.
 [*] [b]Unchanged[/b]: walking away or cancelling still stops everything. So does a sheet someone else takes before your turn to remove it comes up. If furniture stands on the tile where the curtain hangs, the game's own menu cancels what you queued before it, in singleplayer too, so remove that one after the others are done.
-[*] [b]It runs on your side and on the server[/b]: you can remove sheets in a row as soon as you have the new version. The one-sheet limit for two players needs the server to update and restart.
+[*] [b]It runs on your side and on the server[/b]: you can remove sheets in a row as soon as you have the new version, without waiting for the server. The server half starts once the server updates and restarts.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_RemoveSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game. To turn off the server half, create the same file in the server's Zomboid folder and restart the server.
 [/list]
 === 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios

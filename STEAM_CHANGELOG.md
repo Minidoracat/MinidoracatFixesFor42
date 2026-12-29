@@ -1,26 +1,31 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.44.0[/h1]
+[h1]Minidoracat Fixes for B42 42.23.0-0.45.0[/h1]
 [i]2026-12-29[/i]
 
 [b]English summary[/b]
 [list]
-[*] Wooden doors and low fences now show their paint. Before, they stayed wood-colored. Anything you painted before this update shows up too.
-[*] It works in singleplayer and multiplayer as soon as you have the new version.
-[*] Painted signs now show the real paint color. Before, blue came out grey and yellow looked washed out. 9 of the 15 colors were wrong.
-[*] Signs painted before this update keep the wrong color. Paint them again with the same color to fix them.
-[*] Still wood-colored: doors on a balcony above you, and a door while you point at it.
-[*] After a game update, the door and fence part stays off until it has been tested again.
+[*] Multiplayer: after you take a drawn sheet off a glass door, light and sight come through within about half a second. Before, the view stayed blocked until someone nearby moved a door or curtain.
+[*] Multiplayer: queue sheets for several doors and windows and all of them go up. Before, only the first did.
+[*] Multiplayer: queue several sheets to take down and all of them come down. Before, only the first did.
+[*] Other actions queued behind them now run too. Each sheet still costs or returns exactly one, and walking away still stops the rest.
+[*] These work as soon as you have the new version. A small server-side part starts with the server's next update and restart. If two players take down the same sheet, you get one sheet in total.
+[*] Singleplayer never had these problems.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]木門和矮柵欄漆了還是木頭色[/b]：現在看得到漆的顏色，更新前漆的也算。單人和多人都有效，玩家下載到新版就看得到。
+[*] [b]多人遊戲拆掉玻璃門上拉著的床單，光線和視線還是被擋住[/b]：現在拆掉後約半秒內，光就照得進來，也看得到門外的殭屍和人，旁邊的隊友也是。玩家下載到新版就生效，伺服器不用重新啟動。
 [list]
-[*] 站在樓下看樓上陽台的漆門，還是木頭色，上樓就看得到。
-[*] 滑鼠指著門、或在選單選中它時，會暫時變回木頭色加選取的顏色，移開就恢復。
-[*] 遊戲改版後這一項會先停用，重新測過再打開。玩家也可以自己關掉，做法寫在指南。
+[*] 以前要等附近有人開關門或拉窗簾才會恢復。單人遊戲沒有這個問題。
+[*] 每位玩家的電腦各自重算畫面，沒更新的隊友還是和以前一樣。
 [/list]
-[*] [b]用油漆畫的招牌顏色不對[/b]：藍色畫出來是灰的、黃色偏白，15 色裡有 9 色不對。現在畫出來是油漆原本的顏色。
+[*] [b]多人遊戲連續替幾扇門窗掛床單，只掛上第一片[/b]：現在會照順序全部掛上，後面排好的其他動作也照做。
 [list]
-[*] 更新前畫好的招牌，存的就是錯的顏色，用同一色再畫一次就好。
+[*] 床單照樣一扇用一張，掛的速度不變。走開或取消時，和以前一樣中斷。
+[/list]
+[*] [b]多人遊戲連續拆幾扇門窗的床單，只拆第一片[/b]：現在會照順序全部拆掉，後面排好的其他動作也照做。
+[list]
+[*] 一片拿回一張，拆的速度不變。走開或取消時，和以前一樣中斷。
+[*] 隊友先拆走你正在拆的那片時，你不會多拿到床單，會接著拆下一片。兩個人同時拆同一扇窗，合計只拿回一張。
+[*] 玩家下載到新版就生效。伺服器端也有一小部分，下次更新並重新啟動時一起生效。
 [/list]
 [/list]
