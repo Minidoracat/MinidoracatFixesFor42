@@ -18,6 +18,7 @@
 --   [10] 共用：拒絕行完整格式、不含 .lua:、額度、記 log 出錯、檢查出錯、讀不到區域、原函式錯誤外洩、重複載入與後載替換、缺席與成員快照
 --   [11] 放氣（ISDeflateTire）  [12] 加油機加油（ISRefuelFromGasPump）  [13] 接線（ISHotwireVehicle）
 --   [14] 移除燒毀車（ISRemoveBurntVehicle）  [15] 開門（ISOpenVehicleDoor）  [16] 修警示燈（ISRepairLightbar）
+--   [17] 拆裝被拒時寫出是零件表的哪一項
 -- --mutants：先跑一次沒突變的套件（要全綠），再逐一抽掉每道防線（含 MDFX_Guard 骨架），確認至少一項檢查轉紅。
 
 local S = dofile("scripts/_stub.lua")
@@ -244,7 +245,12 @@ local function newVehicle(o)
     function v:getY() return vy end
     function v:getZ() return vz end
     function v:getPartById(id) return o.parts and o.parts[id] or nil end
-    function v:isSeatOccupied(n) return o.occupiedSeats and o.occupiedSeats[n] == true or false end
+    function v:getCharacter(n)
+        if o.seatError then error("boom seat") end
+        return o.occupants and o.occupants[n] or nil
+    end
+    -- 同引擎：座位上有人，或放的東西夠重（BaseVehicle.java:2244-2260）
+    function v:isSeatOccupied(n) return (o.heavySeats and o.heavySeats[n] == true) or (o.occupants and o.occupants[n] ~= nil) or false end
     function v:getKeyId() return o.keyId or 99 end
     function v:isEngineStarted() return o.engineStarted == true end
     function v:isEngineRunning() return o.engineRunning == true end
@@ -383,7 +389,14 @@ local function runSuite(srcs, quiet)
         Fluid = { Petrol = "Petrol", Water = "Water" }
         SandboxVars = { VehicleEasyUse = false }
         Perks = { Electricity = "Electricity", Mechanics = "Mechanics" }
-        round = function(x) return x end
+        round = function(x, n)
+            local m = 10 ^ (n or 0)
+            return math.floor(x * m + 0.5) / m
+        end
+        getFilenameOfClosure = function(fn)
+            return debug.getinfo(fn, "S").source == "=Vehicles.lua" and "C:\\PZ\\media\\lua\\server\\Vehicles\\Vehicles.lua"
+                or "C:/PZ/steamapps/workshop/mods/Some/42/media/lua/server/Vehicles/Vehicles.lua"
+        end
         luautils = {
             tableContains = function(tbl, val)
                 for _, v in ipairs(tbl) do
@@ -503,7 +516,7 @@ local function runSuite(srcs, quiet)
         local v = newVehicle(o.veh)
         local p = newPlayer(o.chr)
         if not o.noWrench then
-            local w = newItem({ fullType = "Base.LugWrench", cond = o.wrenchCond, moveable = o.wrenchMoveable,
+            local w = newItem({ fullType = "Base.LugWrench", tags = o.wrenchTags, cond = o.wrenchCond, moveable = o.wrenchMoveable,
                 worldSprite = o.wrenchSprite, scriptFullName = o.wrenchScript })
             if o.wrenchWhere == "bag" then
                 p.bag:add(w)
@@ -533,6 +546,9 @@ local function runSuite(srcs, quiet)
                 invItem = installedItem,
                 requireKey = o.requireKey,
                 tables = { uninstall = tbl },
+                contentAmount = o.contentAmount,
+                itemContainer = o.itemContainer,
+                seatNumber = o.seatNumber,
             })
         end
         if o.hasKey and part then p.inv.keys[v:getKeyId()] = true end
@@ -578,6 +594,7 @@ local function runSuite(srcs, quiet)
                 area = o.tableArea,
             }
         end
+        if o.rawTable then tbl = o.rawTable end
         local part = nil
         if not o.noPart then
             part = newPart(v, {
@@ -1780,6 +1797,137 @@ local function runSuite(srcs, quiet)
     end
     check("16 過程中沒有檢查出錯", not S.printed("could not"), dump())
 
+    -- ── [17] 拆裝被拒時寫出是哪一項 ────────────────────────────────
+    section("[17] 拆裝被拒時寫出是零件表的哪一項")
+    resetEnv(true)
+    loadFix()
+    local DEFAULT, BATTERY = "Vehicles.UninstallTest.Default", "Vehicles.UninstallTest.Battery"
+    local function causeIs(label, clsName, a, want)
+        local c0, n0 = origCalls[clsName].complete, refusals()
+        local ok, ret = callMethod(clsName, "complete", a)
+        local got = (S.prints[#S.prints] or ""):match(" %(part requirements not met: (.-)%) on ")
+        check("17 " .. label .. "：拒絕、寫「" .. want .. "」",
+            ok and ret == false and origCalls[clsName].complete == c0 and refusals() == n0 + 1 and got == want, dump())
+        check("17 " .. label .. "：全域狀態還原", ISVehicleMechanics == nil and VehicleUtils.getItems == origGetItems)
+    end
+    local function box(n)
+        return { isEmpty = function() return n == 0 end }
+    end
+    -- tbl＝零件表另外要的條件；o＝其他佈置
+    local function cause(label, want, tbl, o)
+        o = o or {}
+        o.chr = o.chr or {}
+        o.chr.onlineID = refusals() + 100 -- 每案一個連線，不碰額度
+        tbl.test = tbl.test or DEFAULT
+        o.rawTable = tbl
+        causeIs(label, "ISUninstallVehiclePart", makeUninstallEnv(o), want)
+    end
+    local installed = { getInventoryItem = function() return {} end }
+    local removed = { getInventoryItem = function() return nil end }
+
+    cause("缺指定型別", "missing item Base.Jack", { items = { { type = "Base.LugWrench" }, { type = "Base.Jack" } } })
+    cause("缺標籤", "missing item base:screwdriver", { items = { { tags = "base:screwdriver" } } })
+    cause("型別或標籤都可以時一起寫", "missing item Base.Wrench or base:wrench;base:big", { items = { { type = "Base.Wrench", tags = "base:wrench;base:big" } } })
+    cause("不會的配方只寫不會的那個", "unknown recipe Advanced Mechanics",
+        { recipes = "Basic Mechanics;Advanced Mechanics" }, { chr = { recipes = { ["Basic Mechanics"] = true } } })
+    cause("職業", "needs profession mechanics;engineer", { professions = "mechanics;engineer" }, { chr = { profession = "chef" } })
+    cause("特質", "missing trait Handy", { traits = "Handy;Lucky" }, { chr = { traits = { Lucky = true } } })
+    cause("零件已拆", "already uninstalled", {}, { noInstalled = true })
+    cause("要先拆的零件還在", "part still installed TireFrontLeft", { requireUninstalled = "TireFrontLeft" },
+        { partId = "BrakeFrontLeft", veh = { parts = { TireFrontLeft = installed } } })
+    cause("座位有東西（輕）", "not empty", { requireEmpty = true }, { seatNumber = 2, itemContainer = box(1) })
+    cause("座位有東西（重），沒有人", "not empty", { requireEmpty = true },
+        { seatNumber = 2, itemContainer = box(1), veh = { heavySeats = { [2] = true } } })
+    cause("座位有人、沒東西", "seat occupied", { requireEmpty = true },
+        { seatNumber = 2, itemContainer = box(0), veh = { occupants = { [2] = {} } } })
+    cause("油箱有油", "not empty", { requireEmpty = true }, { contentAmount = 0.5 })
+    cause("引擎沒停（啟動中）", "engine not stopped", { test = BATTERY }, { veh = { engineStarted = true } })
+    cause("引擎沒停（運轉中）", "engine not stopped", { test = BATTERY }, { veh = { engineRunning = true } })
+    cause("缺鑰匙", "missing vehicle key", {}, { requireKey = true })
+    cause("兩項同時不符", "missing item base:screwdriver, not empty", { requireEmpty = true, items = { { tags = "base:screwdriver" } } },
+        { seatNumber = 2, itemContainer = box(3) })
+    cause("沒寫 requireEmpty 時不提座位", "missing item Base.Jack", { items = { { type = "Base.Jack" } } },
+        { seatNumber = 2, itemContainer = box(1), contentAmount = 1, veh = { occupants = { [2] = {} } } })
+    cause("一般零件不提引擎", "missing item Base.Jack", { items = { { type = "Base.Jack" } } }, { veh = { engineRunning = true } })
+    cause("少於捨入門檻的量不算有東西", "missing item Base.Jack", { requireEmpty = true, items = { { type = "Base.Jack" } } },
+        { contentAmount = 0.0004 })
+    cause("長名稱截到 64 字", "unknown recipe " .. ("x"):rep(64), { recipes = ("x"):rep(80) })
+    cause("有標籤工具時只寫缺的那樣", "missing item Base.Jack", { items = { { tags = "base:lugwrench" }, { type = "Base.Jack" } } },
+        { wrenchTags = { "base:lugwrench" } })
+    ModTest = { Run = function() return false end }
+    cause("MOD 自訂的 test", "cause unknown", { test = "ModTest.Run", items = { { type = "Base.Jack" } } })
+    do
+        local a = makeUninstallEnv({ noWrench = true, chr = { onlineID = 900 } })
+        callMethod("ISUninstallVehiclePart", "complete", a)
+        check("17 整行格式", S.printed("[MinidoracatFixes] MDFX_VehicleActionGuard refused uninstalling a part (part requirements not met: "
+            .. "missing item Base.LugWrench) on TireFrontLeft of CarNormal id=7 at 100,100,0 by player="), dump())
+    end
+
+    -- 裝零件：看 requireInstalled，不看 requireEmpty、requireUninstalled
+    local function installCause(label, want, tbl, o)
+        o = o or {}
+        o.chr = { onlineID = refusals() + 100 }
+        tbl.test = "Vehicles.InstallTest.Default"
+        o.rawTable = tbl
+        causeIs(label, "ISInstallVehiclePart", makeInstallEnv(o), want)
+    end
+    installCause("裝零件缺工具", "missing item Base.Jack", { items = { { type = "Base.Jack" } }, requireUninstalled = "TireFrontLeft" },
+        { veh = { parts = { TireFrontLeft = installed } } })
+    installCause("裝零件要先裝的還沒裝", "part not installed Brake, part not installed Hub", { requireInstalled = "Axle;Brake;Hub" },
+        { veh = { parts = { Axle = installed, Brake = removed } } })
+
+    -- 同名的 test 被 MOD 換掉：不拿原版條件猜
+    local vanillaDefault = Vehicles.UninstallTest.Default
+    Vehicles.UninstallTest.Default = function() return false end
+    cause("同名 test 被換掉、原版條件也不符", "cause unknown", { items = { { type = "Base.Jack" } } })
+    cause("電池的 test 轉呼叫的那支被換掉", "cause unknown", { test = BATTERY }, { veh = { engineRunning = true } })
+    Vehicles.UninstallTest.Default = vanillaDefault
+    -- 名稱指到同檔的另一支：照實際那支的條件寫
+    local vanillaBattery = Vehicles.UninstallTest.Battery
+    Vehicles.UninstallTest.Battery = vanillaDefault
+    cause("電池的 test 換成一般那支時不提引擎", "missing item Base.Jack", { test = BATTERY, items = { { type = "Base.Jack" } } },
+        { veh = { engineRunning = true } })
+    Vehicles.UninstallTest.Battery = vanillaBattery
+    -- test 用到的函式被 MOD 換掉：不為了寫紀錄多呼叫它
+    for _, name in ipairs({ "testProfession", "testRecipes", "testTraits", "testItems" }) do
+        local original, calls = VehicleUtils[name], 0
+        VehicleUtils[name] = function() calls = calls + 1 return false end
+        cause(name .. " 被換掉", "cause unknown", { items = { { type = "Base.Jack" } } })
+        check("17 " .. name .. " 被換掉時只有原本那次檢查叫到它", calls == 1, calls)
+        VehicleUtils[name] = original
+    end
+    -- 鑰匙規則被 MOD 包住（例：Tesla 的車卡）：其他原因照寫，鑰匙照包過的答案
+    local vanillaKey, card = VehicleUtils.RequiredKeyNotFound, true
+    VehicleUtils.RequiredKeyNotFound = function(part, chr) return vanillaKey(part, chr) and not card end
+    cause("鑰匙規則被包住、有車卡", "missing item Base.Jack", { items = { { type = "Base.Jack" } } }, { requireKey = true })
+    card = false
+    cause("鑰匙規則被包住、沒車卡", "missing item Base.Jack, missing vehicle key", { items = { { type = "Base.Jack" } } }, { requireKey = true })
+    VehicleUtils.RequiredKeyNotFound = vanillaKey
+    cause("工具那一格沒寫型別也沒寫標籤", "missing item ?", { items = { { count = 1 } } })
+    local filename = getFilenameOfClosure
+    getFilenameOfClosure = nil
+    cause("引擎沒有函式出處", "cause unknown", { items = { { type = "Base.Jack" } } })
+    getFilenameOfClosure = filename
+
+    -- 找原因時出錯：照樣拒絕；同車同零件的下一次照常判
+    cause("找原因時出錯", "cause unknown", { requireEmpty = true, items = { { type = "Base.Jack" } } },
+        { seatNumber = 2, veh = { seatError = true } })
+    cause("出錯之後同車同零件", "missing item Base.Jack", { items = { { type = "Base.Jack" } } })
+    check("17 找原因出錯不當成 test 出錯", not S.printed("could not"), dump())
+
+    -- 只在要印的時候才找：第 21 次起不找；放行與距離不符也不找
+    resetEnv(true)
+    loadFix()
+    local asked, name0 = 0, getFilenameOfClosure
+    getFilenameOfClosure = function(fn) asked = asked + 1 return name0(fn) end
+    callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({}))
+    callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ chr = { py = 140, onlineID = 8 } }))
+    check("17 放行與距離不符時不找原因", asked == 0 and refusals() == 1, asked)
+    for _ = 1, 20 do callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ noWrench = true })) end
+    local at20 = asked
+    local ok21, ret21 = callMethod("ISUninstallVehiclePart", "complete", makeUninstallEnv({ noWrench = true }))
+    check("17 超過 20 行之後照樣拒絕、不再找原因", at20 > 0 and asked == at20 and ok21 and ret21 == false, asked)
+
     return checks, failures
 end
 
@@ -1787,7 +1935,7 @@ end
 local OUTSIDE_CHECK = 'local function outside(chr, vehicle, areaId)\n'
     .. '    if chr:getVehicle() ~= nil then return "seated in a vehicle" end\n'
 local ITEMS_CALL = '    local items = chr:getInventory():getAllEvalRecurse(function(item) return item:getCondition() > 0 end)\n'
-local UNINSTALL_CHECK = '        class = "ISUninstallVehiclePart", what = "uninstalling a part", hooks = "complete",\n'
+local UNINSTALL_CHECK = '        class = "ISUninstallVehiclePart", what = "uninstalling a part", hooks = "complete", tbl = "uninstall",\n'
     .. '        skip = function(a) return a.part == nil or a.vehicle == nil end,\n'
     .. '        check = function(a)\n'
     .. '            local part, chr, v = a.part, a.character, a.vehicle\n'
@@ -1870,11 +2018,48 @@ local MUTANTS = {
         from = '        warnOnce("test:" .. name, "could not run the part test "',
         to = '        ;(function() end)("test:" .. name, "could not run the part test "' },
     { name = "partTest result ~= true 改成 result == false", file = "fix",
-        from = '    if result ~= true then return "part requirements not met" end',
-        to = '    if result == false then return "part requirements not met" end' },
+        from = '    if result ~= true then return NOT_MET end',
+        to = '    if result == false then return NOT_MET end' },
     { name = "partTest 表裡沒 test 時放行", file = "fix",
         from = '    if type(name) ~= "string" then return missing end',
         to = '    if type(name) ~= "string" then return nil end' },
+    -- 拒絕原因（unmet、causes）
+    { name = "原因：不找", file = "fix", from = '    if why == NOT_MET then detail', to = '    if false then detail' },
+    { name = "原因：出錯時外洩", file = "fix",
+        from = '    return ok and #list > 0 and table.concat', to = '    return #list > 0 and table.concat' },
+    { name = "原因：找不到時寫空的", file = "fix", from = 'return ok and #list > 0 and', to = 'return ok and' },
+    { name = "原因：不看 test 的出處", file = "fix",
+        from = 'return string.find(path, "/mods/", 1, true) == nil and string.sub(path, -21) == "vehicles/vehicles.lua"', to = 'return true' },
+    { name = "原因：不看 /mods/", file = "fix", from = 'return string.find(path, "/mods/", 1, true) == nil and ', to = 'return ' },
+    { name = "原因：電池不看轉呼叫的那支", file = "fix", from = ' or not vanillaTest(default) then', to = ' then' },
+    { name = "原因：不看零件表那支", file = "fix", from = 'if not vanillaTest(tbl.test) or ', to = 'if ' },
+    { name = "原因：要先裝的不逐項", file = "fix", from = '        each(tbl.requireInstalled, ', to = '        ;(function() end)(tbl.requireInstalled, ' },
+    { name = "原因：裝零件也看要先拆的", file = "fix", from = '    if kind == "install" then\n        each(', to = '    if false then\n        each(' },
+    { name = "原因：不寫已拆", file = "fix", from = 'if part:getInventoryItem() == nil then add(', to = 'if false then add(' },
+    { name = "原因：不寫要先拆的", file = "fix", from = 'if tbl.requireUninstalled and installed(', to = 'if false and installed(' },
+    { name = "原因：不寫職業", file = "fix", from = 'if not VehicleUtils.testProfession(chr, tbl.professions) then', to = 'if false then' },
+    { name = "原因：不寫配方", file = "fix", from = 'each(tbl.recipes, VehicleUtils.testRecipes', to = 'each(nil, VehicleUtils.testRecipes' },
+    { name = "原因：不寫特質", file = "fix", from = 'each(tbl.traits, VehicleUtils.testTraits', to = 'each(nil, VehicleUtils.testTraits' },
+    { name = "原因：會的配方也寫", file = "fix", from = 'if not test(chr, name) then add(text, name) end', to = 'add(text, name)' },
+    { name = "原因：有的工具也寫", file = "fix", from = 'if not VehicleUtils.testItems(chr, { item }, types, tags) then', to = 'if true then' },
+    { name = "原因：工具不看標籤", file = "fix", from = 'testItems(chr, { item }, types, tags)', to = 'testItems(chr, { item }, types, {})' },
+    { name = "原因：沒寫 requireEmpty 也查", file = "fix", from = 'if kind == "uninstall" and tbl.requireEmpty then', to = 'if kind == "uninstall" then' },
+    { name = "原因：不捨入", file = "fix", from = 'round(part:getContainerContentAmount(), 3) > 0', to = 'part:getContainerContentAmount() > 0' },
+    { name = "原因：不看容器量", file = "fix", from = 'round(part:getContainerContentAmount(), 3) > 0 or ', to = '' },
+    { name = "原因：不看座位上的東西", file = "fix", from = ' or (container and not container:isEmpty()) then', to = ' then' },
+    { name = "原因：座位有重物也說有人", file = "fix", from = 'vehicle:getCharacter(seat) ~= nil then', to = 'vehicle:isSeatOccupied(seat) then' },
+    { name = "原因：不寫有人坐", file = "fix", from = 'if seat ~= -1 and vehicle', to = 'if false and vehicle' },
+    { name = "原因：不寫鑰匙", file = "fix", from = 'if VehicleUtils.RequiredKeyNotFound(part, chr) then', to = 'if false then' },
+    { name = "原因：引擎不分零件", file = "fix", from = 'if resolve(tbl.test) ~= resolve(default) and (', to = 'if (' },
+    { name = "原因：引擎只看名稱", file = "fix", from = 'if resolve(tbl.test) ~= resolve(default) and (',
+        to = 'if tbl.test == "Vehicles.UninstallTest.Battery" and (' },
+    { name = "原因：不看用到的函式的出處", file = "fix", from = 'if not vanillaTest(name) then return list end', to = '' },
+    { name = "原因：鑰匙規則被包住就不找", file = "fix", from = '"VehicleUtils.testItems" }',
+        to = '"VehicleUtils.testItems", "VehicleUtils.RequiredKeyNotFound" }' },
+    { name = "原因：空的工具名稱照印", file = "fix", from = 'name ~= "" and name or "?"', to = 'name' },
+    { name = "原因：引擎只看運轉", file = "fix", from = '(vehicle:isEngineStarted() or vehicle:isEngineRunning())', to = 'vehicle:isEngineRunning()' },
+    { name = "原因：引擎只看啟動", file = "fix", from = '(vehicle:isEngineStarted() or vehicle:isEngineRunning())', to = 'vehicle:isEngineStarted()' },
+    { name = "原因：不截長名稱", file = "fix", from = 'MDFX_Guard.clipTo(value, 64) or ""', to = 'tostring(value) or ""' },
 
     -- 拆零件
     { name = "拆零件不看作弊", file = "fix",

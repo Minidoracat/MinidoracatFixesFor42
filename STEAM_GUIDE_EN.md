@@ -471,6 +471,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Multiplayer deaths[/b]: processed and ignored ones get 20 lines each.
 [*] [b]Outside the basement walls[/b]: rescues in a row, less than 5 seconds apart, count as one.
 [*] [b]The six server-side validation fixes[/b]: one line per refusal, up to 20 per connection. Taking engine parts, repairing the engine, door locks and the other vehicle actions are counted separately. The log lines players send also share a limit of 500 for the whole server.
+[*] [b]Refused vehicle part work[/b]: the line names what was not met, such as the missing tool, items in the seat, someone sitting there or a missing key. It says cause unknown when a vehicle mod uses its own check.
 [*] [b]Once a limit is reached[/b]: the fix keeps working, it just stops logging. On a server that runs for a long time, some counts start over.
 [*] [b]Combining items[/b]: one line per pair of items, up to 8 pairs.
 [*] [b]Bags used up by a recipe[/b]: one line per recipe, up to 20 recipes.

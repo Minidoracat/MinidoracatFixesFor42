@@ -4512,6 +4512,22 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
   `deflating a tire`、`refueling from a fuel pump`、`hotwiring a vehicle`、`removing a burnt vehicle`、`opening a door`、`repairing a lightbar`。
   位置是車的位置。接線與移除燒毀車沒有零件，省略 `on <零件> of`；接線時沒坐在車上，連車也省略（`refused hotwiring a vehicle (not the driver) by …`）。連線的寫法、每個連線 `LOG_LIMIT`（20）行與 500 個連線的整表重算同 `MDFX_TakeEnginePartsGuard`；超過印一次
   `… reached LOG_LIMIT for <連線>; further refused vehicle actions from this connection are not logged until the counters reset.`、照樣拒絕。
+- 拆裝的原因是 `part requirements not met` 時，後面另寫出當下不符的是零件表的哪幾項（卡 #828 起），不符幾項就寫幾項，用逗號分開：
+  | 寫的字 | 意思 |
+  |---|---|
+  | `missing item <物品類型或標籤>` | 身上（含袋子）沒有這樣沒壞的工具；寫 `or` 是有其中一種就行 |
+  | `unknown recipe <配方>` | 還不會這個配方 |
+  | `not empty` | 零件裡有東西：座位、置物空間有物品，或油箱有油 |
+  | `seat occupied` | 那個座位有人坐 |
+  | `missing vehicle key` | 沒有這台車的鑰匙，而且車門鎖著、車窗關著 |
+  | `part still installed <零件>` | 要先拆掉這個零件（例：拆煞車要先拆輪胎） |
+  | `part not installed <零件>` | 要先裝上這個零件（只有安裝會出現） |
+  | `engine not stopped` | 引擎還沒停（只有電池） |
+  | `needs profession <職業>`、`missing trait <特質>` | 職業或特質不符；原版車輛沒有用到，MOD 車輛可能有 |
+  | `already uninstalled` | 零件已經被拆走 |
+  | `cause unknown` | 查不出是哪一項：車輛 MOD 用自己寫的檢查、原版的檢查被別的 MOD 換掉，或找的時候出錯 |
+
+  只在真的要印那一行時才找，不影響放行或拒絕。沒有「技能不足」：原版的檢查不會因為技能不足拒絕。
 - 檢查出錯：`… could not check <動作>: <錯誤>.`（每個動作每次開機一次）
 - 讀不到零件區：`… could not find the <區域> area of a <車輛腳本>.`（每種車的每一區每次開機一次）
 - 拆裝的 test 在伺服器上出錯：`… could not run the part test <名稱> on the server (<錯誤>).`（每支 test 每次開機一次）
@@ -4521,7 +4537,9 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ### 驗證
 
-離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 14 個原版動作檔的形狀，389 項全部通過；`--mutants` 142 個突變全部抓到。
+離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 14 個原版動作檔的形狀，471 項全部通過；`--mutants` 174 個突變全部抓到。
+
+拒絕原因（42.23.0，多人專用伺服器，兩位玩家，`Base.CarNormal`，家族 E2E `door-range`、`--define set=parts`）：13 案。拆座位、輪胎、煞車、電池、油箱各種不符共 11 案、裝座位缺工具 1 案，都拒絕，零件沒動，原因照上面的對照表寫對；條件都符合的 1 案照原版拆下。職業、特質、要先裝的零件只有離線測試。
 
 實機（42.23.0，多人專用伺服器，`0.31.0`）：
 

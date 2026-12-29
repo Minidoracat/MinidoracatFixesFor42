@@ -33,6 +33,8 @@ MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、�
   沿用移除燒毀車的 MOD 用法（例：MinidoracatAnyCar 拆完好的車）條件和原版相同，照樣檢查。
 - 拆裝的 test 由伺服器照零件表的名稱呼叫（同 BaseVehicle.canInstallPart／canUninstallPart），工具、配方、職業、特質、
   鑰匙都由它判，MOD 車輛的自訂 test 與包了鑰匙規則的 MOD（例：Tesla 的車卡）照樣生效。
+- 拆裝的 test 拒絕時，log 另寫出當下不符的是零件表的哪幾項（`unmet`）。只在真的要印那一行時才找，不影響放行或拒絕；
+  test 不是原版的、找不到或找的時候出錯就寫 cause unknown。技能不在其中：原版的 test 不會因為技能不足拒絕。
 - 「油箱」＝內容型別以 Gasoline 開頭的容器零件：原版油箱是 Gasoline，MOD 的油罐（例：Tsar's Common Library 的
   Gasoline Storage）也用這個開頭，它們走的是原版的加油、抽油選單。
 - 每個動作只判一次，結論存在動作表上，之後的函式沿用。抽油、加油在開始時判，拒絕時讓動作立刻結束，完成那一步回 false。
@@ -131,6 +133,18 @@ local function resolve(name)
     return nil
 end
 
+local NOT_MET = "part requirements not met"
+
+-- 呼叫拆裝的 test，前後全域狀態不變。同 pcall 回 ok, 結果
+local function runTest(fn, vehicle, part, chr)
+    local mechanics, getItems = ISVehicleMechanics, VehicleUtils.getItems
+    if mechanics == nil then ISVehicleMechanics = { cheat = false } end
+    VehicleUtils.getItems = function() return itemsOn(chr) end
+    local ok, result = pcall(fn, vehicle, part, chr)
+    ISVehicleMechanics, VehicleUtils.getItems = mechanics, getItems
+    return ok, result
+end
+
 local brokenTests = {} -- 在伺服器上出錯過的「test|車種|零件」組合（Kahlua 連 pcall 接住的錯也每次印堆疊）
 
 -- 零件表的 install／uninstall 那一節的 test。回 nil 或拒絕原因
@@ -141,19 +155,85 @@ local function partTest(tbl, missing, vehicle, part, chr)
     if brokenTests[key] then return nil end
     local fn = resolve(name)
     if type(fn) ~= "function" then return missing end
-    local mechanics, getItems = ISVehicleMechanics, VehicleUtils.getItems
-    if mechanics == nil then ISVehicleMechanics = { cheat = false } end
-    VehicleUtils.getItems = function() return itemsOn(chr) end
-    local ok, result = pcall(fn, vehicle, part, chr)
-    ISVehicleMechanics, VehicleUtils.getItems = mechanics, getItems
+    local ok, result = runTest(fn, vehicle, part, chr)
     if not ok then
         brokenTests[key] = true
         warnOnce("test:" .. name, "could not run the part test " .. MDFX_Guard.clipTo(name, 64) .. " on the server ("
             .. MDFX_Guard.clipTo(result, 120) .. ").")
         return nil
     end
-    if result ~= true then return "part requirements not met" end
+    if result ~= true then return NOT_MET end
     return nil
+end
+
+local function vanillaTest(name)
+    local ok, file = pcall(getFilenameOfClosure, resolve(name))
+    if not ok or type(file) ~= "string" then return false end
+    local path = string.lower((string.gsub(file, "\\", "/")))
+    return string.find(path, "/mods/", 1, true) == nil and string.sub(path, -21) == "vehicles/vehicles.lua"
+end
+
+-- 找原因時會再呼叫一次的原版函式。RequiredKeyNotFound 不列：有 MOD 換它來加自己的鑰匙（例：Tesla 的車卡），照現在那支的答案寫
+local HELPERS = { "VehicleUtils.testProfession", "VehicleUtils.testRecipes", "VehicleUtils.testTraits", "VehicleUtils.testItems" }
+
+-- 只供 log：當下不符的是零件表的哪幾項，條件與順序照原版 test（Vehicles.lua:894-958）。用到的函式不是原版的就回空表
+local function unmet(vehicle, part, chr, kind)
+    local tbl, list = part:getTable(kind), {}
+    -- 拆電池的 test 會再呼叫 UninstallTest.Default，兩支都要是原版的
+    local default = kind == "install" and "Vehicles.InstallTest.Default" or "Vehicles.UninstallTest.Default"
+    if not vanillaTest(tbl.test) or not vanillaTest(default) then return list end
+    for _, name in ipairs(HELPERS) do
+        if not vanillaTest(name) then return list end
+    end
+    local function add(text, value)
+        list[#list + 1] = text .. (value and MDFX_Guard.clipTo(value, 64) or "")
+    end
+    local function installed(id)
+        local other = vehicle:getPartById(id)
+        return other ~= nil and other:getInventoryItem() ~= nil
+    end
+    local function each(names, test, text)
+        if not names or names == "" then return end
+        for _, name in ipairs(names:split(";")) do
+            if not test(chr, name) then add(text, name) end
+        end
+    end
+
+    if kind == "install" then
+        each(tbl.requireInstalled, function(_, id) return installed(id) end, "part not installed ")
+    else
+        if part:getInventoryItem() == nil then add("already uninstalled", nil) end
+        if tbl.requireUninstalled and installed(tbl.requireUninstalled) then
+            add("part still installed ", tbl.requireUninstalled)
+        end
+    end
+    if not VehicleUtils.testProfession(chr, tbl.professions) then add("needs profession ", tbl.professions) end
+    each(tbl.recipes, VehicleUtils.testRecipes, "unknown recipe ")
+    each(tbl.traits, VehicleUtils.testTraits, "missing trait ")
+    local types, tags = itemsOn(chr)
+    for _, item in pairs(tbl.items or {}) do
+        if not VehicleUtils.testItems(chr, { item }, types, tags) then
+            local name = (item.type or "") .. (item.type and item.tags and " or " or "") .. (item.tags or "")
+            add("missing item ", name ~= "" and name or "?") -- 零件表那一格沒寫型別也沒寫標籤
+        end
+    end
+    if kind == "uninstall" and tbl.requireEmpty then
+        local container, seat = part:getItemContainer(), part:getContainerSeatNumber()
+        if round(part:getContainerContentAmount(), 3) > 0 or (container and not container:isEmpty()) then add("not empty", nil) end
+        if seat ~= -1 and vehicle:getCharacter(seat) ~= nil then add("seat occupied", nil) end
+    end
+    if VehicleUtils.RequiredKeyNotFound(part, chr) then add("missing vehicle key", nil) end
+    -- 原版拆裝的 test 只有 Default 和多看引擎的 Battery
+    if resolve(tbl.test) ~= resolve(default) and (vehicle:isEngineStarted() or vehicle:isEngineRunning()) then
+        add("engine not stopped", nil)
+    end
+    return list
+end
+
+-- 找不到或找的時候出錯都回 cause unknown
+local function causes(a, kind)
+    local ok, list = runTest(function(v, part, chr) return unmet(v, part, chr, kind) end, a.vehicle, a.part, a.character)
+    return ok and #list > 0 and table.concat(list, ", ") or "cause unknown"
 end
 
 -- 原版油箱是 Gasoline；MOD 的油罐也用這個開頭（例：Tsar's Common Library 的 Gasoline Storage）
@@ -227,7 +307,7 @@ end
 -- 每個 class 一條規則：skip＝交給原函式（參數不齊、原版自己就不做事），check＝nil 或拒絕原因（距離那一道另回距離與門檻）
 local RULES = {
     {
-        class = "ISUninstallVehiclePart", what = "uninstalling a part", hooks = "complete",
+        class = "ISUninstallVehiclePart", what = "uninstalling a part", hooks = "complete", tbl = "uninstall",
         skip = function(a) return a.part == nil or a.vehicle == nil end,
         check = function(a)
             local part, chr, v = a.part, a.character, a.vehicle
@@ -239,7 +319,7 @@ local RULES = {
         end,
     },
     {
-        class = "ISInstallVehiclePart", what = "installing a part", hooks = "complete",
+        class = "ISInstallVehiclePart", what = "installing a part", hooks = "complete", tbl = "install",
         skip = function(a) return a.item == nil or a.part == nil or a.vehicle == nil end,
         check = function(a)
             local part, item, chr, v = a.part, a.item, a.character, a.vehicle
@@ -423,6 +503,7 @@ local function logRefusal(a, rule, why, dist, reach)
     local v = part and part:getVehicle() or a.vehicle or a.character:getVehicle()
     local clip = MDFX_Guard.clip
     local detail = dist and string.format(": %.2f > %.2f", dist, reach) or ""
+    if why == NOT_MET then detail = ": " .. causes(a, rule.tbl) end
     local target = ""
     if v then
         target = " on " .. (part and clip(part:getId()) .. " of " or "") .. clip(v:getScript():getName())

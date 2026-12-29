@@ -4473,6 +4473,20 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard（依賴：拒絕原因照原版拆裝的 test 逐項找）",
+        "file": "media/lua/server/Vehicles/Vehicles.lua",
+        "depends": [
+            # 守衛的 unmet 照這三支的條件逐項找；轉紅＝比對多了、少了或改了哪個條件，跟著改 unmet 與測試（只影響 log）
+            SameBody(r"\nfunction Vehicles\.InstallTest\.Default\(vehicle, part, chr\)", "4954471ffc0d"),
+            SameBody(r"\nfunction Vehicles\.UninstallTest\.Default\(vehicle, part, chr\)", "677a161f00c8"),
+            SameBody(r"\nfunction Vehicles\.UninstallTest\.Battery\(vehicle, part, chr\)", "df021d695c41"),
+            SameBody(r"\nfunction VehicleUtils\.testProfession\(chr, professions\)", "fc4db65ae5b6"),
+            SameBody(r"\nfunction VehicleUtils\.testRecipes\(chr, recipes\)", "5f37a13dd147"),
+            SameBody(r"\nfunction VehicleUtils\.testTraits\(chr, traits\)", "38a8716b719c"),
+            SameBody(r"\nfunction VehicleUtils\.testItems\(chr, items, typeToItem, tagToItem\)", "6f78f3c68c1c"),
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依據：伺服器照零件表的名稱呼叫拆裝的 test）",
         "class": "zombie.vehicles.BaseVehicle",
         "depends": [
