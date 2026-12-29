@@ -2398,6 +2398,100 @@ FIXES = [
             r"public zombie\.iso\.IsoGridSquare getAddSheetSquare\(zombie\.characters\.IsoGameCharacter\);",
         ],
     },
+    # ── MDFX_RemoveSheetQueue：多人連續拆床單只拆第一片 ─────────────
+    {
+        "name": "MDFX_RemoveSheetQueue（缺陷：床單不見就不成立；依賴：stop 只清佇列、complete 交給物件自己拆）",
+        "file": "media/lua/shared/TimedActions/ISRemoveSheetAction.lua",
+        "crash": [
+            LuaShape("""function ISRemoveSheetAction:isValid()
+                if self.item:getObjectIndex() == -1 then return false end
+                return instanceof(self.item, "IsoCurtain") or (self.item:HasCurtains() ~= nil)
+            end"""),
+        ],
+        "depends": [
+            LuaShape("""function ISRemoveSheetAction:stop()
+                ISBaseTimedAction.stop(self);
+            end"""),
+            LuaShape("""function ISRemoveSheetAction:complete()
+                if instanceof(self.item, 'IsoCurtain') or instanceof(self.item, 'IsoDoor') then
+                    self.item:removeSheet(self.character)"""),
+        ],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（缺陷：中斷會清掉整條佇列；依賴：做完時對佇列做的事）",
+        "file": "media/lua/shared/TimedActions/ISBaseTimedAction.lua",
+        "crash": [LuaShape("""function ISBaseTimedAction:stop()
+            ISTimedActionQueue.getTimedActionQueue(self.character):resetQueue();
+            self.character:setIsFarming(false);
+        end""")],
+        "depends": [
+            LuaShape("""function ISBaseTimedAction:perform()
+                ISTimedActionQueue.getTimedActionQueue(self.character):onCompleted(self);
+                ISLogSystem.logAction(self);
+                self.character:setIsFarming(false);
+            end"""),
+            LuaShape("""function ISBaseTimedAction:isStarted()
+                return self.action and self.action:isStarted()
+            end"""),
+        ],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（依賴：onCompleted 移掉自己、開始下一個）",
+        "file": "media/lua/client/TimedActions/ISTimedActionQueue.lua",
+        "depends": [
+            LuaShape("""self:removeFromQueue(action)
+                self.current = self.queue[1]
+                if self.current then
+                    if not checkIsValid or self.current:isValidStart() then"""),
+        ],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（缺陷：不成立就中斷；依賴：問完 isValid 馬上叫 stop，之後只移出舊的那一個）",
+        "class": "zombie.characters.IsoGameCharacter",
+        "crash": [
+            r"// Method zombie/characters/CharacterTimedActions/BaseAction\.valid:\(\)Z" + N + r"BaseAction\.waitToStart:\(\)V" + N + r"BaseAction\.update:\(\)V" + N
+            + r"BaseAction\.started:Z" + N + r"BaseAction\.forceStop:Z" + N + r"BaseAction\.stop:\(\)V" + N + r"// Method java/util/Stack\.removeElement:",
+        ],
+        "depends": [r"public boolean isCurrentState\(zombie\.ai\.State\);"],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（依賴：先叫 Lua 的 stop，再通知伺服器取消舊的那一個）",
+        "class": "zombie.characters.CharacterTimedActions.LuaTimedActionNew",
+        "depends": [r"public void stop\(\);" + N + r"// String stop\s" + N + r"LuaCaller\.pcall:" + N + r"ActionManager\.remove:" + N + r"PacketType\.GeneralAction:" + N + r"// Field transactionId:B"],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（缺陷：伺服器到時間直接執行，不再問成不成立；依賴：回 false 會送拒絕）",
+        "class": "zombie.core.ActionManager",
+        "crash": [
+            r"public static void update\(\);(?!(?:(?!\n  \S)[\s\S])*isValid)" + N + r"// Field zombie/core/Action\.endTime:J" + N + r"// Method zombie/core/Action\.perform:\(\)Z" + N
+            + r"TransactionState\.Done:" + N + r"TransactionState\.Reject:",
+        ],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（缺陷：窗簾不看還在不在就給床單）",
+        "class": "zombie.iso.objects.IsoCurtain",
+        "crash": [
+            r"public void removeSheet\(zombie\.characters\.IsoGameCharacter\);\s+Code:\s+0: aload_0\s+\d+: getfield\s+#\d+\s+// Field square:Lzombie/iso/IsoGridSquare;\s+"
+            r"\d+: aload_0\s+\d+: invokevirtual #\d+\s+// Method zombie/iso/IsoGridSquare\.transmitRemoveItemFromSquare:\(Lzombie/iso/IsoObject;\)I\s+\d+: pop\s+"
+            r"\d+: aload_1\s+\d+: invokevirtual #\d+\s+// Method zombie/characters/IsoGameCharacter\.getInventory:\(\)Lzombie/inventory/ItemContainer;\s+"
+            r"\d+: ldc\s+#\d+\s+// String Base\.Sheet",
+        ],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（依賴：門會先看有沒有床單）",
+        "class": "zombie.iso.objects.IsoDoor",
+        "depends": [r"public void removeSheet\(zombie\.characters\.IsoGameCharacter\);\s+Code:\s+0: aload_0\s+\d+: getfield\s+#\d+\s+// Field hasCurtain:Z\s+\d+: ifne\s+\d+\s+\d+: return"],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（依賴：受擊時強制停下手上的動作）",
+        "class": "zombie.ai.states.PlayerHitReactionState",
+        "depends": [r"public static zombie\.ai\.states\.PlayerHitReactionState instance\(\);", r"public void enter\(" + N + r"BaseAction\.forceStop:\(\)V"],
+    },
+    {
+        "name": "MDFX_RemoveSheetQueue（依賴：被玩家打到時強制停下手上的動作）",
+        "class": "zombie.ai.states.PlayerHitReactionPVPState",
+        "depends": [r"public static zombie\.ai\.states\.PlayerHitReactionPVPState instance\(\);", r"public void enter\(" + N + r"BaseAction\.forceStop:\(\)V"],
+    },
     # ── MDFX_PaintDoorFence：木門、矮柵欄看得到漆色，招牌顏色正確 ─────────────
     # 這一支只認 42.23.0（檔頭「只認 GAME 這一版」）：任何一條 CHANGED，或遊戲換版，都要重看畫面才能改 GAME
     {

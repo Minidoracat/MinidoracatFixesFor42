@@ -3358,7 +3358,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 根因 | 行號為 42.23.0 反編譯快照。伺服器通知「床單拆了」，客戶端執行 `IsoDoor.removeSheet(null)`（`IsoDoor.java:2538-2539`）：先記成沒有床單，下一行就從 `null` 角色拿物品欄（`:2384`），丟出 `NullPointerException`。後面重算光線與視線的幾行（`:2391-2401`）沒跑到，本來也只在有角色時才跑。窗戶的窗簾是另一種物件，拆掉時走一般的移除流程，沒有這個問題。 |
 | 修法 | 引擎拆床單時不通知 Lua，所以自己記住掛得了床單、又看得穿的門（`IsoDoor.canAddCurtain`，`:2244-2253`），輪流看床單還在不在：由有變沒有，就補做 `IsoGridSquare.RecalcProperties`、`invalidateLighting`、`invalidateVispolyChunkLevel`。只重算自己電腦上的畫面，不送任何東西、不改存檔。<br>門由引擎依圖塊名稱通知（`MapObjects.OnLoadWithSprite`），新蓋的由 `OnObjectAdded` 通知，不掃地圖。每個 tick 只看三十分之一，60 FPS 時約半秒內補好。<br>四片雙開門開關時，引擎把中間兩片拆掉、在斜對角重建，不發事件（`IsoDoor.java:2718-2753`）：門不見了就看一圈鄰格。 |
 | 和 CoverAny 同裝 | CoverAny 自己管的門由它補（問它的 `doorKind`），這裡不重複；它不管的柵門照樣由這裡補。CoverAny 的圖塊缺件而自己停用時，它管的門兩邊都不補，和原版一樣。 |
-| 限制 | 拆床單時 `console.txt` 那一筆原版例外（`Error with packet of type: ObjectChange`）還在：它在引擎裡，Lua 擋不掉，不影響遊戲。<br>低於 30 FPS 時，拆掉又馬上掛一片新的，可能整段落在兩次查看之間而沒有補算，等有人開關門或拉窗簾才恢復。<br>連續拆幾片床單時只拆第一片，是另一個原版問題（`ISRemoveSheetAction.lua:5-8`），這一項不處理。 |
+| 限制 | 拆床單時 `console.txt` 那一筆原版例外（`Error with packet of type: ObjectChange`）還在：它在引擎裡，Lua 擋不掉，不影響遊戲。<br>低於 30 FPS 時，拆掉又馬上掛一片新的，可能整段落在兩次查看之間而沒有補算，等有人開關門或拉窗簾才恢復。 |
 | 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建空檔 `mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt`，資料夾不存在就自己建，重開遊戲。只管那台電腦，和 `MDFX_AddSheetQueue` 各自獨立。 |
 | 出錯時 | 停用到重開遊戲，印一行，回到原版。 |
 
@@ -3397,7 +3397,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。伺服器先掛上床單、從背包收走一張，再通知「做完了」。客戶端每個 tick 先問動作還成不成立（`LuaTimedActionNew.java:91-118`）：門窗已經有床單、或背包裡沒有床單，就算不成立（`ISAddSheetAction.lua:5-8`）。自己剛掛上的床單先到，動作就被當成中斷；中斷會清空整個佇列（`ISBaseTimedAction.lua:63-65`）。 |
 | 修法 | 包 `ISAddSheetAction.isValid`。動作已經開始、原版說不成立時，看是不是自己這一片造成的：床單出現在自己要掛的那一側（`getAddSheetSquare`），或沒有床單而背包也沒有了（最後一張剛被收走）。是的話就繼續等伺服器說做完了。 |
 | 照原版的情況 | 還沒開始的、別人先在窗的另一側掛了窗簾、別的 MOD 加的條件、走開、取消、伺服器拒絕：都和原版一樣中斷。不多送、不多扣、不改掛的速度。 |
-| 限制 | 同一扇門、或窗的同一側被別人搶先掛上時，看不出是誰掛的：動作照樣做完，後面排的也繼續（原版會中斷）。伺服器看到已經有了就不再掛，也不收床單（`IsoDoor.java:2340-2341`、`IsoWindow.java:698`）。<br>客戶端分不出「最後一張被伺服器收走」和「最後一張因為別的原因不見」：後者會多等到伺服器回覆，走動就能取消。<br>連續**拆**幾片床單時，還是只拆第一片（`ISRemoveSheetAction.lua:5-8` 的同型問題），不在這一項的範圍。 |
+| 限制 | 同一扇門、或窗的同一側被別人搶先掛上時，看不出是誰掛的：動作照樣做完，後面排的也繼續（原版會中斷）。伺服器看到已經有了就不再掛，也不收床單（`IsoDoor.java:2340-2341`、`IsoWindow.java:698`）。<br>客戶端分不出「最後一張被伺服器收走」和「最後一張因為別的原因不見」：後者會多等到伺服器回覆，走動就能取消。 |
 | 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾建空檔 `mod_storage/minidoracatfixesfor42/MDFX_AddSheetQueue_off.txt`，資料夾不存在就自己建，重開遊戲。只管那台電腦，和 `MDFX_DoorSheetView` 各自獨立。 |
 | 出錯時 | 自己的判斷停用到重開遊戲，印一行，照原版。 |
 
@@ -3420,6 +3420,43 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 - `is turned off by MDFX_AddSheetQueue_off.txt`：玩家放了停用檔。
 - `turned itself off after an error: …`：出錯停用，要回頭查。
 - `NOT installed: vanilla ISAddSheetAction shape changed`、`NOT installed: could not check for …`：沒有裝，照原版，要回頭對版。
+
+---
+
+## MDFX_RemoveSheetQueue — 多人遊戲連續拆幾扇門窗的床單，只拆第一片
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | 已收錄，**尚未發版** |
+| 檔案 | 玩家端 `client/Fixes/MDFX_RemoveSheetQueue.lua`、伺服器端 `server/Fixes/MDFX_RemoveSheetQueueServer.lua`（走 `MDFX_Guard`） |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用；單人遊戲原版正常。連續拆由玩家端修，玩家下載到新版就有；伺服器端那一半要伺服器更新並重新啟動。 |
+| 症狀 | 一次替好幾扇門窗排了「移除窗簾」，只有第一片拆掉，後面的都不見；排在後面的其他動作也一起消失。 |
+| 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。伺服器先拿掉床單、把床單放進背包，再通知「做完了」（`ActionManager.java:69-112`）。客戶端每個 tick 先問動作還成不成立：床單不見了就不成立（`ISRemoveSheetAction.lua:5-8`）。自己剛拆掉的那片先到，動作就被當成中斷（`IsoGameCharacter.java:9198-9217`），中斷會清空整個佇列（`ISBaseTimedAction.lua:63-65`）。 |
+| 修法 | 玩家端包 `ISRemoveSheetAction` 的 `isValid` 與 `stop`。`isValid` 的回傳值不改，只記下「已經開始、而且因為要拆的那片不見了才不成立」。引擎接著叫 `stop` 時，做和「做完」相同的收尾（`onCompleted`，接著開始下一個），不清空佇列。引擎照樣通知伺服器取消這個動作。<br>伺服器端包 `ISRemoveSheetAction.complete`：窗簾已經不在格子上，就不再呼叫 `removeSheet`，不給床單，回報做完。門上的床單原版會先看還在不在（`IsoDoor.java:2381-2382`），窗簾沒有（`IsoCurtain.java:56-61`），所以只補窗簾。 |
+| 為什麼不照 `MDFX_AddSheetQueue` 的做法 | 那一項是讓動作繼續成立、等伺服器說做完。拆床單時若照做，床單被別人先拆走後，自己的動作不會馬上取消，伺服器會照樣把它做完。所以這一項維持原版「看到床單不見就取消」，只保留後面排的動作。 |
+| 照原版的情況 | 走開、取消、受擊、床單還在時被伺服器拒絕、門被打掉、別的 MOD 加的條件：都和原版一樣中斷並清空佇列。排著的動作還沒開始，那片就被別人拆走，也照原版清空。後面沒有別的動作時，結果和原版相同。 |
+| 限制 | 床單被別人先拆走時，看不出是誰拆的，一樣接著做下一個（原版會中斷）。伺服器的拒絕和床單不見剛好同一刻到，也會接著做。<br>窗簾那一格被家具佔住時，原版選單會先清空佇列再排（`ISWorldObjectContextMenu.lua:2127-2131`，`walkAdjWindowOrDoor` 沒給 `keepActions`），前面排的照樣不見；單人也一樣，不處理。<br>伺服器端那一半對每一次拆窗簾都有效，不只是連續拆的時候。 |
+| 和 CoverAny 同裝 | CoverAny 撕自己的遮布用自己的動作，它自己處理了連續撕，這裡不碰；原版床單由這裡處理。兩種混著排也會全部做完。伺服器端遇到已經不見的遮布時，交給 CoverAny 自己的判斷。 |
+| 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾建空檔 `mod_storage/minidoracatfixesfor42/MDFX_RemoveSheetQueue_off.txt`，資料夾不存在就自己建，重開遊戲。伺服器端那一半要在伺服器的 `Zomboid` 資料夾放同名的檔，重新啟動。兩邊各看各的，也和 `MDFX_AddSheetQueue` 各自獨立。 |
+| 出錯時 | 玩家端自己的判斷停用到重開遊戲，印一行，照原版。下一個動作自己出錯時不攔，和原版做完後開始下一個一樣。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_remove_sheet_queue.lua`，照載本機遊戲的原版動作檔與佇列檔（83 項；`--mutants` 48 個突變全抓到）。包含兩人拆同一片、先後差 0～7 個 tick，門與窗簾各 8 種，合計都剛好一張。對版：`check_vanilla_alignment.py` 登記動作、佇列、引擎叫 `stop` 的順序、伺服器執行與兩種拆床單的原始碼指紋。
+- 退場：官方讓 `ISRemoveSheetAction` 在自己拆掉床單後不再清空佇列，而且 `IsoCurtain.removeSheet` 會先看窗簾還在不在。兩邊可以分開退場。退場後保留檔案當保險。
+
+### Log
+
+前面有 `[MinidoracatFixes] MDFX_RemoveSheetQueue`，每次開遊戲（伺服器是每次啟動）各最多一行。
+
+- 玩家的 `console.txt`：
+  - `: kept the action queue after a sheet came down, …`：第一次讓佇列繼續，屬於正常。
+  - `turned itself off after an error: …`：出錯停用，要回頭查。
+  - `NOT installed: vanilla ISRemoveSheetAction or ISTimedActionQueue shape changed`：沒有裝，照原版，要回頭對版。
+- 伺服器的 `server-console.txt`：
+  - `: a curtain was already down when its action finished, no sheet given. …`：第一次擋下，屬於正常。
+  - `removeSheetQueue NOT installed: vanilla ISRemoveSheetAction shape changed`：沒有裝，要回頭對版。
+- 兩邊都可能有：`is turned off by MDFX_RemoveSheetQueue_off.txt`（放了停用檔）、`NOT installed: could not check for …`（查不到停用檔，沒有裝）。
 
 ---
 

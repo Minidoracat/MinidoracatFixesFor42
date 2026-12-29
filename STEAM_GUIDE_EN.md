@@ -238,9 +238,18 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: you queue "Add Sheet" on several doors or windows. The first sheet goes up, the rest are dropped, and so is anything else you queued behind them. Singleplayer is fine.
 [*] [b]After the fix[/b]: every sheet goes up in order and the actions behind them still run. One sheet per door or window, at the same speed as before.
-[*] [b]Unchanged[/b]: walking away, cancelling, or someone else hanging a curtain on the other side of the window first still stops it. Removing several sheets in a row still only takes down the first one.
+[*] [b]Unchanged[/b]: walking away, cancelling, or someone else hanging a curtain on the other side of the window first still stops it.
 [*] [b]It runs on your side[/b]: each player gets it with the new version, and the server doesn't need a restart.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_AddSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game.
+[/list]
+[h3]Removing sheets from several doors and windows in a row only takes down the first one[/h3]
+[list]
+[*] [b]Symptom[/b]: you queue "Remove Curtains" on several doors or windows. The first sheet comes down, the rest are dropped, and so is anything else you queued behind them. Singleplayer is fine.
+[*] [b]After the fix[/b]: every sheet comes down in order and the actions behind them still run. You get one sheet back per door or window, at the same speed as before.
+[*] [b]If another player takes the sheet you're working on[/b]: you don't get an extra sheet, and you carry on with the next one. If you both finish the same window at the same moment, there is still only one sheet.
+[*] [b]Unchanged[/b]: walking away or cancelling still stops everything. So does a sheet someone else takes before your turn to remove it comes up. If furniture stands on the tile where the curtain hangs, the game's own menu cancels what you queued before it, in singleplayer too, so remove that one after the others are done.
+[*] [b]It runs on your side and on the server[/b]: you can remove sheets in a row as soon as you have the new version. The one-sheet limit for two players needs the server to update and restart.
+[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_RemoveSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game. To turn off the server half, create the same file in the server's Zomboid folder and restart the server.
 [/list]
 === 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
@@ -511,6 +520,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Painted wooden doors, low fences and signs[/td][td]Players, SP[/td][td]MDFX_PaintDoorFence[/td][/tr]
 [tr][td]Taking a sheet off a door[/td][td]Players[/td][td]MDFX_DoorSheetView[/td][/tr]
 [tr][td]Hanging sheets in a row[/td][td]Players[/td][td]MDFX_AddSheetQueue[/td][/tr]
+[tr][td]Removing sheets in a row[/td][td]Players, server[/td][td]MDFX_RemoveSheetQueue[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -580,8 +590,10 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]: doors and fences look like bare wood again. Restarting the game tries once more. Please send me the log file.
 [*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]: the fix acted for the first time. It redrew what you see through a door after its sheet came off.
 [*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a sheet carried on.
-[*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
-[*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_RemoveSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a removed sheet carried on.
+[*] [b]MDFX_RemoveSheetQueue: a curtain was already down …[/b]: in the server's log. Two players finished removing the same sheet at the same moment, and only one sheet was given.
+[*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue / MDFX_RemoveSheetQueue is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
+[*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue / MDFX_RemoveSheetQueue turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]: the fix worked, one line each time you join a multiplayer server that has two or more map folders. It gives the number of map folders and the milliseconds it took.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.

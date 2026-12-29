@@ -9,11 +9,13 @@
     - 每位玩家的電腦各自重算畫面，沒更新的隊友還是和以前一樣。
 - **多人遊戲連續替幾扇門窗掛床單，只掛上第一片**：現在會照順序全部掛上，後面排好的其他動作也照做。
     - 床單照樣一扇用一張，掛的速度不變。走開或取消時，和以前一樣中斷。
-    - 連續拆幾片床單時，還是只拆第一片。
+- **多人遊戲連續拆幾扇門窗的床單，只拆第一片**：現在會照順序全部拆掉，後面排好的其他動作也照做。
+    - 一片拿回一張，拆的速度不變。走開或取消時，和以前一樣中斷。
+    - 隊友先拆走你正在拆的那片時，你不會多拿到床單，會接著拆下一片。兩個人同時拆同一扇窗，合計只拿回一張；這一點要等伺服器更新並重新啟動。
 
-  > 原因：拆門上的床單時，遊戲在玩家電腦上半途出錯，沒有重新計算光線和視線。掛床單時，遊戲看到床單已經掛上，以為動作做不下去，就把後面排好的全部取消。
+  > 原因：拆門上的床單時，遊戲在玩家電腦上半途出錯，沒有重新計算光線和視線。掛或拆床單時，遊戲看到床單已經掛上（或已經不見），以為動作做不下去，就把後面排好的全部取消。
   >
-  > 技術要點：新增兩支玩家端修正，各自可以關掉。`MDFX_DoorSheetView`：客戶端收到拆床單時呼叫 `IsoDoor.removeSheet(null)`，在 `chr.getInventory()` 丟例外，補上原版漏掉的 `RecalcProperties`、`invalidateLighting`、`invalidateVispolyChunkLevel`。`MDFX_AddSheetQueue`：`ISAddSheetAction:isValid` 在自己的床單掛上後變成不成立，現在認得出是自己掛的就繼續等伺服器。停用：玩家自己電腦放空檔 `Zomboid/mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt` 或 `MDFX_AddSheetQueue_off.txt`，重開遊戲。
+  > 技術要點：新增三項修正，各自可以關掉。`MDFX_DoorSheetView`：客戶端收到拆床單時呼叫 `IsoDoor.removeSheet(null)`，在 `chr.getInventory()` 丟例外，補上原版漏掉的 `RecalcProperties`、`invalidateLighting`、`invalidateVispolyChunkLevel`。`MDFX_AddSheetQueue`：`ISAddSheetAction:isValid` 在自己的床單掛上後變成不成立，現在認得出是自己掛的就繼續等伺服器。`MDFX_RemoveSheetQueue`：`ISRemoveSheetAction:isValid` 在床單拆掉後變成不成立，現在改成結束這個動作、接著做下一個（`onCompleted`，不走 `resetQueue`）；伺服器端在窗簾已經不在時不呼叫 `removeSheet`。停用：玩家自己電腦放空檔 `Zomboid/mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt`、`MDFX_AddSheetQueue_off.txt` 或 `MDFX_RemoveSheetQueue_off.txt`，重開遊戲；最後一個放在伺服器上，關掉的是伺服器那一半。
 
 ## [42.23.0-0.44.0] - 2026-12-29
 
