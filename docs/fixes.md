@@ -1698,6 +1698,59 @@ marker），某一個形狀變了只影響它自己。
 
 ---
 
+## MDFX_HutchGrabOnce — 雙手抱著動物時去拿雞舍裡的雞，只放下手上那隻
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（`42.23.0-0.46.0` 起） |
+| 檔案 | 玩家端 `client/Fixes/MDFX_HutchGrabOnce.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人與多人的玩家端；專用伺服器不執行。伺服器和玩家照常一起更新：Workshop 版本不同時玩家進不了伺服器（`ConnectToServerState.java:669-676`）。 |
+| 症狀 | 雙手抱著動物，在雞舍視窗的棲架上按「拿取」：手上那隻放下了，雞舍裡那隻沒抱起來，要再按一次。抱著動物屍體、發電機也一樣；單人遊戲雙手拿武器時也會。 |
+| 根因 | 原版 `ISHutchRoost:onButtonGrab`（`client/ISUI/Hutch/ISHutchUI.lua:416-438`）主手有東西就排一次放下、副手有東西再排一次，沒比是不是同一件。同一個視窗的撿蛋有比（`:132-148`）。一次放下就會清空拿著同一件的兩隻手（`shared/TimedActions/ISUnequipAction.lua:111-130`），第二次沒有東西可放。 |
+| 第二次為什麼會連累後面 | 單人：第二次的 `isValid` 不成立，動作中斷，中斷會清空整個佇列（`ISBaseTimedAction.lua:63-65`、`ISTimedActionQueue.lua:115-125`）。<br>多人：東西已經在地上，伺服器從背包找不到它，在 `ISUnequipAction.lua:118` 丟出 `attempted index: isTwoHandWeapon of non-table: null` 並拒絕，玩家端收到拒絕同樣清空佇列。雙手武器放下後還在背包裡，伺服器找得到，所以多人只是多等一次。 |
+| 修法 | 按的時候兩手拿著同一件才管。原版照樣排完，最後三個動作是放下它、放下它、抱起，就從佇列拿掉第二次放下。它還沒開始，也還沒送給伺服器。 |
+| 不動的情況 | 兩手拿不同東西、只有一手有東西、空手。那一格剛被別人抱走，原版什麼都沒排（先記住按之前排在最後的動作，才不會改到舊的）。別的 MOD 多排了動作，順序認不出來。正在插隊的動作（它自己有計數）。 |
+| 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建空檔 `mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt`，資料夾不存在就自己建，重開遊戲。 |
+| 限制 | 只管雞舍棲架的「拿取」。 |
+| 和其他 MOD | 讀碼（2026-12-29，本機訂閱的 734 個 Workshop 項目全文搜尋）：沒有第三方 MOD 改 `ISHutchRoost` 或 `onButtonGrab`。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_hutch_grab_once.lua [--mutants]`（照載原版的佇列、放下、兩個抱起動作與 `ISHutchUI.lua`，按原版的 `onButtonGrab`；85 項、35 個突變全部抓到）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（2026-12-29，42.23.0，家族庫 E2E 情境 `hutch-grab-hands`；單人非除錯模式，多人是專用伺服器＋一個玩家）。站在雞舍門口按一次「拿取」，等動作全部停 3 秒後看有沒有做成。活雞比對伺服器上的動物編號；雞屍看兩端拿著同一件、指定那格已經沒有屍體；撿蛋看有沒有撿到那 1 顆。數字是「做成的次數／按的次數」，括號是按下當時排了幾次放下。「沒有本修復」不含停用檔那兩輪：
+
+| 按的時候手上 | 單人 沒有本修復 | 單人 有 | 多人 沒有本修復 | 多人 有 |
+|---|---|---|---|---|
+| 空手 | 31/31（0） | 26/26（0） | 18/18（0） | 13/13（0） |
+| 雙手抱活雞，拿活雞 | 0/7（2） | 6/6（1） | 0/4（2） | 3/3（1） |
+| 雙手抱雞屍，拿活雞 | 0/7（2） | 6/6（1） | 0/4（2） | 3/3（1） |
+| 雙手抱活雞，拿死雞 | 0/7（2） | 6/6（1） | 0/4（2） | 3/3（1） |
+| 雙手抱發電機，拿活雞 | 0/3（2） | 3/3（1） | 0/4（2） | 3/3（1） |
+| 雙手抱活雞，離門口 4 格按 | 0/3（2） | 2/2（1） | 0/2（2） | 1/1（1） |
+| 雙手拿球棒，拿活雞 | 0/7（2） | 6/6（1） | 4/4（2） | 3/3（1） |
+| 兩手拿不同東西 | 7/7（2） | 6/6（2） | 4/4（2） | 3/3（2） |
+| 只有主手拿東西 | 7/7（1） | 6/6（1） | 4/4（1） | 3/3（1） |
+| 只有副手拿東西 | 7/7（1） | 6/6（1） | 4/4（1） | 3/3（1） |
+| 雙手抱活雞，改按撿蛋 | 7/7（1） | 6/6（1） | 4/4（1） | 3/3（1） |
+
+  多人雙手抱著動物、屍體或發電機的五種情況，沒有本修復時按 18 次，伺服器出現 18 次 `isTwoHandWeapon of non-table`；有本修復時按 13 次，0 次。球棒沒有這個錯誤。沒有本修復時，兩次放下相隔 1.10 秒。
+- 停用檔：單人、多人各一輪（每種 1 次），結果和「沒有本修復」相同。
+- 正式服整組 MOD 與沙盒（2026-12-28 的清單，少了測試機沒有的 `PushKick`），多人一輪：雙手同一件 6 種各 1 次，全部 6/6 只放一次、抱到；伺服器 0 次上述錯誤。
+- 沒測：手把、分割畫面、兩個玩家同時按同一格、拖著屍體時從遠處按。
+- 退場：官方讓 `ISHutchRoost:onButtonGrab` 在兩手是同一件時只排一次放下。
+
+### Log
+
+都在玩家的 `console.txt`，每次開遊戲各最多一行，前面都有 `[MinidoracatFixes] MDFX_HutchGrabOnce`。
+
+- `: queued one drop instead of two for the item held in both hands. …`：第一次拿掉重複的放下，屬於正常。
+- ` is turned off by MDFX_HutchGrabOnce_off.txt. …`：玩家放了停用檔。
+- ` NOT installed: could not check for …`：看不出有沒有停用檔，照原版。
+- ` NOT installed: vanilla ISHutchRoost or ISTimedActionQueue shape changed. …`：要回頭對版。
+- ` turned itself off after an error: …`：出錯停用，照原版，要回頭查。
+
+---
+
 ## MDFX_ModOptionsPersist — 原版 MOD 設定存檔把別的 MOD 的設定黏成一行、或整檔清空
 
 | 項目 | 內容 |
@@ -3407,7 +3460,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 |------|------|
 | 狀態 | **現役**（`42.23.0-0.44.0` 起） |
 | 檔案 | 玩家端 `client/Fixes/MDFX_PaintDoorFence.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），**只在這個版本號啟用**。單人與多人都作用，只有玩家端；伺服器不用裝這一支，但多人要當場看得到新漆的顏色，靠的是 `MDFX_PaintSync`。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`），**只在這個版本號啟用**。單人與多人都作用，程式只在玩家端執行。單人更新後就有；多人要等伺服器更新並重新啟動，玩家下次連線才有（兩邊的工坊檔案時間不同就連不進去，`ConnectToServerState.java:669-676` 的 `VersionMismatch`）。多人要當場看得到新漆的顏色，靠的是 `MDFX_PaintSync`。 |
 | 症狀 | 1. 木門（一、二、三級）與木頭矮柵欄用油漆漆過，畫面上還是木頭色。單人和多人都一樣，重登也沒用。顏色有存，只是沒畫出來。<br>2. 用油漆畫招牌，15 色裡有 9 色不對：藍色變灰、黃色偏白。另外 6 色的綠和藍本來就相同，看不出錯。 |
 | 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。<br>1. 門用 3D 模型畫：`IsoObject.renderModel`（`IsoObject.java:6144-6228`）只拿那一格的光，不讀 `customColor`。<br>2. 矮柵欄照牆的畫法（`renderWallTileOnly`，`IsoObject.java:3725-3792`）：漆色先乘上去，接著 `WallShaper.accept`（`WallShaper.java:16-21`）用四角的光整個蓋掉（`Color.blendBGR`）。<br>3. 招牌：`BuildLogic.getPaintColor`（`BuildLogic.java:133-150`）的藍色在 `:142-144` 重讀第 2 格（綠色），一路傳到 `ISBuildPanel.lua:348`、`ISPaintCursor.lua:38,254-267`、`ISPaintSignAction.lua:35`，存進去的就是錯的顏色。 |
 | 修法 | **門與矮柵欄**：這兩種畫法都會看高亮色，所以把漆過的那幾件點亮，高亮色設成「光 × 漆色」，畫出來就等於漆過。門用那一格的光；矮柵欄用它那一邊的四角光（轉角 6 個），把漆色拆成「去掉多少白」與剩下的顏色。只改自己畫面上的東西，漆色資料不動、不送任何訊息、不存檔。<br>物件從地圖載入、`OnObjectAdded`、`setCustomColor` 三處收件，分四組輪流、每件約 0.07 秒更新一次；畫面外、比玩家高的樓層、漆掉或拆掉的就收掉。<br>**招牌**：包 `ISPaintCursor.new`，只在「畫招牌、藍等於綠、紅綠和油漆表第一筆相同、油漆表第三格不同」時把 `args.b` 換成油漆表的第三格。其他情形不動。 |
@@ -3450,8 +3503,9 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 項目 | 內容 |
 |------|------|
 | 狀態 | **現役**（`42.23.0-0.45.0` 起） |
+| 官方回報 | [#104477](https://theindiestone.com/forums/topic/104477-x/)（2026-12-29 開串） |
 | 檔案 | 玩家端 `client/Fixes/MDFX_DoorSheetView.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人客戶端作用；單人遊戲原版正常，不介入。伺服器不用更新，每位玩家各自下載到新版就有。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人客戶端作用；單人遊戲原版正常，不介入。程式只在玩家端執行，但要等伺服器更新並重新啟動，玩家下次連線才有（兩邊的工坊檔案時間不同就連不進去，`ConnectToServerState.java:669-676` 的 `VersionMismatch`）。 |
 | 症狀 | 玻璃門（以及看得穿的金屬柵門）掛了床單又拉上，之後把床單拆掉：床單不見了，光還是照不進來（沒開燈的房間一片黑），也看不到門外的殭屍和人（引擎判定看不到的格子不畫人物，`IsoPlayer.java:5744-5764`；走過的地面照畫）。拆的人和旁邊的隊友都一樣，要等附近有人開關門或拉窗簾才恢復。 |
 | 根因 | 行號為 42.23.0 反編譯快照。伺服器通知「床單拆了」，客戶端執行 `IsoDoor.removeSheet(null)`（`IsoDoor.java:2538-2539`）：先記成沒有床單，下一行就從 `null` 角色拿物品欄（`:2384`），丟出 `NullPointerException`。後面重算光線與視線的幾行（`:2391-2401`）沒跑到，本來也只在有角色時才跑。窗戶的窗簾是另一種物件，拆掉時走一般的移除流程，沒有這個問題。 |
 | 修法 | 引擎拆床單時不通知 Lua，所以自己記住掛得了床單、又看得穿的門（`IsoDoor.canAddCurtain`，`:2244-2253`），輪流看床單還在不在：由有變沒有，就補做 `IsoGridSquare.RecalcProperties`、`invalidateLighting`、`invalidateVispolyChunkLevel`。只重算自己電腦上的畫面，不送任何東西、不改存檔。<br>門由引擎依圖塊名稱通知（`MapObjects.OnLoadWithSprite`），新蓋的由 `OnObjectAdded` 通知，不掃地圖。每個 tick 只看三十分之一，60 FPS 時約半秒內補好。<br>四片雙開門開關時，引擎把中間兩片拆掉、在斜對角重建，不發事件（`IsoDoor.java:2718-2753`）：門不見了就看一圈鄰格。 |
@@ -3489,8 +3543,9 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 項目 | 內容 |
 |------|------|
 | 狀態 | **現役**（`42.23.0-0.45.0` 起） |
+| 官方回報 | [#104479](https://theindiestone.com/forums/topic/104479-x/)（2026-12-29 開串，和 `MDFX_RemoveSheetQueue` 同一篇） |
 | 檔案 | 玩家端 `client/Fixes/MDFX_AddSheetQueue.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人客戶端安裝；單人遊戲原版正常。伺服器不用更新。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人客戶端安裝；單人遊戲原版正常。要等伺服器更新並重新啟動，玩家下次連線才有（原因同 `MDFX_DoorSheetView`）。 |
 | 症狀 | 一次替好幾扇門窗排了「加上床單」，只有第一扇掛上，後面的都不見；排在後面的其他動作也一起消失。 |
 | 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。伺服器先掛上床單、從背包收走一張，再通知「做完了」。客戶端每個 tick 先問動作還成不成立（`LuaTimedActionNew.java:91-118`）：門窗已經有床單、或背包裡沒有床單，就算不成立（`ISAddSheetAction.lua:5-8`）。自己剛掛上的床單先到，動作就被當成中斷；中斷會清空整個佇列（`ISBaseTimedAction.lua:63-65`）。 |
 | 修法 | 包 `ISAddSheetAction.isValid`。動作已經開始、原版說不成立時，看是不是自己這一片造成的：床單出現在自己要掛的那一側（`getAddSheetSquare`），或沒有床單而背包也沒有了（最後一張剛被收走）。是的話就繼續等伺服器說做完了。 |
@@ -3525,8 +3580,9 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 項目 | 內容 |
 |------|------|
 | 狀態 | **現役**（`42.23.0-0.45.0` 起） |
+| 官方回報 | 連續拆只做第一扇：[#104479](https://theindiestone.com/forums/topic/104479-x/)（2026-12-29 開串，和 `MDFX_AddSheetQueue` 同一篇）。兩人同時拆同一扇窗、兩人都拿到一張：[#104481](https://theindiestone.com/forums/topic/104481-x/)（2026-12-29 開串） |
 | 檔案 | 玩家端 `client/Fixes/MDFX_RemoveSheetQueue.lua`、伺服器端 `server/Fixes/MDFX_RemoveSheetQueueServer.lua`（走 `MDFX_Guard`） |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用；單人遊戲原版正常。連續拆由玩家端修，玩家下載到新版就有；伺服器端那一半要伺服器更新並重新啟動。 |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用；單人遊戲原版正常。連續拆由玩家端修，伺服器端補另一半；兩半都要等伺服器更新並重新啟動，玩家下次連線才有（原因同 `MDFX_DoorSheetView`）。 |
 | 症狀 | 一次替好幾扇門窗排了「移除窗簾」，只有第一片拆掉，後面的都不見；排在後面的其他動作也一起消失。 |
 | 根因 | 行號為 42.23.0 原版 Lua 與反編譯快照。伺服器先拿掉床單、把床單放進背包，再通知「做完了」（`ActionManager.java:69-112`）。客戶端每個 tick 先問動作還成不成立：床單不見了就不成立（`ISRemoveSheetAction.lua:5-8`）。自己剛拆掉的那片先到，動作就被當成中斷（`IsoGameCharacter.java:9198-9217`），中斷會清空整個佇列（`ISBaseTimedAction.lua:63-65`）。 |
 | 修法 | 玩家端包 `ISRemoveSheetAction` 的 `isValid` 與 `stop`。`isValid` 的回傳值不改，只記下「已經開始、而且因為要拆的那片不見了才不成立」。引擎接著叫 `stop` 時，做和「做完」相同的收尾（`onCompleted`，接著開始下一個），不清空佇列。引擎照樣通知伺服器取消這個動作。<br>伺服器端包 `ISRemoveSheetAction.complete`：窗簾已經不在格子上，就不再呼叫 `removeSheet`，不給床單，回報做完。門上的床單原版會先看還在不在（`IsoDoor.java:2381-2382`），窗簾沒有（`IsoCurtain.java:56-61`），所以只補窗簾。 |

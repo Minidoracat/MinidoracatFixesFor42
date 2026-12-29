@@ -2314,6 +2314,75 @@ FIXES = [
         "class": "zombie.Lua.ModStorage",
         "depends": [r"public boolean exists\(java\.lang\.String\);"],
     },
+    # ── MDFX_HutchGrabOnce：雙手抱著同一件東西按雞舍的「拿取」，排了兩次放下 ─────────────
+    {
+        "name": "MDFX_HutchGrabOnce（缺陷：兩手各排一次放下，沒比是不是同一件；依賴：接著排 ISHutchGrabAnimal 或 ISHutchGrabCorpseAction）",
+        "file": "media/lua/client/ISUI/Hutch/ISHutchUI.lua",
+        "crash": [
+            LuaShape("""function ISHutchRoost:onButtonGrab()
+                local animal = self:getAnimal()
+                if animal then
+                    if luautils.walkAdj(self.playerObj, self.hutchUI.hutch:getEntrySq()) then
+                        if self.playerObj:getPrimaryHandItem() then
+                            ISTimedActionQueue.add(ISUnequipAction:new(self.playerObj, self.playerObj:getPrimaryHandItem(), 50));
+                        end
+                        if self.playerObj:getSecondaryHandItem() then
+                            ISTimedActionQueue.add(ISUnequipAction:new(self.playerObj, self.playerObj:getSecondaryHandItem(), 50));
+                        end
+                        if animal:isDead() then
+                            if not self:getBody() then
+                                ISTimedActionQueue.add(ISHutchGrabAnimal:new(self.playerObj, self.index, self.hutchUI.hutch))
+                                return;
+                            end
+                            ISTimedActionQueue.add(ISHutchGrabCorpseAction:new(self.playerObj, self.index, self.hutchUI.hutch))
+                        else
+                            ISTimedActionQueue.add(ISHutchGrabAnimal:new(self.playerObj, self.index, self.hutchUI.hutch))
+                        end
+                    end
+                end
+            end"""),
+        ],
+        "depends": [
+            # 右鍵選單每次打開才讀 self.onButtonGrab，包得到
+            LuaShape("""option = context:addOption(getText("ContextMenu_Grab"), self, self.onButtonGrab);"""),
+        ],
+    },
+    {
+        "name": "MDFX_HutchGrabOnce（依賴：只有空佇列加進去的第一個動作會馬上開始；插隊中的動作另外計數）",
+        "file": "media/lua/client/TimedActions/ISTimedActionQueue.lua",
+        "depends": [
+            LuaShape("""function ISTimedActionQueue:addToQueue (action)
+                local count = #self.queue;
+                table.insert(self.queue, action );
+                if count == 0 then
+                    self.current = action;
+                    action:begin();
+                end
+            end"""),
+            LuaShape("""function ISTimedActionQueue:isCurrentActionAddingOtherActions()
+                local current = self.queue[1]
+                return (current ~= nil) and current._isAddingActions and (tonumber(current._numAddedActions) ~= nil)
+            end"""),
+        ],
+    },
+    {
+        "name": "MDFX_HutchGrabOnce（依賴：同一件東西一次放下就清空兩手）",
+        "file": "media/lua/shared/TimedActions/ISUnequipAction.lua",
+        "depends": [
+            LuaShape("""if self.item == self.character:getPrimaryHandItem() then
+                if (self.item:isTwoHandWeapon() or self.item:isRequiresEquippedBothHands()) and self.item == self.character:getSecondaryHandItem() then
+                    self.character:setSecondaryHandItem(nil);
+                end
+                self.character:setPrimaryHandItem(nil);
+            end"""),
+            LuaShape("""if self.item == self.character:getSecondaryHandItem() then
+                if (self.item:isTwoHandWeapon() or self.item:isRequiresEquippedBothHands()) and self.item == self.character:getPrimaryHandItem() then
+                    self.character:setPrimaryHandItem(nil);
+                end
+                self.character:setSecondaryHandItem(nil);
+            end"""),
+        ],
+    },
     # ── MDFX_DoorSheetView：多人拆掉玻璃門上拉著的床單，光線和視線還是被擋住 ─────────────
     {
         "name": "MDFX_DoorSheetView（缺陷：客戶端拆床單時沒給角色，丟例外後沒重算；依賴：拆掉只看得到 HasCurtains 變 nil）",

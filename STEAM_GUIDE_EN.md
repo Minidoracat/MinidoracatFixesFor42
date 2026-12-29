@@ -65,6 +65,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: the chicken stays in your hands, and a message above your character says the hutch is full. Put it back on the ground, or try again when there is room. In multiplayer, any actions you had queued after it are cancelled, so queue them again. With a free place, everything works as in vanilla.
 [*] [b]Can't be restored[/b]: chickens that disappeared before the update.
 [/list]
+[h3]Grabbing a chicken from a hen house while you carry an animal only drops the one in your hands[/h3]
+[list]
+[*] [b]Symptom[/b]: you carry an animal in both hands, right-click a chicken under Coop Roosting and pick "Grab". You put down what you carry, but you don't pick up the chicken, so you have to click again. Carrying an animal corpse or a generator does the same. In singleplayer, so does a weapon held in both hands.
+[*] [b]After the fix[/b]: you put down what you carry and then pick up the chicken, with one click.
+[*] [b]Unchanged[/b]: with a different item in each hand, both are still put away. Moving or cancelling partway works as in vanilla.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
+[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt[/b] (create the folders if they don't exist) and restart the game.
+[/list]
 [h3]Animals can't be unloaded while the back of the trailer is over water[/h3]
 [list]
 [*] [b]After the fix[/b]: animals can't be placed on water, so the tile behind the trailer is checked before you unload or grab one. If it is water, the animals stay in the trailer and "The door is blocked. (Water)" appears above your head.
@@ -163,7 +171,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: on a multiplayer server, when someone parks a vehicle on or beside crops, the server lags and players may see "Server is too busy" for as long as the vehicle stays there.
 [*] [b]After the fix[/b]: crops that are already trampled are no longer reported to the server over and over, and the trampling sound stops repeating. Crops not trampled yet work as in vanilla.
-[*] [b]Players who haven't updated the mod[/b]: they still send repeat reports, and the server skips the rest of the handling.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Difference from vanilla[/b]: if a vehicle tramples a crop while someone is watering it and stays on it, the water level isn't wiped. The same goes for crop values an admin changed in the debug menu.
 [*] [b]Other mods[/b]: repeat reports no longer reach them. For example, a safehouse mod no longer logs a denial or sends a notice for them.
 [/list]
@@ -239,7 +247,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]How to lock[/b]: press the padlock, then Ok. Cancel, closing the window or walking away doesn't count, and the padlock goes back to how it was.
 [*] [b]Who can unlock[/b]: only the account that locked it.
 [*] [b]Notebooks locked before the update[/b]: lock them once more.
-[*] [b]Who needs to update[/b]: the server and the players who want to lock notebooks. The server also needs a restart. Players who haven't updated can still read locked notebooks, but their own locks aren't kept. With a controller, opening one triggers a vanilla error that the update removes.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Not included[/b]: items that can't be edited once written, such as blank ID cards, follow vanilla.
 [/list]
 [h3]Presets changed on a walkie talkie you carry are back to the old ones after relogging[/h3]
@@ -248,15 +256,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: in your hand, on your belt or on your back, changes are saved on the server right away. They stay through relogging and server restarts.
 [*] [b]Presets lost before the update[/b]: add them once more.
 [*] [b]Presets with the same name[/b]: with the radio in your hand, a new preset sharing the name of an existing one used to be gone after relogging. Now it stays.
-[*] [b]Who needs to update[/b]: the server and the players who want to change presets. The server also needs a restart. Players who haven't updated get vanilla behavior.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Not included[/b]: radios on the ground and in vehicles follow vanilla. So do the tuned channel, volume and power of a radio you aren't holding.
 [/list]
 === 🧰 Multiplayer: sheets on doors and windows
 [h3]A glass door still blocks light and sight after its closed sheet is taken down[/h3]
 [list]
-[*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, until someone nearby opens a door or curtain. Singleplayer is fine.
+[*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, usually until someone nearby opens a door or curtain. Singleplayer is fine.
 [*] [b]After the fix[/b]: light and sight are back within about half a second. Metal gates you can see through work the same way.
-[*] [b]It runs on your side[/b]: each player gets it with the new version, and the server doesn't need a restart. Players who haven't updated still have the problem.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Unchanged[/b]: the game still writes a vanilla error to your log when a sheet is removed (Error with packet of type: ObjectChange). It does no harm.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt[/b] (create the folders if they don't exist) and restart the game.
 [/list]
@@ -265,7 +273,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: you queue "Add Sheet" on several doors or windows. The first sheet goes up, the rest are dropped, and so is anything else you queued behind them. Singleplayer is fine.
 [*] [b]After the fix[/b]: every sheet goes up in order and the actions behind them still run. One sheet per door or window, at the same speed as before.
 [*] [b]Unchanged[/b]: walking away, cancelling, or someone else hanging a curtain on the other side of the window first still stops it.
-[*] [b]It runs on your side[/b]: each player gets it with the new version, and the server doesn't need a restart.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_AddSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game.
 [/list]
 [h3]Removing sheets from several doors and windows in a row only takes down the first one[/h3]
@@ -274,7 +282,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: every sheet comes down in order and the actions behind them still run. You get one sheet back per door or window, at the same speed as before.
 [*] [b]If another player takes the sheet you're working on[/b]: you don't get an extra sheet, and you carry on with the next one. If you both finish the same window at the same moment, there is still only one sheet.
 [*] [b]Unchanged[/b]: walking away or cancelling still stops everything. So does a sheet someone else takes before your turn to remove it comes up. If furniture stands on the tile where the curtain hangs, the game's own menu cancels what you queued before it, in singleplayer too, so remove that one after the others are done.
-[*] [b]It runs on your side and on the server[/b]: you can remove sheets in a row as soon as you have the new version, without waiting for the server. The server half starts once the server updates and restarts.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_RemoveSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game. To turn off the server half, create the same file in the server's Zomboid folder and restart the server.
 [/list]
 === 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios
@@ -337,28 +345,28 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [/list]
 [h3]Painted furniture loses its colour when you pick it up and place it again[/h3]
 [list]
-[*] [b]Lost after moving it once[/b]: wall-mounted shelves and furniture that was already on the map lose all of their colour. Two-tile tables you built keep the colour of one half at most, and it can end up on the other half. Happens in singleplayer and multiplayer.
-[*] [b]Lost after a restart or rejoin[/b]: you pick up a crate, counter, table or chair you built and painted, and restart the game or rejoin the server while carrying it. When you place it again, the colour is gone: chairs and tables are plain wood, crates are white. It also happens if you put it in a container or leave it on the ground, go far enough away for that area to unload, and come back. In multiplayer, setting or clearing "Favorite" or "Set to be Unusable in Recipes" on it after you pick it up can also do it.
-[*] [b]After the fix[/b]: it keeps the colour you painted it. A two-tile table with a different colour on each half keeps both.
-[*] [b]Can't be recovered[/b]: furniture that lost its colour before the update, or that was picked up but not placed yet when you updated. Paint it again.
+[*][b]Lost after moving it once[/b]: wall-mounted shelves and furniture that was already on the map lose all of their colour. Two-tile tables you built keep the colour of one half at most, and it can end up on the other half. Happens in singleplayer and multiplayer.
+[*][b]Lost after a restart or rejoin[/b]: you pick up a crate, counter, table or chair you built and painted, and restart the game or rejoin the server while carrying it. When you place it again, the colour is gone: chairs and tables are plain wood, crates are white. It also happens if you put it in a container or leave it on the ground, go far enough away for that area to unload, and come back. In multiplayer, setting or clearing "Favorite" or "Set to be Unusable in Recipes" on it after you pick it up can also do it.
+[*][b]After the fix[/b]: it keeps the colour you painted it. A two-tile table with a different colour on each half keeps both.
+[*][b]Can't be recovered[/b]: furniture that lost its colour before the update, or that was picked up but not placed yet when you updated. Paint it again.
 [/list]
 [h3]In multiplayer, fresh paint on furniture doesn't show[/h3]
 [list]
-[*] [b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
-[*] [b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
-[*] [b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, and nothing breaks.
-[*] [b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time.
-[*] [b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
+[*][b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
+[*][b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
+[*][b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
+[*][b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time.
+[*][b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
 [/list]
 [h3]Painted wooden doors and low fences still look like bare wood, and signs get the wrong colour[/h3]
 [list]
-[*] [b]Symptom[/b]: you spend paint on a wooden door or a low wooden fence and it looks the same as before, in SP and multiplayer. Signs painted with blue come out grey and yellow ones look pale; 9 of the 15 colours are wrong.
-[*] [b]After the fix[/b]: painted wooden doors and low fences show their colour, including ones you painted before the update. New signs get the real colour of the paint.
-[*] [b]Old signs need repainting[/b]: a sign painted before the update has the wrong colour saved. Paint it again with the same colour.
-[*] [b]Unchanged[/b]: from downstairs, a painted door on an upper balcony still looks like bare wood. Go up and it shows. While you point at a door or pick it in a menu, it shows the selection colour on bare wood.
-[*] [b]It runs on your side[/b]: each player sees the colours once they have the new version. The server doesn't need a restart for this one.
-[*] [b]Off after a game update[/b]: this fix only runs on the game version it was checked against (now 42.23.0). If the devs fix it, painting twice would make the colours too dark. It comes back once it has been tested again.
-[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintDoorFence_off.txt[/b] (create the folders if they don't exist) and restart the game. It only changes what you see.
+[*][b]Symptom[/b]: you spend paint on a wooden door or a low wooden fence and it looks the same as before, in SP and multiplayer. Signs painted with blue come out grey and yellow ones look pale; 9 of the 15 colours are wrong.
+[*][b]After the fix[/b]: painted wooden doors and low fences show their colour, including ones you painted before the update. New signs get the real colour of the paint.
+[*][b]Old signs need repainting[/b]: a sign painted before the update has the wrong colour saved. Paint it again with the same colour.
+[*][b]Unchanged[/b]: from downstairs, a painted door on an upper balcony still looks like bare wood. Go up and it shows. While you point at a door or pick it in a menu, it shows the selection colour on bare wood.
+[*][b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
+[*][b]Off after a game update[/b]: this fix only runs on the game version it was checked against (now 42.23.0). If the devs fix it, painting twice would make the colours too dark. It comes back once it has been tested again.
+[*][b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintDoorFence_off.txt[/b] (create the folders if they don't exist) and restart the game. It only changes what you see.
 [/list]
 [h3]Large objects with missing pieces can't be destroyed with a sledgehammer[/h3]
 [list]
@@ -513,6 +521,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Leashing, tying, trailer, hand-feeding[/td][td]Server[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]Chicken into a full hen house[/td][td]Server, SP[/td][td]MDFX_HutchFullGuard[/td][/tr]
+[tr][td]Grabbing a chicken while carrying an animal[/td][td]Players, SP[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
@@ -622,6 +631,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_PaintDoorFence is turned off by …[/b]: you turned this fix off, so painting looks as in vanilla.
 [*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]: the game was updated, and this fix stays off until it has been tested again.
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]: doors and fences look like bare wood again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]: the fix acted for the first time and removed the repeated drop.
+[*] [b]MDFX_HutchGrabOnce is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
+[*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
 [*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]: the fix acted for the first time. It redrew what you see through a door after its sheet came off.
 [*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a sheet carried on.
 [*] [b]MDFX_RemoveSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a removed sheet carried on.
