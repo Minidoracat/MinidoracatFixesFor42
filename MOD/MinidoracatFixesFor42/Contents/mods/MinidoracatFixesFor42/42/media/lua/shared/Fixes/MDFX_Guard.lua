@@ -97,13 +97,15 @@ function MDFX_Guard.refusalLog(limit, maxTracked)
 end
 
 -- 這件是不是還拿得到的肥料或堆肥（MDFX_FertilizeGuard 的玩家端與伺服器端共用）。用完的物品容器是 nil，在地上用完的
--- 還留著世界物件的參照、索引是 -1（ItemUser.RemoveItem）；原版兩種肥料有標籤，再認原版選單自己認的兩個類型名
-function MDFX_Guard.isFertilizer(item)
+-- 還留著世界物件的參照、索引是 -1（ItemUser.RemoveItem）；原版兩種肥料有標籤，再認原版選單自己認的兩個類型名。
+-- only："Fertilizer" 只認化肥、"CompostBag" 只認堆肥、nil 兩種都認
+function MDFX_Guard.isFertilizer(item, only)
     if not item then return false end
     local onGround = item:getWorldItem()
     if item:getContainer() == nil and (onGround == nil or onGround:getWorldObjectIndex() == -1) then return false end
     local kind = item:getType()
-    return kind == "Fertilizer" or kind == "CompostBag" or item:hasTag(ItemTag.FERTILIZER) or item:hasTag(ItemTag.COMPOST)
+    return only ~= "CompostBag" and (kind == "Fertilizer" or item:hasTag(ItemTag.FERTILIZER))
+        or only ~= "Fertilizer" and (kind == "CompostBag" or item:hasTag(ItemTag.COMPOST))
 end
 
 local REACH_MARGIN = 2 -- 區域半對角線之外再容許幾格（站位與位置同步的誤差）

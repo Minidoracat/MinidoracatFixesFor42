@@ -34,7 +34,7 @@ MDFX_Guard.wrap({
     build = function(originals)
         return {
             complete = function(self)
-                if MDFX_Guard.isFertilizer(self.item) then return originals.complete(self) end
+                if MDFX_Guard.isFertilizer(self.item, nil) then return originals.complete(self) end
                 MDFX_Guard.warnOnce(NAME .. ":skipped", NAME .. ": skipped a crop, there was no fertilizer left for it (item="
                     .. (self.item and self.item:getFullType() or "none") .. "). Further ones not logged this session. See docs/fixes.md " .. NAME)
                 return true

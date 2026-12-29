@@ -298,6 +298,10 @@ local function runSuite(srcs, check)
         put(it, W.near, sp)
         return action
     end)
+    refused("還在地上，同時又在箱子裡（壞掉的狀態）", "was taken or moved first", function(_, it)
+        local crate = container("crate")
+        crate.items[1], it.container = it, crate
+    end)
     refused("玩家所在的格子沒載入", "may not take it", function(pl) pl.square = nil end)
     refused("隔著牆", "may not take it", function() W.home.walls[W.near] = true end)
     refused("走遠了", "may not take it", function(pl) pl.square = W.far end)
@@ -425,8 +429,9 @@ S.runMain(runSuite, SOURCES, {
     { name = "不載入修正", file = F, whole = true },
     { name = "不記地上的來源", file = F, from = "o.mdfxGround = worldObject(item)", to = "" },
     { name = "已移出格子的世界物件也算在地上", file = F, from = "o and o:getWorldObjectIndex() >= 0 and o or nil", to = "o" },
-    { name = "不核對是不是同一個世界物件", file = F, from = "if worldObject(item) ~= onGround then", to = "if false then" },
-    { name = "只核對原本在地上的", file = F, from = "if worldObject(item) ~= onGround then", to = "if onGround and worldObject(item) ~= onGround then" },
+    { name = "不核對是不是同一個世界物件", file = F, from = "if worldObject(item) ~= onGround or ", to = "if " },
+    { name = "只核對原本在地上的", file = F, from = "if worldObject(item) ~= onGround or ", to = "if onGround and worldObject(item) ~= onGround or " },
+    { name = "同時在別的容器裡也搬", file = F, from = " or onGround and container and container:getType() ~= \"floor\" then", to = " then" },
     { name = "不看所在的格子有沒有載入", file = F, from = "not here or ", to = "" },
     { name = "丟在地上的袋子也算原主拿著", file = F, from = " and owner:getInventory() == outer", to = "" },
     { name = "不看是不是重物", file = F, from = "not isForceDropHeavyItem(item) or ", to = "" },

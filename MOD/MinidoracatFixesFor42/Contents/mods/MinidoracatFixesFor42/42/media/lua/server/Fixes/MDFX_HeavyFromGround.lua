@@ -76,7 +76,10 @@ MDFX_Guard.wrap({
             complete = function(self)
                 local item, character, onGround = self.item, self.character, self.mdfxGround
                 local container = item and item:getContainer()
-                if worldObject(item) ~= onGround then return refuse(self, "it was taken or moved first") end
+                -- 在地上的多人沒有容器、單人是「地面」欄那個；同時又在別的容器裡是壞掉的狀態，搬了會變成兩件
+                if worldObject(item) ~= onGround or onGround and container and container:getType() ~= "floor" then
+                    return refuse(self, "it was taken or moved first")
+                end
                 if not onGround then
                     if not container then return refuse(self, "it is no longer there") end
                     if carriedByOther(container, item, character) then return refuse(self, "another player is carrying it") end

@@ -5519,7 +5519,17 @@ end
         "name": "MDFX_FertilizeGuard（缺陷：排著的裝備動作輪到時找不到那件就無效）",
         "file": "media/lua/shared/TimedActions/ISEquipWeaponAction.lua",
         "crash": [SameBody(r"\nfunction ISEquipWeaponAction:isValid\(\)", "b54d3ba63778")],
-        "depends": [LuaShape("o.primary = primary;")],
+        "depends": [LuaShape('ISEquipWeaponAction = ISBaseTimedAction:derive("ISEquipWeaponAction");')],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：基底的 perform 只接下一個動作）",
+        "file": "media/lua/shared/TimedActions/ISBaseTimedAction.lua",
+        "depends": [LuaShape("function ISBaseTimedAction:perform() ISTimedActionQueue.getTimedActionQueue(self.character):onCompleted(self);")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：搬進背包的動作，東西不在原處時照樣有效、什麼都不做）",
+        "file": "media/lua/client/TimedActions/ISInventoryTransferAction.lua",
+        "depends": [LuaShape("if not self.srcContainer:contains(self.item) then self.dontAdd = true; return true; end")],
     },
     {
         "name": "MDFX_FertilizeGuard（依賴：佇列放在 queue 欄，輪到的動作無效就整列清掉）",

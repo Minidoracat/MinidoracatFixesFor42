@@ -12,13 +12,13 @@ MDFX_FertilizeGuard — 沒有肥料可用時，施肥游標不亮、點了不�
 游標顯示可以施、點了沒反應，點一次玩家電腦噴約 500 個錯誤。手上是鏟子時鏟子會被當成肥料用掉。
 
 【本補丁】
-- 游標與點下去的那兩支（右鍵選單的第一株、之後用游標點的）：身上有化肥，或手上那件本身就是肥料或堆肥，才照原版；否則游標不亮、不排動作。
-  堆肥照舊用原版的「堆肥」選項。
+- 游標與點下去的那兩支（右鍵選單的第一株、之後用游標點的）：身上有化肥，或手上那件本身就是化肥，才照原版；否則游標不亮、不排動作。
+  堆肥用原版的「堆肥」選項，那兩支同理只認堆肥。
 - 先排好幾株、輪到時已經沒有肥料的：不做倒肥料的動作、不送給伺服器，立刻接下一個。
-- 前面已經排著把同一袋拿到手上，就不再排第二次（袋子已在手上時，原版的第二次本來就什麼都不做）。
+  為了施肥而排的「拿到手上」也一樣：那一袋已經用完就跳過，不讓它變成無效的動作。
 
 【零行為差異】
-拿得到肥料時完全照原版。
+拿得到肥料時完全照原版：排進去的動作、次序與時間都不變。
 
 【不遮蔽不認識的錯誤】
 只做前置判斷，不包 pcall。
@@ -44,14 +44,15 @@ local function fromVanilla(name)
     return string.sub(path, -#VANILLA_FILE) == VANILLA_FILE and not string.find(path, "/mods/", 1, true)
 end
 
--- 原版會用到的那件：身上有化肥就拿化肥，否則是手上那件（ISFarmingMenu.lua:1323-1325、1406-1410）
-local function canFertilize(player, handItem)
-    return player:getInventory():containsTypeRecurse("Fertilizer") or MDFX_Guard.isFertilizer(handItem)
+-- 原版會用到的那件：身上有這個類型就拿它，否則是手上那件（ISFarmingMenu.lua:1323-1325、1340-1344、1406-1410、1424-1428）
+local function canUse(kind, player, handItem)
+    return player:getInventory():containsTypeRecurse(kind) or MDFX_Guard.isFertilizer(handItem, kind)
 end
 
--- 堆肥那兩個入口同理（ISFarmingMenu.lua:1340-1344、1424-1428）
-local function canCompost(player, handItem)
-    return player:getInventory():containsTypeRecurse("CompostBag") or MDFX_Guard.isFertilizer(handItem)
+-- 直接算做完，不送給伺服器：沒裝本 MOD 的伺服器會把空沙袋當肥料用掉
+local function skip(self)
+    self.action:setCustomRemoteTimedActionSync(true)
+    self:forceComplete()
 end
 
 if type(action) ~= "table" or type(action.start) ~= "function" then
@@ -59,11 +60,7 @@ if type(action) ~= "table" or type(action.start) ~= "function" then
 elseif action[NAME] ~= action.start then
     local start = action.start
     action.start = function(self)
-        if self.item and not MDFX_Guard.isFertilizer(self.item) then
-            self.action:setCustomRemoteTimedActionSync(true) -- 不送給伺服器：沒裝本 MOD 的伺服器會把空沙袋當肥料用掉
-            self:forceComplete()
-            return
-        end
+        if self.item and not MDFX_Guard.isFertilizer(self.item, nil) then return skip(self) end
         return start(self)
     end
     action[NAME] = action.start
@@ -76,21 +73,25 @@ if not (fromVanilla("isFertilizeValid") and fromVanilla("onFertilizeSquareSelect
     return
 end
 
--- 排一株；前面已經排著把同一袋拿到手上時，拿掉這次又排的搬進背包與拿到手上
-local function queueOnce(player, run)
-    local list, bag = ISTimedActionQueue.getTimedActionQueue(player).queue, nil
-    local before = #list
-    for i = 1, before do
-        local kind, item = list[i].Type, list[i].item
-        if kind == "ISEquipWeaponAction" then
-            bag = list[i].primary and item or nil
-        elseif kind == "ISEquipHeavyItem" or bag and item == bag and kind ~= "ISFertilizeAction" then
-            bag = nil -- 後面還會放下或搬走，照原版再拿一次
-        end
+-- 輪到時那一袋已經用完就跳過。原版那時是無效的動作，引擎會把後面排的全部清掉
+local function skipWhenSpent(equip)
+    local isValid, start = equip.isValid, equip.start
+    equip.isValid = function(self) return not MDFX_Guard.isFertilizer(self.item, nil) or isValid(self) end
+    equip.start = function(self)
+        if MDFX_Guard.isFertilizer(self.item, nil) then return start(self) end
+        self.perform = ISBaseTimedAction.perform -- 原版的兩支會去碰那一袋的容器
+        self.complete = function() return true end
+        skip(self)
     end
+end
+
+-- 排一株，只處理這次排進來的「拿到手上」（搬進背包的那個動作，原版自己會處理東西不在的情況）
+local function queue(player, run)
+    local list, old = ISTimedActionQueue.getTimedActionQueue(player).queue, {}
+    for i = 1, #list do old[list[i]] = true end
     run()
-    for i = #list, before + 1, -1 do
-        if bag and list[i].item == bag and list[i].Type ~= "ISFertilizeAction" then table.remove(list, i) end
+    for i = 1, #list do
+        if not old[list[i]] and list[i].Type == "ISEquipWeaponAction" then skipWhenSpent(list[i]) end
     end
 end
 
@@ -100,29 +101,29 @@ local onCompostSquare, onCompost = menu.onCompostSquareSelected, menu.onCompost
 menu.isFertilizeValid = function(self)
     if not isValid(self) then return false end
     local player = menu.cursor.character
-    return canFertilize(player, player:getPrimaryHandItem())
+    return canUse("Fertilizer", player, player:getPrimaryHandItem())
 end
 
 menu.onFertilizeSquareSelected = function(self)
     local player = menu.cursor.character
-    if canFertilize(player, player:getPrimaryHandItem()) then queueOnce(player, function() onSquare(self) end) end
+    if canUse("Fertilizer", player, player:getPrimaryHandItem()) then queue(player, function() onSquare(self) end) end
 end
 
 menu.onCompostSquareSelected = function(self)
     local player = menu.cursor.character
-    if canCompost(player, player:getPrimaryHandItem()) then queueOnce(player, function() onCompostSquare(self) end) end
+    if canUse("CompostBag", player, player:getPrimaryHandItem()) then queue(player, function() onCompostSquare(self) end) end
 end
 
 -- 選單帶的是打開選單那一刻手上的東西，照原版核對那一件
 menu.onFertilize = function(worldobjects, handItem, plant, sq, player)
-    if canFertilize(player, handItem) then
-        queueOnce(player, function() onFertilize(worldobjects, handItem, plant, sq, player) end)
+    if canUse("Fertilizer", player, handItem) then
+        queue(player, function() onFertilize(worldobjects, handItem, plant, sq, player) end)
     end
 end
 
 menu.onCompost = function(worldobjects, handItem, plant, sq, player)
-    if canCompost(player, handItem) then
-        queueOnce(player, function() onCompost(worldobjects, handItem, plant, sq, player) end)
+    if canUse("CompostBag", player, handItem) then
+        queue(player, function() onCompost(worldobjects, handItem, plant, sq, player) end)
     end
 end
 menu[NAME] = menu.onFertilize
