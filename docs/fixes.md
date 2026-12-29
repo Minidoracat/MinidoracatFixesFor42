@@ -3405,6 +3405,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 項目 | 內容 |
 |------|------|
 | 狀態 | **現役**（`42.23.0-0.45.0` 起） |
+| 官方回報 | [#104477](https://theindiestone.com/forums/topic/104477-x/)（2026-12-29 開串） |
 | 檔案 | 玩家端 `client/Fixes/MDFX_DoorSheetView.lua` |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人客戶端作用；單人遊戲原版正常，不介入。程式只在玩家端執行，但要等伺服器更新並重新啟動，玩家下次連線才有（兩邊的工坊檔案時間不同就連不進去，`ConnectToServerState.java:669-676` 的 `VersionMismatch`）。 |
 | 症狀 | 玻璃門（以及看得穿的金屬柵門）掛了床單又拉上，之後把床單拆掉：床單不見了，光還是照不進來（沒開燈的房間一片黑），也看不到門外的殭屍和人（引擎判定看不到的格子不畫人物，`IsoPlayer.java:5744-5764`；走過的地面照畫）。拆的人和旁邊的隊友都一樣，要等附近有人開關門或拉窗簾才恢復。 |
@@ -3444,6 +3445,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 項目 | 內容 |
 |------|------|
 | 狀態 | **現役**（`42.23.0-0.45.0` 起） |
+| 官方回報 | [#104479](https://theindiestone.com/forums/topic/104479-x/)（2026-12-29 開串，和 `MDFX_RemoveSheetQueue` 同一篇） |
 | 檔案 | 玩家端 `client/Fixes/MDFX_AddSheetQueue.lua` |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人客戶端安裝；單人遊戲原版正常。要等伺服器更新並重新啟動，玩家下次連線才有（原因同 `MDFX_DoorSheetView`）。 |
 | 症狀 | 一次替好幾扇門窗排了「加上床單」，只有第一扇掛上，後面的都不見；排在後面的其他動作也一起消失。 |
@@ -3480,6 +3482,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 項目 | 內容 |
 |------|------|
 | 狀態 | **現役**（`42.23.0-0.45.0` 起） |
+| 官方回報 | 連續拆只做第一扇：[#104479](https://theindiestone.com/forums/topic/104479-x/)（2026-12-29 開串，和 `MDFX_AddSheetQueue` 同一篇）。兩人同時拆同一扇窗、兩人都拿到一張：[#104481](https://theindiestone.com/forums/topic/104481-x/)（2026-12-29 開串） |
 | 檔案 | 玩家端 `client/Fixes/MDFX_RemoveSheetQueue.lua`、伺服器端 `server/Fixes/MDFX_RemoveSheetQueueServer.lua`（走 `MDFX_Guard`） |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人作用；單人遊戲原版正常。連續拆由玩家端修，伺服器端補另一半；兩半都要等伺服器更新並重新啟動，玩家下次連線才有（原因同 `MDFX_DoorSheetView`）。 |
 | 症狀 | 一次替好幾扇門窗排了「移除窗簾」，只有第一片拆掉，後面的都不見；排在後面的其他動作也一起消失。 |
