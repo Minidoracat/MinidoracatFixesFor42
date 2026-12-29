@@ -468,7 +468,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Refueling from a gas pump, when refused[/b]: the server gives back to the pump what this refueling took from it. If it is refused only as it finishes, that player's game may take a little more. If the log shows could not send the server state back, the pump amount may not have been put back.
 [*] [b]Hotwiring[/b]: you sit in that vehicle's driver seat with Electrical 1 and Mechanics 2, or have the Burglar trait. Features other mods build on the vanilla hotwire action (e.g. key making) are checked by those mods.
 [*] [b]Dismantling a car wreck (burnt vehicle)[/b]: you are next to it and out of any vehicle, carry a welder mask, and the wreck is still there. When two players dismantle the same one at once, the one who finishes second is refused.
-[*] [b]Opening a car door[/b]: you sit in that vehicle or stand next to it.
+[*] [b]Opening a car door[/b]: you sit in that vehicle or stand next to it. How far still counts as next to it depends on the server's settings.
 [*] [b]Repairing a lightbar[/b]: you are out of the vehicle and next to it, the lightbar isn't fully repaired, you have a lightbar in your main inventory, a working screwdriver and a high enough Mechanics level. When two players repair it at once and the first one already finished it, the second is refused.
 [*] [b]The vehicle is driven away mid-action[/b]: installing or uninstalling parts, inflating, smashing a window and similar actions check your position at the end, so they don't happen if you are no longer beside it. Adding fuel from a gas can and siphoning check it at the start.
 [*] [b]Two players install a part into the same slot[/b]: the one who finishes second is refused and keeps the part.
@@ -505,6 +505,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Multiplayer deaths[/b]: processed and ignored ones get 20 lines each.
 [*] [b]Outside the basement walls[/b]: rescues in a row, less than 5 seconds apart, count as one.
 [*] [b]The six server-side validation fixes[/b]: one line per refusal, up to 20 per connection. Taking engine parts, repairing the engine, door locks and the other vehicle actions are counted separately. The log lines players send also share a limit of 500 for the whole server.
+[*] [b]Refused vehicle part work[/b]: the line names what was not met, such as the missing tool, items in the seat, someone sitting there or a missing key. It says cause unknown when a vehicle mod uses its own check.
 [*] [b]Once a limit is reached[/b]: the fix keeps working, it just stops logging. On a server that runs for a long time, some counts start over.
 [*] [b]Combining items[/b]: one line per pair of items, up to 8 pairs.
 [*] [b]Bags used up by a recipe[/b]: one line per recipe, up to 20 recipes.

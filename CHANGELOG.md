@@ -21,6 +21,26 @@
   >
   > 技術要點：新增三項修正，伺服器與單人都裝。`MDFX_HeavyFromGround`：`ISEquipHeavyItem:complete` 對地上物品的 `getContainer()` 是 nil 而拋錯（單人則沒移除世界物件，「地面」欄更新時又把它收回地上），改成檢查過後先用原版 `ISTransferAction:transferItem` 搬進主背包，再呼叫原函式。`MDFX_FertilizeGuard`：玩家端的 `ISFarmingMenu` 游標與 `onFertilize` 換不到化肥就不排；為了施肥排的 `ISEquipWeaponAction`，輪到時那袋已用完就跳過；伺服器端 `ISFertilizeAction:complete` 遇到不是肥料的物品不施、不扣、回 true。`MDFX_WearNoLocation`：`ISWearClothing:complete` 用 `~= ""` 判斷部位，nil 也當成能穿；先看部位，nil 就跳過。`MDFX_Guard.wrap` 新增 `solo`，給單人也要修的守衛用。
 
+## [42.23.0-0.47.0] - 2026-12-30
+
+### 修正
+
+- **多人伺服器上，人已經站在車旁卻打不開車門**：部分伺服器現在開得了、也坐得進去。會不會放寬照伺服器設定決定，其他伺服器和以前一樣。伺服器更新並重新啟動後生效。
+    - 會發生在車子剛被開過或拖過，你畫面上的車和伺服器記的位置差了好幾格的時候。
+    - 離車真的太遠時還是打不開。其他車輛動作的距離都沒變。
+
+  > 原因：伺服器會檢查人有沒有在車旁，以前只容許差 6 格。兩邊的車位置差得更多時，站在車旁也會被當成太遠。
+  >
+  > 技術要點：`MDFX_VehicleActionGuard` 檢查 `ISOpenVehicleDoor` 時，容許距離由車身半對角線＋6 格改成 6 或 11 格，每次檢查時照伺服器設定的現值決定；讀不到就用 6 格。
+
+- **多人伺服器擋下拆裝車輛零件時，紀錄看不出原因**：伺服器紀錄現在會寫明哪個條件不符，例如缺哪樣工具、座位裡有東西、有人坐著、缺車鑰匙、不會哪個配方。給伺服器管理員查問題用，伺服器更新並重新啟動後生效。
+    - 擋或不擋的規則完全沒變，玩家玩起來沒有差別。
+    - 同時不符幾項就寫幾項。查不出來時寫 `cause unknown`，例如車輛 MOD 用自己寫的檢查。
+
+  > 原因：以前只寫一句 `part requirements not met`，工具、鑰匙、座位都是同一句。
+  >
+  > 技術要點：`MDFX_VehicleActionGuard` 在原版的拆裝檢查拒絕、而且要寫紀錄時，才逐項找零件表的哪幾項不符，附在那句後面。對照表在 `docs/fixes.md` 的 `MDFX_VehicleActionGuard`「Log」。
+
 ## [42.23.0-0.46.0] - 2026-12-29
 
 ### 修正
