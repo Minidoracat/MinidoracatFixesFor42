@@ -5473,9 +5473,20 @@ end
         "depends": [r"public static boolean isSafehouseAllowLoot\(zombie\.iso\.IsoGridSquare, zombie\.characters\.IsoPlayer\);"],
     },
     {
-        "name": "MDFX_HeavyFromGround（依賴：同一個編號不會加第二件）",
+        "name": "MDFX_HeavyFromGround（依賴：引擎怎麼認重物）",
+        "file": "media/lua/shared/TimedActions/ISEquipWeaponAction.lua",
+        "depends": [LuaShape("function isForceDropHeavyItem(item) return (item ~= nil) and (item:isForceDropHeavyItem()) end")],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：同上，Java 那一半）",
+        "class": "zombie.inventory.InventoryItem",
+        "depends": [r"public boolean isForceDropHeavyItem\(\);"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：同一個編號不會加第二件；自己做一個「地面」容器）",
         "class": "zombie.inventory.ItemContainer",
         "depends": [
+            r"public zombie\.inventory\.ItemContainer\(java\.lang\.String, zombie\.iso\.IsoGridSquare, zombie\.iso\.IsoObject\);",
             r"public boolean containsID\(int\);",
             r"public zombie\.inventory\.InventoryItem AddItem\(zombie\.inventory\.InventoryItem\);" + N + r"// Method containsID:\(I\)Z",
         ],

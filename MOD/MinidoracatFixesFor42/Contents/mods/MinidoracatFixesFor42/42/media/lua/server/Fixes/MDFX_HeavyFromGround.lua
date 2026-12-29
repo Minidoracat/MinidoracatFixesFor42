@@ -16,7 +16,7 @@ MDFX_HeavyFromGround — 地上的重物可以直接搬到手上（多人伺服�
 就先用原版自己的 `transferItem` 從地上搬進主背包，再交給原函式做完（放下手上的重物、拿到雙手、同步）。
 搬完會確認真的進了主背包才交給原函式（別的 MOD 可能讓 `transferItem` 不搬）。
 以下情況回 false，這個動作什麼都不動（介面在它前面另排的「放下手上那件」早就做完，不倒回去），照原版被伺服器拒絕的動作處理：
-- 那件已經被別人拿走、移到別的地方，或已經在別的玩家身上（兩個人同時搬同一件）。
+- 那件已經被別人拿走、移到別的地方（含原本在箱子裡、做到一半掉到地上），或已經在別的玩家身上（兩個人同時搬同一件）。
 - 不是引擎認定的重物、玩家在車上、隔著牆或隔太遠，或在不准拿東西的安全屋裡。判斷用的是物品欄「地面」那一欄自己的規則
   （ISInventoryPage.lua:1676-1688）。
 - 背包裡已經有同一個編號的物品：引擎不會再加一件（ItemContainer.java:516-540），先搬就會不見。
@@ -48,6 +48,12 @@ local function refuse(self, why)
     return false
 end
 
+-- 還在格子上的世界物件；撿起來的物品可能留著舊的參照，那種的索引是 -1
+local function worldObject(item)
+    local o = item and item:getWorldItem()
+    return o and o:getWorldObjectIndex() >= 0 and o or nil
+end
+
 -- 認最外層容器是不是別人的主背包（含裡面的袋子）；不能只看容器的 parent，卸下的袋子還留著原主
 local function carriedByOther(container, item, character)
     local outer = item:getOutermostContainer() or container
@@ -64,23 +70,20 @@ MDFX_Guard.wrap({
         return {
             new = function(self, character, item, ...)
                 local o = originals.new(self, character, item, ...)
-                local onGround = item and item:getWorldItem()
-                if onGround and onGround:getWorldObjectIndex() >= 0 then o.mdfxGround = onGround end
+                o.mdfxGround = worldObject(item)
                 return o
             end,
             complete = function(self)
                 local item, character, onGround = self.item, self.character, self.mdfxGround
                 local container = item and item:getContainer()
+                if worldObject(item) ~= onGround then return refuse(self, "it was taken or moved first") end
                 if not onGround then
                     if not container then return refuse(self, "it is no longer there") end
                     if carriedByOther(container, item, character) then return refuse(self, "another player is carrying it") end
                     return originals.complete(self)
                 end
-                if item:getWorldItem() ~= onGround or onGround:getWorldObjectIndex() < 0 then
-                    return refuse(self, "it was taken or moved first")
-                end
-                local square, inventory = onGround:getSquare(), character:getInventory()
-                if not isForceDropHeavyItem(item) or character:getVehicle() or not character:getCurrentSquare():canReachTo(square)
+                local here, square, inventory = character:getCurrentSquare(), onGround:getSquare(), character:getInventory()
+                if not isForceDropHeavyItem(item) or character:getVehicle() or not here or not here:canReachTo(square)
                     or not SafeHouse.isSafehouseAllowLoot(square, character) then
                     return refuse(self, "the player may not take it from there")
                 end

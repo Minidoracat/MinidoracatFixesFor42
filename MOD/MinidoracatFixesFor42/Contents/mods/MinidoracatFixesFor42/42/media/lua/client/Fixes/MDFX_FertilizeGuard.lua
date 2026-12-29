@@ -49,6 +49,11 @@ local function canFertilize(player, handItem)
     return player:getInventory():containsTypeRecurse("Fertilizer") or MDFX_Guard.isFertilizer(handItem)
 end
 
+-- 堆肥那兩個入口同理（ISFarmingMenu.lua:1340-1344、1424-1428）
+local function canCompost(player, handItem)
+    return player:getInventory():containsTypeRecurse("CompostBag") or MDFX_Guard.isFertilizer(handItem)
+end
+
 if type(action) ~= "table" or type(action.start) ~= "function" then
     MDFX_Guard.warnOnce(NAME .. ":shape", NAME .. " NOT installed: vanilla ISFertilizeAction shape changed. See docs/fixes.md " .. NAME)
 elseif action[NAME] ~= action.start then
@@ -76,7 +81,12 @@ local function queueOnce(player, run)
     local list, bag = ISTimedActionQueue.getTimedActionQueue(player).queue, nil
     local before = #list
     for i = 1, before do
-        if list[i].Type == "ISEquipWeaponAction" and list[i].primary then bag = list[i].item end
+        local kind, item = list[i].Type, list[i].item
+        if kind == "ISEquipWeaponAction" then
+            bag = list[i].primary and item or nil
+        elseif kind == "ISEquipHeavyItem" or bag and item == bag and kind ~= "ISFertilizeAction" then
+            bag = nil -- 後面還會放下或搬走，照原版再拿一次
+        end
     end
     run()
     for i = #list, before + 1, -1 do
@@ -99,7 +109,8 @@ menu.onFertilizeSquareSelected = function(self)
 end
 
 menu.onCompostSquareSelected = function(self)
-    queueOnce(menu.cursor.character, function() onCompostSquare(self) end)
+    local player = menu.cursor.character
+    if canCompost(player, player:getPrimaryHandItem()) then queueOnce(player, function() onCompostSquare(self) end) end
 end
 
 -- 選單帶的是打開選單那一刻手上的東西，照原版核對那一件
@@ -110,6 +121,8 @@ menu.onFertilize = function(worldobjects, handItem, plant, sq, player)
 end
 
 menu.onCompost = function(worldobjects, handItem, plant, sq, player)
-    queueOnce(player, function() onCompost(worldobjects, handItem, plant, sq, player) end)
+    if canCompost(player, handItem) then
+        queueOnce(player, function() onCompost(worldobjects, handItem, plant, sq, player) end)
+    end
 end
 menu[NAME] = menu.onFertilize

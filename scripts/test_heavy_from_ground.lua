@@ -289,6 +289,16 @@ local function runSuite(srcs, check)
     end)
     refused("世界物件已經不在格子上", "was taken or moved first", function(_, it) W.near.world = {} end)
     refused("世界物件還在格子上，但物品已經不認它", "was taken or moved first", function(_, it) it.worldItem = nil end)
+    refused("從箱子搬、做到一半箱子沒了、東西掉到地上", "was taken or moved first", function(pl, it, _, sp)
+        W.near.world, it.worldItem = {}, nil
+        local crate = container("crate")
+        crate:AddItem(it)
+        local action = ISEquipHeavyItem:new(pl, it)
+        crate:DoRemoveItem(it)
+        put(it, W.near, sp)
+        return action
+    end)
+    refused("玩家所在的格子沒載入", "may not take it", function(pl) pl.square = nil end)
     refused("隔著牆", "may not take it", function() W.home.walls[W.near] = true end)
     refused("走遠了", "may not take it", function(pl) pl.square = W.far end)
     refused("在車上", "may not take it", function(pl) pl.vehicle = {} end)
@@ -359,6 +369,12 @@ local function runSuite(srcs, check)
         put(bag.bag, W.near)
         bag:AddItem(it)
     end)
+    same("從別的玩家脫下來、丟在地上的袋子（袋子還記著原主）", function(_, it)
+        local bag = newBag()
+        bag.parent = newPlayer(W.home)
+        put(bag.bag, W.near)
+        bag:AddItem(it)
+    end)
     local extra
     setup({ before = function()
         local new = ISEquipHeavyItem.new
@@ -407,20 +423,22 @@ end
 local F, G = "fix", "guard"
 S.runMain(runSuite, SOURCES, {
     { name = "不載入修正", file = F, whole = true },
-    { name = "不記地上的來源", file = F, from = "then o.mdfxGround = onGround end", to = "then end" },
-    { name = "已移出格子的世界物件也算在地上", file = F, from = "if onGround and onGround:getWorldObjectIndex() >= 0 then", to = "if onGround then" },
-    { name = "不核對是不是同一個世界物件", file = F, from = "item:getWorldItem() ~= onGround or ", to = "" },
-    { name = "不核對還在不在格子上", file = F, from = " or onGround:getWorldObjectIndex() < 0 then", to = " then" },
+    { name = "不記地上的來源", file = F, from = "o.mdfxGround = worldObject(item)", to = "" },
+    { name = "已移出格子的世界物件也算在地上", file = F, from = "o and o:getWorldObjectIndex() >= 0 and o or nil", to = "o" },
+    { name = "不核對是不是同一個世界物件", file = F, from = "if worldObject(item) ~= onGround then", to = "if false then" },
+    { name = "只核對原本在地上的", file = F, from = "if worldObject(item) ~= onGround then", to = "if onGround and worldObject(item) ~= onGround then" },
+    { name = "不看所在的格子有沒有載入", file = F, from = "not here or ", to = "" },
+    { name = "丟在地上的袋子也算原主拿著", file = F, from = " and owner:getInventory() == outer", to = "" },
     { name = "不看是不是重物", file = F, from = "not isForceDropHeavyItem(item) or ", to = "" },
     { name = "不看在不在車上", file = F, from = "character:getVehicle() or ", to = "" },
-    { name = "不看牆與距離", file = F, from = "not character:getCurrentSquare():canReachTo(square)", to = "false" },
+    { name = "不看牆與距離", file = F, from = "not here:canReachTo(square)", to = "false" },
     { name = "不看安全屋", file = F, from = "not SafeHouse.isSafehouseAllowLoot(square, character)", to = "false" },
     { name = "不看同編號", file = F, from = "if inventory:containsID(item:getID()) then", to = "if false then" },
     { name = "不看有沒有容器", file = F, from = "if not container then", to = "if false then" },
     { name = "不看別人是不是拿著", file = F, from = "if carriedByOther(container, item, character) then", to = "if false then" },
     { name = "自己身上的也當成別人的", file = F, from = " and owner ~= character", to = "" },
     { name = "只看最近的容器", file = F, from = "item:getOutermostContainer() or container", to = "container" },
-    { name = "拒絕時回 true", file = F, from = "    return false\nend\n\n-- 認最外層", to = "    return true\nend\n\n-- 認最外層" },
+    { name = "拒絕時回 true", file = F, from = "    return false\nend\n\n-- 還在格子上", to = "    return true\nend\n\n-- 還在格子上" },
     { name = "不搬就交給原函式", file = F, from = "ISTransferAction:transferItem(character, item, container or ItemContainer.new(\"floor\", square, nil), inventory, nil)", to = "" },
     { name = "兩層時裡面那層又當成在地上", file = F, from = "self.mdfxGround = nil", to = "self.other = nil" },
     { name = "不確認有沒有搬進背包", file = F, from = "if item:getContainer() ~= inventory then", to = "if false then" },

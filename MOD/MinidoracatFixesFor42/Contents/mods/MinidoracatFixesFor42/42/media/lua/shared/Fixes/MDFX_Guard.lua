@@ -210,7 +210,7 @@ function MDFX_Guard.onServer(install)
 end
 
 -- 在專用伺服器與單人執行 install（這些動作在單人由遊戲自己做完）；多人客戶端不做。單人進場時才載入 server/，
--- OnGameBoot 已經過了，所以在 OnInitGlobalModData 復查。
+-- OnGameBoot 已經過了，所以在 OnInitGlobalModData 復查。只給 server/ 的檔案用：shared/ 在主選單就載入，那時還不知道會不會連進多人。
 function MDFX_Guard.onHost(install)
     if type(isClient) ~= "function" or isClient() then return end
     install()
