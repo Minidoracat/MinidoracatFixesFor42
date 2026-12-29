@@ -137,7 +137,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: on a multiplayer server, when someone parks a vehicle on or beside crops, the server lags and players may see "Server is too busy" for as long as the vehicle stays there.
 [*] [b]After the fix[/b]: crops that are already trampled are no longer reported to the server over and over, and the trampling sound stops repeating. Crops not trampled yet work as in vanilla.
-[*] [b]Players who haven't updated the mod[/b]: they still send repeat reports, and the server skips the rest of the handling.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Difference from vanilla[/b]: if a vehicle tramples a crop while someone is watering it and stays on it, the water level isn't wiped. The same goes for crop values an admin changed in the debug menu.
 [*] [b]Other mods[/b]: repeat reports no longer reach them. For example, a safehouse mod no longer logs a denial or sends a notice for them.
 [/list]
@@ -213,7 +213,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]How to lock[/b]: press the padlock, then Ok. Cancel, closing the window or walking away doesn't count, and the padlock goes back to how it was.
 [*] [b]Who can unlock[/b]: only the account that locked it.
 [*] [b]Notebooks locked before the update[/b]: lock them once more.
-[*] [b]Who needs to update[/b]: the server and the players who want to lock notebooks. The server also needs a restart. Players who haven't updated can still read locked notebooks, but their own locks aren't kept. With a controller, opening one triggers a vanilla error that the update removes.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Not included[/b]: items that can't be edited once written, such as blank ID cards, follow vanilla.
 [/list]
 [h3]Presets changed on a walkie talkie you carry are back to the old ones after relogging[/h3]
@@ -222,13 +222,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: in your hand, on your belt or on your back, changes are saved on the server right away. They stay through relogging and server restarts.
 [*] [b]Presets lost before the update[/b]: add them once more.
 [*] [b]Presets with the same name[/b]: with the radio in your hand, a new preset sharing the name of an existing one used to be gone after relogging. Now it stays.
-[*] [b]Who needs to update[/b]: the server and the players who want to change presets. The server also needs a restart. Players who haven't updated get vanilla behavior.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Not included[/b]: radios on the ground and in vehicles follow vanilla. So do the tuned channel, volume and power of a radio you aren't holding.
 [/list]
 === 🧰 Multiplayer: sheets on doors and windows
 [h3]A glass door still blocks light and sight after its closed sheet is taken down[/h3]
 [list]
-[*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, until someone nearby opens a door or curtain. Singleplayer is fine.
+[*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, usually until someone nearby opens a door or curtain. Singleplayer is fine.
 [*] [b]After the fix[/b]: light and sight are back within about half a second. Metal gates you can see through work the same way.
 [*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Unchanged[/b]: the game still writes a vanilla error to your log when a sheet is removed (Error with packet of type: ObjectChange). It does no harm.
@@ -320,7 +320,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*][b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
 [*][b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
-[*][b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, and nothing breaks.
+[*][b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*][b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time.
 [*][b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
 [/list]
