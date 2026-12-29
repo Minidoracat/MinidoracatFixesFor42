@@ -238,7 +238,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, until someone nearby opens a door or curtain. Singleplayer is fine.
 [*] [b]After the fix[/b]: light and sight are back within about half a second. Metal gates you can see through work the same way.
-[*] [b]It runs on your side[/b]: each player gets it with the new version, and the server doesn't need a restart. Players who haven't updated still have the problem.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Unchanged[/b]: the game still writes a vanilla error to your log when a sheet is removed (Error with packet of type: ObjectChange). It does no harm.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt[/b] (create the folders if they don't exist) and restart the game.
 [/list]
@@ -247,7 +247,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: you queue "Add Sheet" on several doors or windows. The first sheet goes up, the rest are dropped, and so is anything else you queued behind them. Singleplayer is fine.
 [*] [b]After the fix[/b]: every sheet goes up in order and the actions behind them still run. One sheet per door or window, at the same speed as before.
 [*] [b]Unchanged[/b]: walking away, cancelling, or someone else hanging a curtain on the other side of the window first still stops it.
-[*] [b]It runs on your side[/b]: each player gets it with the new version, and the server doesn't need a restart.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_AddSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game.
 [/list]
 [h3]Removing sheets from several doors and windows in a row only takes down the first one[/h3]
@@ -256,7 +256,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: every sheet comes down in order and the actions behind them still run. You get one sheet back per door or window, at the same speed as before.
 [*] [b]If another player takes the sheet you're working on[/b]: you don't get an extra sheet, and you carry on with the next one. If you both finish the same window at the same moment, there is still only one sheet.
 [*] [b]Unchanged[/b]: walking away or cancelling still stops everything. So does a sheet someone else takes before your turn to remove it comes up. If furniture stands on the tile where the curtain hangs, the game's own menu cancels what you queued before it, in singleplayer too, so remove that one after the others are done.
-[*] [b]It runs on your side and on the server[/b]: you can remove sheets in a row as soon as you have the new version, without waiting for the server. The server half starts once the server updates and restarts.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_RemoveSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game. To turn off the server half, create the same file in the server's Zomboid folder and restart the server.
 [/list]
 === 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios
@@ -319,28 +319,28 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [/list]
 [h3]Painted furniture loses its colour when you pick it up and place it again[/h3]
 [list]
-[*] [b]Lost after moving it once[/b]: wall-mounted shelves and furniture that was already on the map lose all of their colour. Two-tile tables you built keep the colour of one half at most, and it can end up on the other half. Happens in singleplayer and multiplayer.
-[*] [b]Lost after a restart or rejoin[/b]: you pick up a crate, counter, table or chair you built and painted, and restart the game or rejoin the server while carrying it. When you place it again, the colour is gone: chairs and tables are plain wood, crates are white. It also happens if you put it in a container or leave it on the ground, go far enough away for that area to unload, and come back. In multiplayer, setting or clearing "Favorite" or "Set to be Unusable in Recipes" on it after you pick it up can also do it.
-[*] [b]After the fix[/b]: it keeps the colour you painted it. A two-tile table with a different colour on each half keeps both.
-[*] [b]Can't be recovered[/b]: furniture that lost its colour before the update, or that was picked up but not placed yet when you updated. Paint it again.
+[*][b]Lost after moving it once[/b]: wall-mounted shelves and furniture that was already on the map lose all of their colour. Two-tile tables you built keep the colour of one half at most, and it can end up on the other half. Happens in singleplayer and multiplayer.
+[*][b]Lost after a restart or rejoin[/b]: you pick up a crate, counter, table or chair you built and painted, and restart the game or rejoin the server while carrying it. When you place it again, the colour is gone: chairs and tables are plain wood, crates are white. It also happens if you put it in a container or leave it on the ground, go far enough away for that area to unload, and come back. In multiplayer, setting or clearing "Favorite" or "Set to be Unusable in Recipes" on it after you pick it up can also do it.
+[*][b]After the fix[/b]: it keeps the colour you painted it. A two-tile table with a different colour on each half keeps both.
+[*][b]Can't be recovered[/b]: furniture that lost its colour before the update, or that was picked up but not placed yet when you updated. Paint it again.
 [/list]
 [h3]In multiplayer, fresh paint on furniture doesn't show[/h3]
 [list]
-[*] [b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
-[*] [b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
-[*] [b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, and nothing breaks.
-[*] [b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time.
-[*] [b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
+[*][b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
+[*][b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
+[*][b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, and nothing breaks.
+[*][b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time.
+[*][b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
 [/list]
 [h3]Painted wooden doors and low fences still look like bare wood, and signs get the wrong colour[/h3]
 [list]
-[*] [b]Symptom[/b]: you spend paint on a wooden door or a low wooden fence and it looks the same as before, in SP and multiplayer. Signs painted with blue come out grey and yellow ones look pale; 9 of the 15 colours are wrong.
-[*] [b]After the fix[/b]: painted wooden doors and low fences show their colour, including ones you painted before the update. New signs get the real colour of the paint.
-[*] [b]Old signs need repainting[/b]: a sign painted before the update has the wrong colour saved. Paint it again with the same colour.
-[*] [b]Unchanged[/b]: from downstairs, a painted door on an upper balcony still looks like bare wood. Go up and it shows. While you point at a door or pick it in a menu, it shows the selection colour on bare wood.
-[*] [b]It runs on your side[/b]: each player sees the colours once they have the new version. The server doesn't need a restart for this one.
-[*] [b]Off after a game update[/b]: this fix only runs on the game version it was checked against (now 42.23.0). If the devs fix it, painting twice would make the colours too dark. It comes back once it has been tested again.
-[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintDoorFence_off.txt[/b] (create the folders if they don't exist) and restart the game. It only changes what you see.
+[*][b]Symptom[/b]: you spend paint on a wooden door or a low wooden fence and it looks the same as before, in SP and multiplayer. Signs painted with blue come out grey and yellow ones look pale; 9 of the 15 colours are wrong.
+[*][b]After the fix[/b]: painted wooden doors and low fences show their colour, including ones you painted before the update. New signs get the real colour of the paint.
+[*][b]Old signs need repainting[/b]: a sign painted before the update has the wrong colour saved. Paint it again with the same colour.
+[*][b]Unchanged[/b]: from downstairs, a painted door on an upper balcony still looks like bare wood. Go up and it shows. While you point at a door or pick it in a menu, it shows the selection colour on bare wood.
+[*][b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
+[*][b]Off after a game update[/b]: this fix only runs on the game version it was checked against (now 42.23.0). If the devs fix it, painting twice would make the colours too dark. It comes back once it has been tested again.
+[*][b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintDoorFence_off.txt[/b] (create the folders if they don't exist) and restart the game. It only changes what you see.
 [/list]
 [h3]Large objects with missing pieces can't be destroyed with a sledgehammer[/h3]
 [list]
