@@ -214,7 +214,7 @@ local function runSuite(srcs, check)
     p = newPlayer(W.home)
     ore = put(newItem(), W.near, true)
     ok = run(ISEquipHeavyItem:new(p, ore))
-    check("0 原版單人：拿到手上，格子上那個沒有移除", ok and p.primary == ore and count(ore) == 2)
+    check("0 原版單人：格子上那個沒有移除（之後「地面」欄更新會把手上的收回去）", ok and p.primary == ore and count(ore) == 2)
 
     -- 1 從地上搬 ───────────────────────────────────────────────────
     for _, side in ipairs({ { false, "伺服器" }, { true, "單人" } }) do

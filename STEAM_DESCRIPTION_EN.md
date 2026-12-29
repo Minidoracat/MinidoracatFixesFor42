@@ -10,9 +10,11 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] In multiplayer, combining two partly used items of the same type drains one without topping up the other
 [*] A recipe uses up a bag, and the items inside vanish with it
 [*] A bag you placed on the ground still shows on your back
+[*] You can't pick up heavy items like ore or anvils straight from the ground
 [*] Mod settings reset after a restart, or all vanish at once
 [*] The farming save gets wiped and crops stop growing
 [*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)
+[*] With no fertilizer left you can still try to fertilize: nothing happens, and your queued actions are cancelled
 [*] Milking gives nothing and the action hangs
 [*] Butchering a big animal with a high meat gene gives several times too much meat
 [*] New windows can't go back on a north or south wall
@@ -52,6 +54,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Server errors when an animal or egg is already gone during petting, watering, leashing or egg collecting
 [*] Server errors when butchering an animal corpse with incomplete data (no more errors, but still no meat)
 [*] Server errors when the furniture item you place is already gone
+[*] Server errors when clothes and a bag that can't be worn are put on together
 [*] Some vehicles lock only half their doors (now no door is touched)
 [*] Idle battery chargers slow down the server and players
 [*] The server re-sends unchanged crop data when players cross farmland
