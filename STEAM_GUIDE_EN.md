@@ -109,6 +109,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Already carrying one[/b]: as in vanilla, it is put down at your feet before you take the new one.
 [*] [b]Two players take the same item[/b]: whoever finishes first gets it. The other player's action is cancelled, and what they hold stays in their hands.
 [*] [b]When it isn't taken[/b]: through a wall, from too far away, or in a safehouse where you may not loot. Nothing is moved.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
 [h3]Server error when clothes and a bag that can't be worn are put on together[/h3]
 [list]
@@ -146,7 +147,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]A difference in singleplayer[/b]: the empty bag in your hand used to fertilize the remaining queued crops for free. They are now skipped, as in multiplayer.
 [*] [b]To use compost[/b]: choose Add Compost in the menu, as before.
 [*] [b]Unchanged[/b]: how much each crop takes, how much it helps, and that too much kills the crop.
-[*] [b]Who needs to update[/b]: the server's errors stop once it has updated and restarted. The cursor, the errors in your own game, and clicking several crops while the bag is still in your inventory are only fixed once the player has the new version too.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
 [h3]The server keeps re-sending unchanged crop data near farmland[/h3]
 [list]
