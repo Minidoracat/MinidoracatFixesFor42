@@ -4376,6 +4376,23 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard（依賴：開門距離照伺服器設定決定，讀現值、回字串）",
+        "class": "zombie.network.ServerOptions",
+        "depends": [
+            r"public java\.lang\.String getOption\(java\.lang\.String\);" + N + r"// InterfaceMethod zombie/network/ServerOptions\$ServerOption\.asConfigOption:"
+            + N + r"// Method zombie/config/ConfigOption\.getValueAsString:\(\)Ljava/lang/String;",
+            r"// String AntiCheatPlayer\s+\d+: iconst_4\s+\d+: iconst_2\s+",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依據：開門距離看的伺服器設定，各個值的意思）",
+        "class": "zombie.network.anticheats.AntiCheat",
+        "depends": [
+            r"public boolean isEnabled\(\);" + N + r"// Method zombie/network/ServerOptions\$EnumServerOption\.getValue:\(\)I\s+\d+: iconst_4\s+\d+: if_icmpeq",
+            r"// String VehicleEnter\s+(?:(?!// String )[\s\S])*?// Field zombie/network/ServerOptions\.antiCheatPlayer:",
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依賴：加油機存量與還在不在格子上）",
         "class": "zombie.iso.IsoObject",
         "depends": [
@@ -4542,11 +4559,29 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard（依賴：拒絕原因照原版拆裝的 test 逐項找）",
+        "file": "media/lua/server/Vehicles/Vehicles.lua",
+        "depends": [
+            # 守衛的 unmet 照這三支的條件逐項找；轉紅＝比對多了、少了或改了哪個條件，跟著改 unmet 與測試（只影響 log）
+            SameBody(r"\nfunction Vehicles\.InstallTest\.Default\(vehicle, part, chr\)", "4954471ffc0d"),
+            SameBody(r"\nfunction Vehicles\.UninstallTest\.Default\(vehicle, part, chr\)", "677a161f00c8"),
+            SameBody(r"\nfunction Vehicles\.UninstallTest\.Battery\(vehicle, part, chr\)", "df021d695c41"),
+            SameBody(r"\nfunction VehicleUtils\.testProfession\(chr, professions\)", "fc4db65ae5b6"),
+            SameBody(r"\nfunction VehicleUtils\.testRecipes\(chr, recipes\)", "5f37a13dd147"),
+            SameBody(r"\nfunction VehicleUtils\.testTraits\(chr, traits\)", "38a8716b719c"),
+            SameBody(r"\nfunction VehicleUtils\.testItems\(chr, items, typeToItem, tagToItem\)", "6f78f3c68c1c"),
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依據：伺服器照零件表的名稱呼叫拆裝的 test）",
         "class": "zombie.vehicles.BaseVehicle",
         "depends": [
             r"public boolean canInstallPart\(zombie\.characters\.IsoGameCharacter, zombie\.vehicles\.VehiclePart\);",
             r"public boolean canUninstallPart\(zombie\.characters\.IsoGameCharacter, zombie\.vehicles\.VehiclePart\);",
+            # 座位有人或有東西才算占用：unmet 分成兩種原因寫。轉紅＝多了別的占用條件，跟著補
+            r"public boolean isSeatOccupied\(int\);\s+Code:\s+\d+: aload_0\s+\d+: iload_1\s+\d+: invokevirtual #\d+\s+// Method isSeatHoldingItems:\(I\)Z"
+            r"\s+\d+: ifne\s+\d+\s+\d+: aload_0\s+\d+: iload_1\s+\d+: invokevirtual #\d+\s+// Method getCharacter:\(I\)Lzombie/characters/IsoGameCharacter;"
+            r"\s+\d+: ifnull\s+\d+\s+\d+: iconst_1\s+\d+: goto\s+\d+\s+\d+: iconst_0\s+\d+: ireturn",
         ],
     },
     {
