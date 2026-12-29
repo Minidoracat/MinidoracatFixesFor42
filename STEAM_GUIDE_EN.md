@@ -70,7 +70,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: you carry an animal in both hands, right-click a chicken under Coop Roosting and pick "Grab". You put down what you carry, but you don't pick up the chicken, so you have to click again. Carrying an animal corpse or a generator does the same. In singleplayer, so does a weapon held in both hands.
 [*] [b]After the fix[/b]: you put down what you carry and then pick up the chicken, with one click.
 [*] [b]Unchanged[/b]: with a different item in each hand, both are still put away. Moving or cancelling partway works as in vanilla.
-[*] [b]Where it runs[/b]: in each player's own game, in singleplayer and multiplayer. Update the server and the players together as usual.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt[/b] (create the folders if they don't exist) and restart the game.
 [/list]
 [h3]Animals can't be unloaded while the back of the trailer is over water[/h3]
