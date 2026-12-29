@@ -2314,7 +2314,7 @@ FIXES = [
         "class": "zombie.Lua.ModStorage",
         "depends": [r"public boolean exists\(java\.lang\.String\);"],
     },
-    # ── MDFX_DoorSheetView：多人拆掉玻璃門上拉著的床單，看出去還是黑的 ─────────────
+    # ── MDFX_DoorSheetView：多人拆掉玻璃門上拉著的床單，光線和視線還是被擋住 ─────────────
     {
         "name": "MDFX_DoorSheetView（缺陷：客戶端拆床單時沒給角色，丟例外後沒重算；依賴：拆掉只看得到 HasCurtains 變 nil）",
         "class": "zombie.iso.objects.IsoDoor",

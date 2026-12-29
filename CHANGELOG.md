@@ -1,5 +1,20 @@
 # Changelog
 
+## [未發布]
+
+### 修正
+
+- **多人遊戲拆掉玻璃門上拉著的床單，光線和視線還是被擋住**：現在拆掉後約半秒內，光就照得進來，也看得到門外的殭屍和人，旁邊的隊友也是。玩家下載到新版就生效，伺服器不用重新啟動。
+    - 以前要等附近有人開關門或拉窗簾才會恢復。單人遊戲沒有這個問題。
+    - 每位玩家的電腦各自重算畫面，沒更新的隊友還是和以前一樣。
+- **多人遊戲連續替幾扇門窗掛床單，只掛上第一片**：現在會照順序全部掛上，後面排好的其他動作也照做。
+    - 床單照樣一扇用一張，掛的速度不變。走開或取消時，和以前一樣中斷。
+    - 連續拆幾片床單時，還是只拆第一片。
+
+  > 原因：拆門上的床單時，遊戲在玩家電腦上半途出錯，沒有重新計算光線和視線。掛床單時，遊戲看到床單已經掛上，以為動作做不下去，就把後面排好的全部取消。
+  >
+  > 技術要點：新增兩支玩家端修正，各自可以關掉。`MDFX_DoorSheetView`：客戶端收到拆床單時呼叫 `IsoDoor.removeSheet(null)`，在 `chr.getInventory()` 丟例外，補上原版漏掉的 `RecalcProperties`、`invalidateLighting`、`invalidateVispolyChunkLevel`。`MDFX_AddSheetQueue`：`ISAddSheetAction:isValid` 在自己的床單掛上後變成不成立，現在認得出是自己掛的就繼續等伺服器。停用：玩家自己電腦放空檔 `Zomboid/mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt` 或 `MDFX_AddSheetQueue_off.txt`，重開遊戲。
+
 ## [42.23.0-0.44.0] - 2026-12-29
 
 ### 修正

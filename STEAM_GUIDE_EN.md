@@ -225,6 +225,23 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Who needs to update[/b]: the server and the players who want to change presets. The server also needs a restart. Players who haven't updated get vanilla behavior.
 [*] [b]Not included[/b]: radios on the ground and in vehicles follow vanilla. So do the tuned channel, volume and power of a radio you aren't holding.
 [/list]
+=== 🧰 Multiplayer: sheets on doors and windows
+[h3]A glass door still blocks light and sight after its closed sheet is taken down[/h3]
+[list]
+[*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, until someone nearby opens a door or curtain. Singleplayer is fine.
+[*] [b]After the fix[/b]: light and sight are back within about half a second. Metal gates you can see through work the same way.
+[*] [b]It runs on your side[/b]: each player gets it with the new version, and the server doesn't need a restart. Players who haven't updated still have the problem.
+[*] [b]Unchanged[/b]: the game still writes a vanilla error to your log when a sheet is removed (Error with packet of type: ObjectChange). It does no harm.
+[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt[/b] (create the folders if they don't exist) and restart the game.
+[/list]
+[h3]Adding sheets to several doors and windows in a row only puts up the first one[/h3]
+[list]
+[*] [b]Symptom[/b]: you queue "Add Sheet" on several doors or windows. The first sheet goes up, the rest are dropped, and so is anything else you queued behind them. Singleplayer is fine.
+[*] [b]After the fix[/b]: every sheet goes up in order and the actions behind them still run. One sheet per door or window, at the same speed as before.
+[*] [b]Unchanged[/b]: walking away, cancelling, or someone else hanging a curtain on the other side of the window first still stops it. Removing several sheets in a row still only takes down the first one.
+[*] [b]It runs on your side[/b]: each player gets it with the new version, and the server doesn't need a restart.
+[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_AddSheetQueue_off.txt[/b] (create the folders if they don't exist) and restart the game.
+[/list]
 === 🧰 Vehicles: sinking below the ground, driving over corpses, mechanics window, doors and radios
 [h3]In multiplayer, your vehicle drops below the ground while driving[/h3]
 [list]
@@ -492,6 +509,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Painted furniture[/td][td]Server, SP[/td][td]MDFX_PaintedMoveGuard[/td][/tr]
 [tr][td]Fresh paint[/td][td]Server, client[/td][td]MDFX_PaintSync[/td][/tr]
 [tr][td]Painted wooden doors, low fences and signs[/td][td]Players, SP[/td][td]MDFX_PaintDoorFence[/td][/tr]
+[tr][td]Taking a sheet off a door[/td][td]Players[/td][td]MDFX_DoorSheetView[/td][/tr]
+[tr][td]Hanging sheets in a row[/td][td]Players[/td][td]MDFX_AddSheetQueue[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -559,6 +578,10 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_PaintDoorFence is turned off by …[/b]: you turned this fix off, so painting looks as in vanilla.
 [*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]: the game was updated, and this fix stays off until it has been tested again.
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]: doors and fences look like bare wood again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]: the fix acted for the first time. It redrew what you see through a door after its sheet came off.
+[*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a sheet carried on.
+[*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
+[*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]: the fix worked, one line each time you join a multiplayer server that has two or more map folders. It gives the number of map folders and the milliseconds it took.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
