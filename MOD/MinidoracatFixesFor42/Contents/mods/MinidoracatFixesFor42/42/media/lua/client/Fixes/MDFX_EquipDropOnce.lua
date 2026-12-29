@@ -70,6 +70,7 @@ local function dropOnce(seen)
         local action = list[i]
         if isDrop(action, held) then
             table.remove(list, n + 1)
+            drop:forceCancel() -- 原版拿掉還沒開始的動作都會叫它，別的 MOD 會掛在這裡收尾
             say("removed", ": the heavy item in hand was already queued to be dropped, so it is not dropped twice. Further ones not logged this session.")
             return
         end

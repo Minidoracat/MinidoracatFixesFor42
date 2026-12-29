@@ -549,6 +549,15 @@ local function runSuite(src, quiet)
         g.equip(g.item())
         check("別的 MOD " .. c[1] .. (c[2] == 1 and "：放下一次" or "：照它排的"), countDrops(g) == c[2] and g.printed("turned itself off") == 0, g.types())
     end
+    local cancelled = {}
+    g = wrap(function(_, q, n) q[n + 1].forceCancel = function(a) cancelled[#cancelled + 1] = a end end)
+    g.equip(g.item())
+    g.equip(g.item())
+    check("拿掉的那次放下收到一次取消通知", #cancelled == 1 and cancelled[1].item == g.held and countDrops(g) == 1, #cancelled)
+    g = wrap(function(_, q, n) q[n + 1].forceCancel = function() error("boom") end end)
+    g.equip(g.item())
+    g.equip(g.item())
+    check("取消通知出錯：佇列照樣只放下一次，記一行", countDrops(g) == 1 and g.printed("turned itself off") == 1, g.types())
     g = game({ before = function(env) -- 普通武器也先放下再換
         local equip = env.ISInventoryPaneContextMenu.equipWeapon
         env.ISInventoryPaneContextMenu.equipWeapon = function(...)
@@ -681,6 +690,7 @@ local MUTANTS = {
     { "拿掉的是前一個", "table.remove(list, n + 1)", "table.remove(list, i)" },
     { "拿掉的是裝備", "table.remove(list, n + 1)", "table.remove(list, #list)" },
     { "不拿掉", "            table.remove(list, n + 1)\n", "" },
+    { "不通知取消", "            drop:forceCancel()", "            --" },
     { "少傳一個參數", "equipWeapon(weapon, primary, twoHands, player, ...)", "equipWeapon(weapon, primary, twoHands, player)" },
     { "不回傳值", "        return ...\n", "" },
     { "只回傳第一個值", "        return ...\n", "        return (...)\n" },
