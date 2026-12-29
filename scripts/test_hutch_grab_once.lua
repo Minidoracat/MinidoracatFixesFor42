@@ -11,7 +11,7 @@ local VANILLA = (os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/Proje
 
 local function readFile(path)
     local f = assert(io.open(path, "rb"))
-    local s = f:read("a"):gsub("\r\n", "\n")
+    local s = f:read("*a"):gsub("\r\n", "\n")
     f:close()
     return s
 end

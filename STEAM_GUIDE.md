@@ -69,7 +69,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]症狀[/b]：雙手抱著動物，在雞舍高架上對一隻雞按右鍵選「拿取」。手上的放下了，雞卻沒抱起來，要再按一次。抱著動物屍體或發電機時也一樣。單人遊戲雙手拿著武器時也會。
 [*] [b]修正後[/b]：放下手上的，接著抱起雞舍裡那隻，按一次就好。
-[*] [b]照舊的情況[/b]：兩手拿不同東西時，兩件都會放下或收起來。途中走開或取消，和原版一樣中斷。
+[*] [b]照舊的情況[/b]：兩手拿不同東西時，兩件都會放下或收起來。途中走動或取消會不會中斷，和原版一樣。
 [*] [b]在哪裡執行[/b]：每位玩家自己的遊戲，單人和多人都有效。多人遊戲的伺服器和玩家照常一起更新。
 [*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt[/b]（資料夾不存在就自己建），重開遊戲。
 [/list]
@@ -568,7 +568,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_PaintDoorFence is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]：遊戲改版了，這一項先停用，等重新測過。
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]：出錯停用，門和柵欄變回木頭色，重開遊戲會再試。請把記錄檔回報給我。
-[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]：修正第一次生效。雙手抱著的東西只放下一次，接著抱起雞舍裡那隻。
+[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]：修正第一次生效，拿掉了重複的那次放下。
 [*] [b]MDFX_HutchGrabOnce is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]：修正生效，每次進入有兩個以上地圖資料夾的多人伺服器時一行。後面是地圖資料夾的數量和花掉的毫秒數。

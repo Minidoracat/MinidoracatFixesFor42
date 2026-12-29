@@ -69,7 +69,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: you carry an animal in both hands, right-click a chicken under Coop Roosting and pick "Grab". You put down what you carry, but you don't pick up the chicken, so you have to click again. Carrying an animal corpse or a generator does the same. In singleplayer, so does a weapon held in both hands.
 [*] [b]After the fix[/b]: you put down what you carry and then pick up the chicken, with one click.
-[*] [b]Unchanged[/b]: with a different item in each hand, both are still put away. Walking off or cancelling still stops it.
+[*] [b]Unchanged[/b]: with a different item in each hand, both are still put away. Moving or cancelling partway works as in vanilla.
 [*] [b]Where it runs[/b]: in each player's own game, in singleplayer and multiplayer. Update the server and the players together as usual.
 [*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt[/b] (create the folders if they don't exist) and restart the game.
 [/list]
@@ -568,7 +568,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_PaintDoorFence is turned off by …[/b]: you turned this fix off, so painting looks as in vanilla.
 [*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]: the game was updated, and this fix stays off until it has been tested again.
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]: doors and fences look like bare wood again. Restarting the game tries once more. Please send me the log file.
-[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]: the fix acted for the first time. The thing in both hands is put down once, and the chicken is picked up after it.
+[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]: the fix acted for the first time and removed the repeated drop.
 [*] [b]MDFX_HutchGrabOnce is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
 [*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]: the fix worked, one line each time you join a multiplayer server that has two or more map folders. It gives the number of map folders and the milliseconds it took.
