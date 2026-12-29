@@ -65,6 +65,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]修正後[/b]：雞留在手上，角色頭上顯示雞舍已滿。可以放回地上，或等有空位再放；多人遊戲時，排在後面的動作要重新排。有空位時和原版相同。
 [*] [b]救不回來的[/b]：更新前已經不見的雞。
 [/list]
+[h3]抱著動物時去拿雞舍裡的雞，只放下手上那隻[/h3]
+[list]
+[*] [b]症狀[/b]：雙手抱著動物，在雞舍高架上對一隻雞按右鍵選「拿取」。手上的放下了，雞卻沒抱起來，要再按一次。抱著動物屍體或發電機時也一樣。單人遊戲雙手拿著武器時也會。
+[*] [b]修正後[/b]：放下手上的，接著抱起雞舍裡那隻，按一次就好。
+[*] [b]照舊的情況[/b]：兩手拿不同東西時，兩件都會放下或收起來。途中走動或取消會不會中斷，和原版一樣。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
+[*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt[/b]（資料夾不存在就自己建），重開遊戲。
+[/list]
 [h3]拖車車尾在水上時，不能卸下動物[/h3]
 [list]
 [*] [b]修正後[/b]：水上放不了動物，所以卸下或抓取前會先看車尾後面那一格。是水就不能卸，動物留在車上，頭上會顯示「門被擋住了. (水)」。
@@ -137,7 +145,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]症狀[/b]：多人伺服器上，有人把車停在農地上或作物旁時伺服器變卡，玩家可能看到「Server is too busy」，車停多久就卡多久。
 [*] [b]修正後[/b]：已經踩爛的作物不再重複通知伺服器，踩爛的音效也不再一直重播。還沒踩爛的作物和原版相同。
-[*] [b]還沒更新本 MOD 的玩家[/b]：照樣會重複通知，伺服器會略過後面的處理。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後，玩家下次連線就生效。
 [*] [b]和原版的差異[/b]：澆水澆到一半作物被車踩爛、車又還壓在上面時，水量不會被清空。管理員用除錯選單改的作物數值也一樣。
 [*] [b]和其他 MOD[/b]：重複的通知不再交給其他 MOD 處理，例如安全屋 MOD 不會再為它記錄拒絕或發通知。
 [/list]
@@ -213,7 +221,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]怎麼鎖[/b]：按鎖頭，再按「確認」。按「取消」、關掉視窗或走開都不算，鎖頭會變回原樣。
 [*] [b]誰能解鎖[/b]：只有鎖上的那個帳號。
 [*] [b]以前鎖過的[/b]：要再鎖一次。
-[*] [b]誰要更新[/b]：伺服器和要上鎖的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家還是可以讀別人鎖上的本子，自己上的鎖不會存；用手把打開時會遇到原版的錯誤，更新後就不會。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後，玩家下次連線就生效。
 [*] [b]不包含[/b]：空白身分證這類寫了就不能再改的東西照原版。
 [/list]
 [h3]對講機掛在身上時改的頻道，重新登入後變回原樣[/h3]
@@ -222,13 +230,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]修正後[/b]：拿在手上、掛著或背著都一樣，改完就存在伺服器。重新登入、伺服器重新啟動都還在。
 [*] [b]以前改好又不見的[/b]：要再新增一次。
 [*] [b]同名的頻道[/b]：拿在手上新增一個和現有頻道同名的，以前重新登入後會不見，現在會留著。
-[*] [b]誰要更新[/b]：伺服器和要改頻道的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家和原版相同。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後，玩家下次連線就生效。
 [*] [b]不包含[/b]：放在地上和裝在車上的收音機照原版。掛著時轉到哪個頻道、音量、開關也照原版。
 [/list]
 === 🧰 多人遊戲：門窗上的床單
 [h3]拆掉玻璃門上拉著的床單，光線和視線還是被擋住[/h3]
 [list]
-[*] [b]症狀[/b]：玻璃門掛了床單又拉上，之後把床單拆掉，光還是照不進來，沒開燈的房間一片黑，也看不到門外的殭屍和人。拆的人和旁邊的人都一樣，要等附近有人開關門或拉窗簾才恢復。單人遊戲沒有這個問題。
+[*] [b]症狀[/b]：玻璃門掛了床單又拉上，之後把床單拆掉，光還是照不進來，沒開燈的房間一片黑，也看不到門外的殭屍和人。拆的人和旁邊的人都一樣，多半要等附近有人開關門或拉窗簾才恢復。單人遊戲沒有這個問題。
 [*] [b]修正後[/b]：拆掉之後約半秒內就恢復。看得穿的金屬柵門也一樣。
 [*] [b]誰要更新[/b]：伺服器更新並重新啟動後，玩家下次連線就生效。
 [*] [b]照舊的情況[/b]：拆床單時，記錄檔還是會多一段原版的錯誤（Error with packet of type: ObjectChange），不影響遊戲。
@@ -320,7 +328,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]症狀[/b]：漆的人和旁邊的人當場都看不到顏色，要走遠再回來或重新登入才出現。
 [*] [b]修正後[/b]：漆完當場就看得到，旁邊的人也看得到。適用箱子、櫃台、層架、桌子、椅子。
-[*] [b]伺服器和玩家都要更新[/b]：只有伺服器更新時，玩家當場還是看不到顏色，不會出錯。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後，玩家下次連線就生效。
 [*] [b]照舊的情況[/b]：正在登入的人，可能要走遠再回來才看得到登入途中漆的顏色。
 [*] [b]服主想關掉這一項[/b]：在伺服器的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b]（資料夾不存在就自己建），重新啟動伺服器。關掉後和原版一樣。刪掉檔案再重新啟動就恢復。
 [/list]
@@ -487,6 +495,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]牽繩、拴樹、裝拖車、手餵[/td][td]伺服器[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]撿蛋[/td][td]伺服器[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]放雞進滿的雞舍[/td][td]伺服器、單人[/td][td]MDFX_HutchFullGuard[/td][/tr]
+[tr][td]抱著動物時拿雞舍裡的雞[/td][td]玩家、單人[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
@@ -588,6 +597,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_PaintDoorFence is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]：遊戲改版了，這一項先停用，等重新測過。
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]：出錯停用，門和柵欄變回木頭色，重開遊戲會再試。請把記錄檔回報給我。
+[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]：修正第一次生效，拿掉了重複的那次放下。
+[*] [b]MDFX_HutchGrabOnce is turned off by …[/b]：你放了停用檔，這一項照原版。
+[*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
 [*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]：修正第一次生效。拆掉門上的床單後，補算了看出去的畫面。
 [*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]：修正第一次生效。床單掛上後，後面排好的動作繼續做。
 [*] [b]MDFX_RemoveSheetQueue: kept the action queue …[/b]：修正第一次生效。床單拆掉後，後面排好的動作繼續做。

@@ -65,6 +65,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: the chicken stays in your hands, and a message above your character says the hutch is full. Put it back on the ground, or try again when there is room. In multiplayer, any actions you had queued after it are cancelled, so queue them again. With a free place, everything works as in vanilla.
 [*] [b]Can't be restored[/b]: chickens that disappeared before the update.
 [/list]
+[h3]Grabbing a chicken from a hen house while you carry an animal only drops the one in your hands[/h3]
+[list]
+[*] [b]Symptom[/b]: you carry an animal in both hands, right-click a chicken under Coop Roosting and pick "Grab". You put down what you carry, but you don't pick up the chicken, so you have to click again. Carrying an animal corpse or a generator does the same. In singleplayer, so does a weapon held in both hands.
+[*] [b]After the fix[/b]: you put down what you carry and then pick up the chicken, with one click.
+[*] [b]Unchanged[/b]: with a different item in each hand, both are still put away. Moving or cancelling partway works as in vanilla.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
+[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt[/b] (create the folders if they don't exist) and restart the game.
+[/list]
 [h3]Animals can't be unloaded while the back of the trailer is over water[/h3]
 [list]
 [*] [b]After the fix[/b]: animals can't be placed on water, so the tile behind the trailer is checked before you unload or grab one. If it is water, the animals stay in the trailer and "The door is blocked. (Water)" appears above your head.
@@ -137,7 +145,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*] [b]Symptom[/b]: on a multiplayer server, when someone parks a vehicle on or beside crops, the server lags and players may see "Server is too busy" for as long as the vehicle stays there.
 [*] [b]After the fix[/b]: crops that are already trampled are no longer reported to the server over and over, and the trampling sound stops repeating. Crops not trampled yet work as in vanilla.
-[*] [b]Players who haven't updated the mod[/b]: they still send repeat reports, and the server skips the rest of the handling.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Difference from vanilla[/b]: if a vehicle tramples a crop while someone is watering it and stays on it, the water level isn't wiped. The same goes for crop values an admin changed in the debug menu.
 [*] [b]Other mods[/b]: repeat reports no longer reach them. For example, a safehouse mod no longer logs a denial or sends a notice for them.
 [/list]
@@ -213,7 +221,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]How to lock[/b]: press the padlock, then Ok. Cancel, closing the window or walking away doesn't count, and the padlock goes back to how it was.
 [*] [b]Who can unlock[/b]: only the account that locked it.
 [*] [b]Notebooks locked before the update[/b]: lock them once more.
-[*] [b]Who needs to update[/b]: the server and the players who want to lock notebooks. The server also needs a restart. Players who haven't updated can still read locked notebooks, but their own locks aren't kept. With a controller, opening one triggers a vanilla error that the update removes.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Not included[/b]: items that can't be edited once written, such as blank ID cards, follow vanilla.
 [/list]
 [h3]Presets changed on a walkie talkie you carry are back to the old ones after relogging[/h3]
@@ -222,13 +230,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]After the fix[/b]: in your hand, on your belt or on your back, changes are saved on the server right away. They stay through relogging and server restarts.
 [*] [b]Presets lost before the update[/b]: add them once more.
 [*] [b]Presets with the same name[/b]: with the radio in your hand, a new preset sharing the name of an existing one used to be gone after relogging. Now it stays.
-[*] [b]Who needs to update[/b]: the server and the players who want to change presets. The server also needs a restart. Players who haven't updated get vanilla behavior.
+[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Not included[/b]: radios on the ground and in vehicles follow vanilla. So do the tuned channel, volume and power of a radio you aren't holding.
 [/list]
 === 🧰 Multiplayer: sheets on doors and windows
 [h3]A glass door still blocks light and sight after its closed sheet is taken down[/h3]
 [list]
-[*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, until someone nearby opens a door or curtain. Singleplayer is fine.
+[*] [b]Symptom[/b]: a glass door has a sheet on it, drawn closed. Someone removes the sheet, but daylight still doesn't come in, a room with its lights off stays dark, and you can't see zombies or people outside. It's the same for the players next to you, usually until someone nearby opens a door or curtain. Singleplayer is fine.
 [*] [b]After the fix[/b]: light and sight are back within about half a second. Metal gates you can see through work the same way.
 [*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*] [b]Unchanged[/b]: the game still writes a vanilla error to your log when a sheet is removed (Error with packet of type: ObjectChange). It does no harm.
@@ -320,7 +328,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [list]
 [*][b]Symptom[/b]: neither you nor the players next to you see the colour. It appears after you go far away and come back, or rejoin.
 [*][b]After the fix[/b]: the colour shows as soon as you finish painting, for everyone nearby. Works for crates, counters, shelves, tables and chairs.
-[*][b]Server and players both need the update[/b]: if only the server has it, players still don't see the colour right away, and nothing breaks.
+[*][b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
 [*][b]Unchanged[/b]: a player who is still joining may have to go far away and come back to see something painted during that time.
 [*][b]Turning this fix off on a server[/b]: in the server's Zomboid folder, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_PaintSync_off.txt[/b] (create the folders if they don't exist) and restart the server. Painting then works as in vanilla. Delete the file and restart to turn it back on.
 [/list]
@@ -487,6 +495,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Leashing, tying, trailer, hand-feeding[/td][td]Server[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]Chicken into a full hen house[/td][td]Server, SP[/td][td]MDFX_HutchFullGuard[/td][/tr]
+[tr][td]Grabbing a chicken while carrying an animal[/td][td]Players, SP[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
@@ -588,6 +597,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_PaintDoorFence is turned off by …[/b]: you turned this fix off, so painting looks as in vanilla.
 [*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]: the game was updated, and this fix stays off until it has been tested again.
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]: doors and fences look like bare wood again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]: the fix acted for the first time and removed the repeated drop.
+[*] [b]MDFX_HutchGrabOnce is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
+[*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
 [*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]: the fix acted for the first time. It redrew what you see through a door after its sheet came off.
 [*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a sheet carried on.
 [*] [b]MDFX_RemoveSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a removed sheet carried on.
