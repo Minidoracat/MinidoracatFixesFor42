@@ -1915,7 +1915,7 @@ local function runSuite(srcs, quiet)
     local filename0 = getFilenameOfClosure
     getFilenameOfClosure = function(fn) return fn == ModTest.Run and filename0(Vehicles.InstallTest.Default) or filename0(fn) end
     cause("零件表指到同檔的其他函式", "cause unknown", { test = "ModTest.Run", items = { { type = "Base.Jack" } } }, { veh = { engineRunning = true } })
-    cause("拆零件用裝零件的 test", "cause unknown", { test = "Vehicles.InstallTest.Default", requireInstalled = "Axle" }, { veh = { engineRunning = true } })
+    cause("拆零件用裝零件的 test", "cause unknown", { test = "Vehicles.InstallTest.Default", items = { { type = "Base.Jack" } } }, { veh = { engineRunning = true } })
     getFilenameOfClosure = function(fn)
         return fn == Vehicles.UninstallTest.Default and "C:\\PZ\\media\\lua\\server\\Farming\\SFarmingSystem.lua" or filename0(fn)
     end
