@@ -5,6 +5,8 @@ MDFX_FertilizeGuard — 沒有肥料可用時，施肥游標不亮、點了不�
 【缺陷】（行號為 42.23.0 原版 Lua）
 施肥游標只要身上有堆肥就亮（client/Farming/ISUI/ISFarmingMenu.lua:1368），點下去卻只會去拿化肥（:1408-1410）。
 化肥用完、身上只剩堆肥時拿不到，就把手上那件（或 nil）排進去（:1412）。手上是空的時，動作在 `start`、`update` 每幀拋錯。
+袋子還沒拿到手上就連點幾株時，每點一次都再排一次「拿到手上」。袋子在前一株用完後，多排的那次找不到袋子，
+後面整列都會被取消（ISEquipWeaponAction.lua:5-12、ISTimedActionQueue.lua:134-146）。施肥與堆肥兩個選項都是。
 
 【後果】
 游標顯示可以施、點了沒反應，點一次玩家電腦噴約 500 個錯誤。手上是鏟子時鏟子會被當成肥料用掉。
@@ -12,7 +14,8 @@ MDFX_FertilizeGuard — 沒有肥料可用時，施肥游標不亮、點了不�
 【本補丁】
 - 游標與點下去的那兩支（右鍵選單的第一株、之後用游標點的）：身上有化肥，或手上那件本身就是肥料或堆肥，才照原版；否則游標不亮、不排動作。
   堆肥照舊用原版的「堆肥」選項。
-- 先排好幾株、輪到時已經沒有肥料的：不做倒肥料的動作，立刻接下一個。
+- 先排好幾株、輪到時已經沒有肥料的：不做倒肥料的動作、不送給伺服器，立刻接下一個。
+- 前面已經排著把同一袋拿到手上，就不再排第二次（袋子已在手上時，原版的第二次本來就什麼都不做）。
 
 【零行為差異】
 拿得到肥料時完全照原版。
@@ -21,7 +24,7 @@ MDFX_FertilizeGuard — 沒有肥料可用時，施肥游標不亮、點了不�
 只做前置判斷，不包 pcall。
 
 【安裝機制】
-檔案載入時包（原版 client 檔先於所有 MOD 執行），marker 存 wrapper 本身，重複載入不再包。選單那三支只包原版自己的
+檔案載入時包（原版 client 檔先於所有 MOD 執行），marker 存 wrapper 本身，重複載入不再包。選單那五支只包原版自己的
 （getFilenameOfClosure 指向原版 ISFarmingMenu.lua、路徑不含 /mods/）：別的 MOD 換掉時可能自己加了肥料，不替它判斷。
 
 【退場條件】
@@ -52,6 +55,7 @@ elseif action[NAME] ~= action.start then
     local start = action.start
     action.start = function(self)
         if self.item and not MDFX_Guard.isFertilizer(self.item) then
+            self.action:setCustomRemoteTimedActionSync(true) -- 不送給伺服器：沒裝本 MOD 的伺服器會把空沙袋當肥料用掉
             self:forceComplete()
             return
         end
@@ -61,12 +65,27 @@ elseif action[NAME] ~= action.start then
 end
 
 if type(menu) == "table" and menu[NAME] ~= nil and menu[NAME] == menu.onFertilize then return end
-if not (fromVanilla("isFertilizeValid") and fromVanilla("onFertilizeSquareSelected") and fromVanilla("onFertilize")) then
+if not (fromVanilla("isFertilizeValid") and fromVanilla("onFertilizeSquareSelected") and fromVanilla("onFertilize")
+    and fromVanilla("onCompostSquareSelected") and fromVanilla("onCompost")) then
     MDFX_Guard.warnOnce(NAME .. ":menu", NAME .. " NOT installed on the farming menu: ISFarmingMenu is missing or replaced by another mod. See docs/fixes.md " .. NAME)
     return
 end
 
+-- 排一株；前面已經排著把同一袋拿到手上時，拿掉這次又排的搬進背包與拿到手上
+local function queueOnce(player, run)
+    local list, bag = ISTimedActionQueue.getTimedActionQueue(player).queue, nil
+    local before = #list
+    for i = 1, before do
+        if list[i].Type == "ISEquipWeaponAction" and list[i].primary then bag = list[i].item end
+    end
+    run()
+    for i = #list, before + 1, -1 do
+        if bag and list[i].item == bag and list[i].Type ~= "ISFertilizeAction" then table.remove(list, i) end
+    end
+end
+
 local isValid, onSquare, onFertilize = menu.isFertilizeValid, menu.onFertilizeSquareSelected, menu.onFertilize
+local onCompostSquare, onCompost = menu.onCompostSquareSelected, menu.onCompost
 
 menu.isFertilizeValid = function(self)
     if not isValid(self) then return false end
@@ -76,11 +95,21 @@ end
 
 menu.onFertilizeSquareSelected = function(self)
     local player = menu.cursor.character
-    if canFertilize(player, player:getPrimaryHandItem()) then onSquare(self) end
+    if canFertilize(player, player:getPrimaryHandItem()) then queueOnce(player, function() onSquare(self) end) end
+end
+
+menu.onCompostSquareSelected = function(self)
+    queueOnce(menu.cursor.character, function() onCompostSquare(self) end)
 end
 
 -- 選單帶的是打開選單那一刻手上的東西，照原版核對那一件
 menu.onFertilize = function(worldobjects, handItem, plant, sq, player)
-    if canFertilize(player, handItem) then onFertilize(worldobjects, handItem, plant, sq, player) end
+    if canFertilize(player, handItem) then
+        queueOnce(player, function() onFertilize(worldobjects, handItem, plant, sq, player) end)
+    end
+end
+
+menu.onCompost = function(worldobjects, handItem, plant, sq, player)
+    queueOnce(player, function() onCompost(worldobjects, handItem, plant, sq, player) end)
 end
 menu[NAME] = menu.onFertilize

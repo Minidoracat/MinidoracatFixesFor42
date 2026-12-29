@@ -3,7 +3,8 @@
 --
 -- 照載本機遊戲的原版 ISFertilizeAction.lua 與 ISFarmingMenu.lua；背包、作物、裝備與佇列是假的。
 -- 驗證：對照組重現缺陷（nil 拋錯、空沙袋與鏟子被當肥料用掉、游標亮著卻排進 nil）；沒有肥料的不施不扣回 true；
--- 有肥料時和原版逐項相同；游標與點下去的條件；輪到時沒肥料的立刻接下一個；安裝端別與別的 MOD 換過的選單。
+-- 有肥料時和原版逐項相同；游標與點下去的條件；輪到時沒肥料的立刻接下一個、不送給伺服器；連點時同一袋只排一次「拿到手上」
+-- （用原版的 ISTimedActionQueue 與 ISEquipWeaponAction:isValid 跑完整列）；安裝端別與別的 MOD 換過的選單。
 
 local S = dofile("scripts/_stub.lua")
 
@@ -12,6 +13,8 @@ local MENU_FILE = "D:\\PZ\\media\\lua\\client\\Farming\\ISUI\\ISFarmingMenu.lua"
 local SOURCES = {
     action = S.vanilla("shared/Farming/TimedActions/ISFertilizeAction.lua"),
     menu = S.vanilla("client/Farming/ISUI/ISFarmingMenu.lua"),
+    queue = S.vanilla("client/TimedActions/ISTimedActionQueue.lua"),
+    equip = S.vanilla("shared/TimedActions/ISEquipWeaponAction.lua"),
     guard = S.readFile(S.GUARD),
     server = S.readFile(S.SERVER_FIXES .. "MDFX_FertilizeGuardServer.lua"),
     client = S.readFile(CLIENT_FIX),
@@ -23,6 +26,7 @@ local function runSuite(srcs, check)
     -- tag：FERT／COMP／nil。放進背包時 container 才有值
     local function newItem(kind, tag, uses)
         local it = { kind = kind, tag = tag, uses = uses or 1 }
+        function it:getID() return self end
         function it:getType() return self.kind end
         function it:getFullType() return "Base." .. self.kind end
         function it:getContainer() return self.container end
@@ -43,7 +47,8 @@ local function runSuite(srcs, check)
     end
 
     local function newPlayer(...)
-        local p = { queue = {} }
+        local p = {}
+        p.queue = ISTimedActionQueue.getTimedActionQueue(p).queue
         local inv = { items = { ... } }
         for _, it in ipairs(inv.items) do it.container = inv end
         local function find(test)
@@ -53,6 +58,7 @@ local function runSuite(srcs, check)
         function inv:containsTypeRecurse(kind) return find(function(it) return it.kind == kind end) ~= nil end
         function inv:containsTagRecurse(tag) return find(function(it) return it.tag == tag end) ~= nil end
         function inv:first(kind) return find(function(it) return it.kind == kind end) end
+        function inv:getItemWithID(id) return find(function(it) return it == id end) end
         function inv:Find() return nil end
         function inv:setDrawDirty() end
         p.inv = inv
@@ -86,6 +92,11 @@ local function runSuite(srcs, check)
             return cls
         end
         function ISBaseTimedAction.new(self, character) return setmetatable({ character = character }, self) end
+        function ISBaseTimedAction:begin() self.action = { setCustomRemoteTimedActionSync = function(_, on) self.unsent = on end } end
+        function ISBaseTimedAction:isValidStart() return true end
+        function ISBaseTimedAction:start() end
+        function ISBaseTimedAction:isStarted() return self.started end
+        function ISBaseTimedAction:forceCancel() end
         function ISBaseTimedAction:forceComplete() self.completed = true end
         function ISBaseTimedAction:setActionAnim() W.starts = W.starts + 1 end
         function ISBaseTimedAction:setAnimVariable() end
@@ -94,11 +105,26 @@ local function runSuite(srcs, check)
             return { fertilize = function(_, args) W.fertilized[#W.fertilized + 1] = x .. (args.compost and "compost" or "fertilizer") end }
         end } }
         CFarmingSystem = { instance = { getLuaObjectOnSquare = function(_, sq) return sq.plant end } }
-        ISTimedActionQueue = { add = function(a) a.character.queue[#a.character.queue + 1] = a end }
+        table.wipe = function(t) for k in pairs(t) do t[k] = nil end end
+        DebugType = { Action = { warn = function() W.bugged = true end } }
+        ISBaseObject = ISBaseTimedAction
+        for _, name in ipairs({ "ClimbThroughWindow", "ClimbOverFence", "ClimbOverWall", "Climb", "ClimbDown", "CloseWindow", "OpenWindow", "ForceOpen" }) do
+            _G[name .. "State"] = { instance = function() return name end }
+        end
+        assert(load(srcs.queue, "=ISTimedActionQueue.lua"))()
+        assert(load(srcs.equip, "=ISEquipWeaponAction.lua"))()
+        ISEquipWeaponAction.new = function(self, character, item, _, primary)
+            local o = ISBaseTimedAction.new(self, character)
+            o.item, o.primary = item, primary
+            return o
+        end
+        ISEquipWeaponAction.start = function() end
+        ISEquipWeaponAction.complete = function(self) self.character.primary = self.item end
         ISWorldObjectContextMenu = { equip = function(player, hand, kind) -- ISWorldObjectContextMenu.lua:2454-2482 的字串分支
             if not hand or hand.kind ~= kind then
                 hand = player.inv:first(kind)
-                if hand then W.equips = (W.equips or 0) + 1 end
+                if hand and hand.packed then ISTimedActionQueue.add(setmetatable({ Type = "ISInventoryTransferAction", character = player, item = hand }, { __index = ISBaseTimedAction })) end
+                if hand then ISTimedActionQueue.add(ISEquipWeaponAction:new(player, hand, 50, true)) end
             end
             return hand
         end }
@@ -175,14 +201,21 @@ local function runSuite(srcs, check)
         setup({ side = side })
         local bag = newItem("Fertilizer", "FERT", 1)
         p = newPlayer(bag)
-        local results = {}
-        for x = 1, 3 do results[x] = select(2, complete(p, bag, x)) end
-        check("1 " .. side .. " 剩一份排三株：只施第一株，三個都回 true", #W.fertilized == 1 and results[1] and results[2] and results[3])
+        local done = 0
+        for x = 1, 3 do
+            local o, r = complete(p, bag, x)
+            if o and r == true then done = done + 1 end
+        end
+        check("1 " .. side .. " 剩一份排三株：只施第一株，三個都回 true", #W.fertilized == 1 and done == 3)
         setup({ side = side })
         local ground = newItem("Fertilizer", "FERT", 4)
-        ground.worldItem = {}
+        local index = 0
+        ground.worldItem = { getWorldObjectIndex = function() return index end }
         ok = complete(newPlayer(), ground)
         check("1 " .. side .. " 地上的肥料：照原版", ok and #W.fertilized == 1 and #S.prints == 0)
+        index = -1
+        ok = complete(newPlayer(), ground)
+        check("1 " .. side .. " 已經從地上移除、還留著參照的肥料：不施", ok and #W.fertilized == 1 and skipped() == 1)
     end
 
     -- 2 游標與點下去 ───────────────────────────────────────────────
@@ -193,11 +226,17 @@ local function runSuite(srcs, check)
         ISFarmingMenu.cursor = { character = pl, sq = { plant = { x = 1, y = 1, z = 0 } } }
         check("2 " .. name .. "：游標" .. (lit and "亮" or "不亮"), ISFarmingMenu:isFertilizeValid() == lit)
         ISFarmingMenu:onFertilizeSquareSelected()
-        check("2 " .. name .. "：點游標" .. (queued and "排一個" or "不排、不走過去"), #pl.queue == (queued and 1 or 0) and (W.walks or 0) == (queued and 1 or 0))
-        local viaCursor = pl.queue[1] and pl.queue[1].item
-        pl.queue, W.walks = {}, 0
+        local function sown()
+            local n, last = 0, nil
+            for _, a in ipairs(pl.queue) do if a.Type == "ISFertilizeAction" then n, last = n + 1, a.item end end
+            return n, last
+        end
+        local n, viaCursor = sown()
+        check("2 " .. name .. "：點游標" .. (queued and "排一個" or "不排、不走過去"), n == (queued and 1 or 0) and (queued or #pl.queue == 0) and (W.walks or 0) == (queued and 1 or 0))
+        table.wipe(pl.queue)
+        W.walks = 0
         ISFarmingMenu.onFertilize(nil, hand, { x = 1 }, {}, pl)
-        check("2 " .. name .. "：點選單" .. (queued and "排一個、開游標" or "不排、不開游標"), #pl.queue == (queued and 1 or 0) and (W.drag ~= nil) == queued)
+        check("2 " .. name .. "：點選單" .. (queued and "排一個、開游標" or "不排、不開游標"), sown() == (queued and 1 or 0) and (queued or #pl.queue == 0) and (W.drag ~= nil) == queued)
         return viaCursor, pl
     end
     local compost, fert, spade = newItem("CompostBag", "COMP", 4), newItem("Fertilizer", "FERT", 8), newItem("Shovel")
@@ -232,18 +271,94 @@ local function runSuite(srcs, check)
     for _, side in ipairs({ "client", "sp" }) do
         setup({ side = side })
         local a = ISFertilizeAction:new(newPlayer(), newItem("Fertilizer", "FERT"), {}, 100)
+        a:begin()
         a:start()
-        check("3 " .. side .. " 用完的化肥：不做動作、立刻做完", a.completed == true and W.starts == 0)
+        check("3 " .. side .. " 用完的化肥：不做動作、不送給伺服器、立刻做完", a.completed == true and a.unsent == true and W.starts == 0)
         local sack = newItem("EmptySandbag")
         a = ISFertilizeAction:new(newPlayer(sack), sack, {}, 100)
+        a:begin()
         a:start()
         check("3 " .. side .. " 空沙袋：不做動作、立刻做完", a.completed == true and W.starts == 0)
         local good = newItem("Fertilizer", "FERT", 3)
         a = ISFertilizeAction:new(newPlayer(good), good, {}, 100)
+        a:begin()
         a:start()
-        check("3 " .. side .. " 有肥料：照原版", a.completed == nil and W.starts == 1)
+        check("3 " .. side .. " 有肥料：照原版", a.completed == nil and a.unsent == nil and W.starts == 1)
         a = ISFertilizeAction:new(newPlayer(), nil, {}, 100)
+        a:begin()
         check("3 " .. side .. " 別的 MOD 排進 nil：照原版拋錯，不遮蔽", not pcall(a.start, a))
+    end
+
+    -- 袋子還沒拿到手上就連點 ──────────────────────────────────────
+    -- 四個入口：右鍵選單與游標，施肥與堆肥
+    local function click(pl, entry, x)
+        local sq = { plant = { x = x, y = 1, z = 0 } }
+        if entry == "onFertilize" or entry == "onCompost" then
+            ISFarmingMenu[entry](nil, pl.primary, sq.plant, sq, pl)
+        else
+            ISFarmingMenu.cursor = { character = pl, sq = sq }
+            ISFarmingMenu[entry](ISFarmingMenu)
+        end
+    end
+    local function types(pl)
+        local out = {}
+        for i, a in ipairs(pl.queue) do out[i] = a.Type end
+        return table.concat(out, " ")
+    end
+    -- 照 IsoGameCharacter.java:9190-9217 與 ISTimedActionQueue:tick 跑完整列：輪到時無效就整列清掉
+    local function play(pl)
+        local q = ISTimedActionQueue.getTimedActionQueue(pl)
+        for _ = 1, 50 do
+            local a = q.queue[1]
+            if not a then return end
+            if not a:isValid() then W.bugged = true q:resetQueue() return end
+            a:start()
+            if not a.completed then a:complete() end
+            q:onCompleted(a)
+        end
+        error("queue never ends")
+    end
+    local E, T, A = "ISEquipWeaponAction", "ISInventoryTransferAction", "ISFertilizeAction"
+    for _, kind in ipairs({ { "Fertilizer", "FERT", "onFertilize", "onFertilizeSquareSelected" }, { "CompostBag", "COMP", "onCompost", "onCompostSquareSelected" } }) do
+        for _, second in ipairs({ kind[3], kind[4] }) do
+            local function round(fix, uses, prepare)
+                setup({ side = "sp", fix = fix })
+                ISFertilizeAction.isValid = function() return true end
+                local item = newItem(kind[1], kind[2], uses)
+                local pl = newPlayer(item)
+                click(pl, kind[3], 1)
+                if prepare then prepare(pl, item) end
+                click(pl, second, 2)
+                click(pl, second, 3)
+                local queued = types(pl)
+                local after = setmetatable({ Type = "Other", character = pl, isValid = function() return true end }, { __index = ISBaseTimedAction })
+                after.complete = function() W.after = true end
+                ISTimedActionQueue.add(after)
+                play(pl)
+                return queued
+            end
+            local tag = "3 連點 " .. second .. "："
+            round(false, 1)
+            check(tag .. "原版剩一份時，後面排好的動作全部取消", #W.fertilized == 1 and W.bugged and not W.after)
+            local queued = round(nil, 1)
+            check(tag .. "剩一份時只施一株，後面的動作照做", #W.fertilized == 1 and not W.bugged and W.after == true and queued == E .. " " .. A .. " " .. A .. " " .. A, queued)
+            round(nil, 8)
+            check(tag .. "夠用時三株都施", #W.fertilized == 3 and not W.bugged and W.after == true)
+            queued = round(nil, 8, function(pl, item) ISTimedActionQueue.add(ISEquipWeaponAction:new(pl, newItem("Shovel"), 50, true)) end)
+            check(tag .. "中間排了改拿別的，照原版再拿一次", queued == E .. " " .. A .. " " .. E .. " " .. E .. " " .. A .. " " .. A, queued)
+            queued = round(nil, 8, function(pl, item)
+                table.wipe(pl.queue)
+                ISTimedActionQueue.add(ISEquipWeaponAction:new(pl, item, 50, false))
+            end)
+            check(tag .. "前面排的是拿到副手，照原版再拿一次", queued == E .. " " .. E .. " " .. A .. " " .. A, queued)
+            setup({ side = "sp" })
+            local item = newItem(kind[1], kind[2], 8)
+            item.packed = true
+            local pl = newPlayer(item)
+            click(pl, kind[3], 1)
+            click(pl, second, 2)
+            check(tag .. "袋子在背包裡，搬出來也只排一次", types(pl) == T .. " " .. E .. " " .. A .. " " .. A, types(pl))
+        end
     end
 
     -- 4 安裝 ───────────────────────────────────────────────────────
@@ -282,8 +397,9 @@ S.runMain(runSuite, SOURCES, {
     { name = "跳過時回 false（後面的會被取消）", file = V, from = "                return true\n", to = "                return false\n" },
     { name = "跳過不印", file = V, from = "MDFX_Guard.warnOnce(NAME .. \":skipped\", ", to = "(function() end)(1, " },
     { name = "單人不裝", file = V, from = "    solo = true,\n", to = "" },
-    { name = "不看還在不在", file = G, from = "if not item or (item:getContainer() == nil and item:getWorldItem() == nil) then", to = "if not item then" },
-    { name = "地上的肥料也當成用完", file = G, from = "(item:getContainer() == nil and item:getWorldItem() == nil)", to = "item:getContainer() == nil" },
+    { name = "不看還在不在", file = G, from = "if item:getContainer() == nil and (onGround == nil or onGround:getWorldObjectIndex() == -1) then return false end", to = "" },
+    { name = "地上的肥料也當成用完", file = G, from = " and (onGround == nil or onGround:getWorldObjectIndex() == -1)", to = "" },
+    { name = "地上那件已經移除也當成還在", file = G, from = " or onGround:getWorldObjectIndex() == -1", to = "" },
     { name = "不認化肥標籤", file = G, from = "item:hasTag(ItemTag.FERTILIZER) or ", to = "" },
     { name = "不認堆肥標籤", file = G, from = " or item:hasTag(ItemTag.COMPOST)", to = "" },
     { name = "不認化肥類型名", file = G, from = "kind == \"Fertilizer\" or ", to = "" },
@@ -291,9 +407,16 @@ S.runMain(runSuite, SOURCES, {
     { name = "多人客戶端也包 complete", file = G, from = "if type(isClient) ~= \"function\" or isClient() then return end", to = "" },
     { name = "游標不加條件", file = C, from = "    return canFertilize(player, player:getPrimaryHandItem())\n", to = "    return true\n" },
     { name = "游標不先問原版", file = C, from = "    if not isValid(self) then return false end\n", to = "" },
-    { name = "點游標不加條件", file = C, from = "if canFertilize(player, player:getPrimaryHandItem()) then onSquare(self) end", to = "onSquare(self)" },
-    { name = "點選單不加條件", file = C, from = "if canFertilize(player, handItem) then onFertilize", to = "if true then onFertilize" },
-    { name = "點選單看現在手上的", file = C, from = "if canFertilize(player, handItem) then onFertilize", to = "if canFertilize(player, player:getPrimaryHandItem()) then onFertilize" },
+    { name = "點游標不加條件", file = C, from = "if canFertilize(player, player:getPrimaryHandItem()) then queueOnce", to = "if true then queueOnce" },
+    { name = "點選單不加條件", file = C, from = "if canFertilize(player, handItem) then", to = "if true then" },
+    { name = "點選單看現在手上的", file = C, from = "if canFertilize(player, handItem) then", to = "if canFertilize(player, player:getPrimaryHandItem()) then" },
+    { name = "重複的照樣排", file = C, from = "if bag and list[i].item == bag", to = "if false" },
+    { name = "搬出背包照樣重複排", file = C, from = "list[i].Type ~= \"ISFertilizeAction\"", to = "list[i].Type == \"ISEquipWeaponAction\"" },
+    { name = "不管後來改拿別的", file = C, from = "then bag = list[i].item end", to = "then bag = bag or list[i].item end" },
+    { name = "拿到副手也算", file = C, from = " and list[i].primary then", to = " then" },
+    { name = "堆肥游標不處理重複", file = C, from = "queueOnce(menu.cursor.character, function() onCompostSquare(self) end)", to = "onCompostSquare(self)" },
+    { name = "堆肥選單不處理重複", file = C, from = "queueOnce(player, function() onCompost(worldobjects, handItem, plant, sq, player) end)", to = "onCompost(worldobjects, handItem, plant, sq, player)" },
+    { name = "略過的照樣送給伺服器", file = C, from = "            self.action:setCustomRemoteTimedActionSync(true)", to = "           " },
     { name = "不看身上的化肥", file = C, from = "player:getInventory():containsTypeRecurse(\"Fertilizer\") or ", to = "" },
     { name = "不看手上那件", file = C, from = " or MDFX_Guard.isFertilizer(handItem)", to = "" },
     { name = "沒肥料也做動作", file = C, from = "            self:forceComplete()\n            return\n", to = "" },

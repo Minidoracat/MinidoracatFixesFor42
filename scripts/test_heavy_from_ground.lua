@@ -241,7 +241,17 @@ local function runSuite(srcs, check)
         check("1 " .. name .. "：第二次成功不再印", #S.prints == 1 and p.primary == ore)
     end
 
-    -- 2 拒絕：什麼都不動 ───────────────────────────────────────────
+    for _, sp in ipairs({ false, true }) do
+        setup({ sp = sp, before = function() ISTransferAction.transferItem = function() end end })
+        p = newPlayer(W.home)
+        old, ore = hold(p, newItem("Base.CopperOre")), put(newItem(), W.near, sp)
+        local before, ret = dump(), nil
+        ok, ret = run(ISEquipHeavyItem:new(p, ore))
+        check("1 別的 MOD 讓 transferItem 不搬：不交給原函式、逐項不變、印一行" .. (sp and "（單人）" or "（伺服器）"),
+            ok and ret == false and W.original == 0 and dump() == before and #S.prints == 1 and S.printed("ISTransferAction did not move it"), dump())
+    end
+
+    -- 2 拒絕：這個動作什麼都不動 ───────────────────────────────────
     -- change(p, ore, action) 在動作建立之後、完成之前動手；回傳別的動作就改用那個
     local function refused(name, why, change, opts)
         for _, sp in ipairs({ false, true }) do
@@ -375,6 +385,15 @@ local function runSuite(srcs, check)
         p = newPlayer(W.home)
         run(ISEquipHeavyItem:new(p, ore))
         check("5 後載 MOD 換掉 complete：復查後照樣先從地上撿起、再交給他" .. (sp and "（單人）" or "（伺服器）"), other == 1 and ore.container == p.inv and count(ore) == 1)
+        setup({ sp = sp })
+        local inner = ISEquipHeavyItem.complete
+        ISEquipHeavyItem.complete = function(self) return inner(self) end
+        for _, fn in ipairs(W.init) do fn() end
+        ore = put(newItem(), W.near, sp)
+        p = newPlayer(W.home)
+        ok = run(ISEquipHeavyItem:new(p, ore))
+        check("5 後載 MOD 包住 complete（守衛變兩層）：照樣拿到手上" .. (sp and "（單人）" or "（伺服器）"),
+            ok and ISEquipHeavyItem.complete ~= inner and p.primary == ore and count(ore) == 1 and S.printCount("did not equip") == 0)
     end
     setup({ before = function() ISEquipHeavyItem.complete = nil end })
     check("5 形狀不符：不包、印 NOT installed", S.printCount("NOT installed") == 1 and rawget(ISEquipHeavyItem, "complete") == nil)
@@ -403,6 +422,8 @@ S.runMain(runSuite, SOURCES, {
     { name = "只看最近的容器", file = F, from = "item:getOutermostContainer() or container", to = "container" },
     { name = "拒絕時回 true", file = F, from = "    return false\nend\n\n-- 認最外層", to = "    return true\nend\n\n-- 認最外層" },
     { name = "不搬就交給原函式", file = F, from = "ISTransferAction:transferItem(character, item, container or ItemContainer.new(\"floor\", square, nil), inventory, nil)", to = "" },
+    { name = "兩層時裡面那層又當成在地上", file = F, from = "self.mdfxGround = nil", to = "self.other = nil" },
+    { name = "不確認有沒有搬進背包", file = F, from = "if item:getContainer() ~= inventory then", to = "if false then" },
     { name = "搬完不交給原函式", file = F, from = "vanilla does not.\")\n                return originals.complete(self)", to = "vanilla does not.\")\n                return true" },
     { name = "成功不印", file = F, from = "say(\"moved\", ", to = "(function() end)(\"moved\", " },
     { name = "拒絕不印", file = F, from = "say(why, ", to = "(function() end)(why, " },

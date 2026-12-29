@@ -5500,7 +5500,26 @@ end
         "depends": [
             SameBody(r"\nISFarmingMenu\.onFertilize = function\(worldobjects, handItem, plant, sq, playerObj\)", "26a5cbaa69c2"),
             SameBody(r"\nfunction ISFarmingMenu:isFertilizeValid\(\)", "8c6886aaa81f"),
+            SameBody(r"\nISFarmingMenu\.onCompost = function\(worldobjects, handItem, plant, sq, playerObj\)", "0a5840f4e433"),
+            SameBody(r"\nfunction ISFarmingMenu:onCompostSquareSelected\(\)", "1f81e7827db1"),
         ],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（缺陷：排著的裝備動作輪到時找不到那件就無效）",
+        "file": "media/lua/shared/TimedActions/ISEquipWeaponAction.lua",
+        "crash": [SameBody(r"\nfunction ISEquipWeaponAction:isValid\(\)", "b54d3ba63778")],
+        "depends": [LuaShape("o.primary = primary;")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：佇列放在 queue 欄，輪到的動作無效就整列清掉）",
+        "file": "media/lua/client/TimedActions/ISTimedActionQueue.lua",
+        "crash": [SameBody(r"\nfunction ISTimedActionQueue:tick\(\)", "11474ee2d763")],
+        "depends": [SameBody(r"\nfunction ISTimedActionQueue:addToQueue \(action\)", "f3086633ed3f")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：動作可以設成不送給伺服器）",
+        "class": "zombie.characters.CharacterTimedActions.LuaTimedActionNew",
+        "depends": [r"public void setCustomRemoteTimedActionSync\(boolean\);"],
     },
     {
         "name": "MDFX_WearNoLocation（缺陷：拿空的部位去穿）",

@@ -32,7 +32,8 @@ local function runSuite(srcs, check)
         function p:setPrimaryHandItem(i) self.primary = i end
         function p:removeFromHands(i) if self.primary == i then self.primary = nil end end
         function p:setWornItem(location, i)
-            if location == nil then error("NullPointerException: itemBodyLocation") end
+            -- 引擎：Java 方法拋例外只寫進記錄檔，Lua 這邊照樣往下走（MethodCaller.java:34-49）
+            if location == nil then W.nowhere = (W.nowhere or 0) + 1 return end
             self.worn[location] = i
         end
         function p:getWornItem(location) return location ~= nil and self.worn[location] or nil end
@@ -98,7 +99,9 @@ local function runSuite(srcs, check)
     setup({ fix = false })
     for i = 1, #nowhere do
         local item = newItem(nowhere[i][1], nowhere[i][2])
-        check("0 原版：" .. item.kind .. " 拋錯", not wear(newPlayer(item), item))
+        W.nowhere = nil
+        wear(newPlayer(item), item)
+        check("0 原版：" .. item.kind .. " 拿不存在的部位去穿（引擎記一筆錯誤）", W.nowhere == 1, tostring(W.nowhere))
     end
 
     for _, side in ipairs({ "server", "sp" }) do
@@ -110,7 +113,7 @@ local function runSuite(srcs, check)
                 local p = newPlayer(hand)
                 local before = state(p)
                 local ok, r = wear(p, item)
-                check("1 " .. side .. " " .. item.kind .. "（手上是 " .. hand.kind .. "）：回 true、手上與身上都不動", ok and r == true and state(p) == before, state(p))
+                check("1 " .. side .. " " .. item.kind .. "（手上是 " .. hand.kind .. "）：回 true、手上與身上都不動", ok and r == true and state(p) == before and not W.nowhere, state(p))
             end
             check("1 " .. side .. " " .. item.kind .. "：記一次、寫是哪種物品", #S.prints == 1 and S.printed("skipped Base." .. item.kind .. ",")
                 and S.printed("See docs/fixes.md MDFX_WearNoLocation") and not S.printed(".lua:"), S.prints[1])

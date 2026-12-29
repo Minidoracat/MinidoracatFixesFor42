@@ -14,7 +14,8 @@ MDFX_HeavyFromGround — 地上的重物可以直接搬到手上（多人伺服�
 【本補丁】
 包裝 `new` 和 `complete`。動作建立時記下「這件在地上」的世界物件；完成時確認它還是同一個、還在格子上、玩家構得到，
 就先用原版自己的 `transferItem` 從地上搬進主背包，再交給原函式做完（放下手上的重物、拿到雙手、同步）。
-以下情況回 false、什麼都不動（手上的東西也不放下），照原版被伺服器拒絕的動作處理：
+搬完會確認真的進了主背包才交給原函式（別的 MOD 可能讓 `transferItem` 不搬）。
+以下情況回 false，這個動作什麼都不動（介面在它前面另排的「放下手上那件」早就做完，不倒回去），照原版被伺服器拒絕的動作處理：
 - 那件已經被別人拿走、移到別的地方，或已經在別的玩家身上（兩個人同時搬同一件）。
 - 不是引擎認定的重物、玩家在車上、隔著牆或隔太遠，或在不准拿東西的安全屋裡。判斷用的是物品欄「地面」那一欄自己的規則
   （ISInventoryPage.lua:1676-1688）。
@@ -85,6 +86,11 @@ MDFX_Guard.wrap({
                 end
                 if inventory:containsID(item:getID()) then return refuse(self, "the player already has an item with the same id") end
                 ISTransferAction:transferItem(character, item, container or ItemContainer.new("floor", square, nil), inventory, nil)
+                if item:getContainer() ~= inventory then
+                    say("stuck", "could not pick " .. item:getFullType() .. " up from the ground, ISTransferAction did not move it. It was not equipped.")
+                    return false
+                end
+                self.mdfxGround = nil -- 別的 MOD 包過 complete 時裡面還有一層本補丁，那一層照背包裡的物品處理
                 say("moved", "picked " .. item:getFullType() .. " up from the ground before equipping it, vanilla does not.")
                 return originals.complete(self)
             end,
