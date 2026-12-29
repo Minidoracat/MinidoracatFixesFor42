@@ -36,6 +36,11 @@ local function runSuite(srcs, check)
         function it:getPourType() return nil end
         function it:getEquipSound() return nil end
         function it:IsInventoryContainer() return false end
+        function it:getName() return self.kind end
+        function it:isRequiresEquippedBothHands() return false end
+        function it:canBeActivated() return false end
+        function it:getCurrentUsesFloat() return 1 end
+        function it:isForceDropHeavyItem() return false end
         function it:setJobType() end
         function it:setJobDelta() end
         function it:UseAndSync()
@@ -68,6 +73,13 @@ local function runSuite(srcs, check)
         p.inv, inv.owner = inv, p
         function p:getInventory() return inv end
         function p:getPrimaryHandItem() return self.primary end
+        function p:getSecondaryHandItem() return self.secondary end
+        function p:setPrimaryHandItem(it) self.primary = it end
+        function p:setSecondaryHandItem(it) self.secondary = it end
+        function p:getClothingItem_Back() return nil end
+        function p:isEquippedClothing() return false end
+        function p:getCurrentSquare() return nil end
+        function p:reportEvent() end
         function p:getPlayerNum() return 0 end
         function p:getPerkLevel() return 3 end
         function p:playSound() return 0 end
@@ -81,7 +93,7 @@ local function runSuite(srcs, check)
         S.reset({ server = side == "server" })
         MDFX_Guard = nil
         assert(load(srcs.guard, "=MDFX_Guard.lua"))()
-        W = { init = {}, plants = {}, fertilized = {}, skipped = {}, starts = 0, equips = 0 }
+        W = { init = {}, plants = {}, fertilized = {}, unsent = {}, starts = 0, equips = 0 }
         isClient = function() return side == "client" end
         Events = setmetatable({ OnInitGlobalModData = { Add = function(fn) W.init[#W.init + 1] = fn end } },
             { __index = function() return { Add = function() end } end })
@@ -96,7 +108,11 @@ local function runSuite(srcs, check)
             return cls
         end
         function ISBaseTimedAction.new(self, character) return setmetatable({ character = character }, self) end
-        function ISBaseTimedAction:begin() self.action = { setCustomRemoteTimedActionSync = function(_, on) self.unsent = on end } end
+        function ISBaseTimedAction:begin()
+            self.action = { setCustomRemoteTimedActionSync = function(_, on) self.unsent = on end }
+            if W.live and self:isValid() then W.startNow(self) end -- 引擎當下就開始（IsoGameCharacter.java:5471-5476）
+        end
+        function ISBaseTimedAction:waitToStart() return false end
         function ISBaseTimedAction:isValidStart() return true end
         function ISBaseTimedAction:start() end
         function ISBaseTimedAction:isStarted() return self.started end
@@ -124,8 +140,10 @@ local function runSuite(srcs, check)
             o.item, o.primary = item, primary
             return o
         end
-        ISEquipWeaponAction.start = function() W.equips = W.equips + 1 end
-        ISEquipWeaponAction.complete = function(self) self.character[self.primary and "primary" or "secondary"] = self.item end
+        local equipStart = ISEquipWeaponAction.start
+        ISEquipWeaponAction.start = function(self) W.equips = W.equips + 1 return equipStart(self) end
+        sendEquip = function() end
+        getPlayerInventory = function() return { refreshBackpacks = function() end } end
         ISWorldObjectContextMenu = { equip = function(player, hand, kind) -- ISWorldObjectContextMenu.lua:2454-2482 的字串分支
             if not hand or hand.kind ~= kind then
                 hand = player.inv:first(kind)
@@ -332,91 +350,113 @@ local function runSuite(srcs, check)
         for i, a in ipairs(pl.queue) do out[i] = a.Type end
         return table.concat(out, " ")
     end
-    -- 照 IsoGameCharacter.java:9190-9217 與 ISTimedActionQueue:tick 跑完整列：輪到時無效就整列清掉；單人不管是不是提早做完都會呼叫 complete
+    -- 照 IsoGameCharacter.java:9190-9217 與 ISTimedActionQueue:tick 跑完整列：輪到時無效就整列清掉。
+    -- 單人先 perform（下一個動作當場開始）才 complete；多人是伺服器先 complete，客戶端才 perform
     local function play(pl)
         local q = ISTimedActionQueue.getTimedActionQueue(pl)
-        for _ = 1, 50 do
+        local function call(a, name, fn)
+            local ok, err = pcall(fn, a)
+            if not ok then W.bugged = name .. ": " .. tostring(err) end
+        end
+        for _ = 1, 80 do
             local a = q.queue[1]
-            if not a then return end
-            if not a:isValid() then W.bugged = true q:resetQueue() return end
-            a:start()
-            if a.completed then W.skipped[#W.skipped + 1] = a.Type .. (a.unsent and "" or "!") end
-            a:perform()
-            a:complete()
+            if W.bugged or not a then return q:resetQueue() end
+            if not a:isValid() then W.bugged = true
+            else
+                if not a.started then W.startNow(a) end
+                if W.mp and not a.unsent then call(a, "complete", (_G[a.Type] or a).complete) end
+                call(a, "perform", a.perform)
+                if not W.mp then call(a, "complete", a.complete) end
+            end
         end
         error("queue never ends")
     end
-    local E, T, A = "ISEquipWeaponAction", "ISInventoryTransferAction", "ISFertilizeAction"
+    local function live(mp, fix)
+        setup({ side = "sp", fix = fix })
+        ISFertilizeAction.isValid = function() return true end
+        W.live, W.mp = true, mp
+        W.startNow = function(a)
+            a.started = true
+            local ok, err = pcall(a.start, a)
+            if not ok then W.bugged = "start: " .. tostring(err) end
+            if a.unsent then W.unsent[#W.unsent + 1] = a.Type end
+        end
+    end
+    local function has(pl, tool)
+        tool.container = pl.inv
+        pl.inv.items[#pl.inv.items + 1] = tool
+        return tool
+    end
+    local E, A = "ISEquipWeaponAction", "ISFertilizeAction"
     for _, kind in ipairs({ { "Fertilizer", "FERT", "onFertilize", "onFertilizeSquareSelected" }, { "CompostBag", "COMP", "onCompost", "onCompostSquareSelected" } }) do
-        for _, second in ipairs({ kind[3], kind[4] }) do
-            -- 在前一個動作還沒做之前連點三株，between 在第一株與第二株之間動手；最後排一個別的動作看它有沒有被取消
+        for _, second in ipairs({ kind[3], kind[4] }) do for _, mp in ipairs({ false, true }) do
+            -- 在第一個動作做完之前連點三株，between 在第一株與第二株之間動手；最後排一個別的動作看它有沒有被取消
             local function round(fix, uses, between, packed)
-                setup({ side = "sp", fix = fix })
-                ISFertilizeAction.isValid = function() return true end
+                live(mp, fix)
                 local item = newItem(kind[1], kind[2], uses)
                 item.packed = packed
                 local pl = newPlayer(item)
-                W.bag, W.player = item, pl
+                W.player = pl
                 click(pl, kind[3], 1)
-                if between then between(pl, item) end
+                if between then between(pl) end
                 click(pl, second, 2)
                 click(pl, second, 3)
                 local queued = types(pl)
                 local after = setmetatable({ Type = "Other", character = pl, isValid = function() return true end }, { __index = ISBaseTimedAction })
                 after.complete = function() W.after = true end
                 ISTimedActionQueue.add(after)
-                local ok, err = pcall(play, pl)
-                if not ok then W.bugged = err end
+                play(pl)
                 return table.concat({ queued, #W.fertilized, W.equips, W.starts, tostring(W.bugged), tostring(W.after) }, ",")
             end
             local function other(primary)
                 return function(pl)
-                    local tool = newItem("Shovel")
-                    tool.container = pl.inv
-                    pl.inv.items[#pl.inv.items + 1] = tool
-                    W.tool = tool
-                    ISTimedActionQueue.add(ISEquipWeaponAction:new(pl, tool, 50, primary))
+                    W.tool = has(pl, newItem("Shovel"))
+                    ISTimedActionQueue.add(ISEquipWeaponAction:new(pl, W.tool, 50, primary))
                 end
             end
-            local tag = "3 連點 " .. second .. "："
+            local tag = "3 " .. (mp and "多人" or "單人") .. "連點 " .. second .. "："
             round(false, 1)
             check(tag .. "原版剩一份時，後面排好的動作全部取消", #W.fertilized == 1 and W.bugged and not W.after)
             local got = round(nil, 1)
             check(tag .. "剩一份時只施一株、用完的那袋沒有再拿到手上、後面的動作照做", #W.fertilized == 1 and not W.bugged and W.after == true and W.player.primary == nil, got)
-            check(tag .. "剩一份時跳過的四個動作都不送給伺服器", table.concat(W.skipped, " ") == table.concat({ E, A, E, A }, " "), table.concat(W.skipped, " "))
+            check(tag .. "剩一份時第三株的兩個動作不送給伺服器", W.unsent[#W.unsent] == A and W.unsent[#W.unsent - 1] == E and (not mp or #W.unsent == 4), table.concat(W.unsent, " "))
             got = round(nil, 1, other(false))
-            check(tag .. "剩一份、中間副手拿別的：只施一株、副手拿著、後面照做", #W.fertilized == 1 and not W.bugged and W.after == true and W.player.secondary == W.tool, got)
+            check(tag .. "剩一份、中間副手拿別的：只施一株、副手拿著、後面照做", #W.fertilized == 1 and not W.bugged and W.after == true and W.player.secondary == W.tool and W.player.primary == nil, got)
             got = round(nil, 1, other(true))
             check(tag .. "剩一份、中間主手改拿別的：只施一株、主手還是那件、後面照做", #W.fertilized == 1 and not W.bugged and W.after == true and W.player.primary == W.tool, got)
             got = round(nil, 1, nil, true)
-            check(tag .. "剩一份、袋子在背包裡：只施一株、後面照做", #W.fertilized == 1 and not W.bugged and W.after == true, got)
+            check(tag .. "剩一份、袋子在背包裡：只施一株、後面照做", #W.fertilized == 1 and not W.bugged and W.after == true and W.player.primary == nil, got)
             for name, args in pairs({ ["夠用"] = { 8 }, ["夠用、中間副手拿別的"] = { 8, other(false) }, ["夠用、中間主手改拿別的"] = { 8, other(true) }, ["夠用、袋子在背包裡"] = { 8, nil, true } }) do
                 local want = round(false, args[1], args[2], args[3])
                 got = round(nil, args[1], args[2], args[3])
-                check(tag .. name .. "：排的動作、次數、結果和原版逐項相同", got == want and #W.fertilized == 3 and W.after == true and #W.skipped == 0, got .. " / " .. want)
-            end
-            local function takeAway(pl, item) -- 還有剩，但被放到別的箱子
-                table.remove(pl.inv.items, 1)
-                item.container = { setDrawDirty = function() end }
+                check(tag .. name .. "：排的動作、次數、結果和原版逐項相同", got == want and #W.fertilized == 3 and W.after == true and #W.unsent == 0, got .. " / " .. want)
             end
             for _, fix in ipairs({ false, true }) do
-                setup({ side = "sp", fix = fix })
-                ISFertilizeAction.isValid = function() return true end
+                live(mp, fix)
                 local item = newItem(kind[1], kind[2], 8)
                 local pl = newPlayer(item)
                 click(pl, kind[3], 1)
-                takeAway(pl, item)
+                table.remove(pl.inv.items, 1) -- 還有剩，但被放到別的箱子
+                item.container = { setDrawDirty = function() end }
                 play(pl)
-                check(tag .. "袋子還有剩但不在身上：" .. (fix and "照" or "") .. "原版無效", W.bugged == true and #W.fertilized == 0)
+                check(tag .. "袋子還有剩但不在身上：" .. (fix and "照" or "") .. "原版無效", W.bugged == true and #W.fertilized == 0, tostring(W.bugged))
             end
-            setup({ side = "sp" })
+            live(mp)
             local item = newItem(kind[1], kind[2], 1)
             local pl = newPlayer(item)
             local mine = ISEquipWeaponAction:new(pl, item, 50, true)
             ISTimedActionQueue.add(mine)
+            local equip, torch = ISWorldObjectContextMenu.equip, has(pl, newItem("Torch"))
+            ISWorldObjectContextMenu.equip = function(...)
+                ISTimedActionQueue.add(ISEquipWeaponAction:new(pl, torch, 50, false))
+                return equip(...)
+            end
             click(pl, second, 1)
-            check(tag .. "別人先排的「拿到手上」不動它", rawget(mine, "isValid") == nil and rawget(mine, "start") == nil and pl.queue[2] ~= nil and rawget(pl.queue[2], "start") ~= nil)
-        end
+            local extra, ours = pl.queue[2], pl.queue[3]
+            check(tag .. "別人先排的、排的時候插進來拿別的東西的，都不動", rawget(mine, "start") == nil and extra ~= nil and extra.item == torch and rawget(extra, "start") == nil and ours ~= nil and rawget(ours, "start") ~= nil)
+            play(pl)
+            check(tag .. "插進來的手電筒照樣拿到副手", pl.secondary == torch and #W.fertilized == 1 and not W.bugged, tostring(W.bugged))
+        end end
     end
 
     -- 4 安裝 ───────────────────────────────────────────────────────
@@ -479,13 +519,16 @@ S.runMain(runSuite, SOURCES, {
     { name = "沒肥料也做動作", file = C, from = "        if self.item and not MDFX_Guard.isFertilizer(self.item, nil) then return skip(self) end\n", to = "" },
     { name = "有肥料也直接做完", file = C, from = "if self.item and not MDFX_Guard.isFertilizer(self.item, nil) then", to = "if self.item then" },
     { name = "nil 也吞掉", file = C, from = "if self.item and not MDFX_Guard", to = "if not MDFX_Guard" },
-    { name = "用完時不跳過拿到手上", file = C, from = "if not old[list[i]] and list[i].Type == \"ISEquipWeaponAction\" then", to = "if false then" },
-    { name = "別人排的也改", file = C, from = "not old[list[i]] and ", to = "" },
-    { name = "拿到手上一律當有效", file = C, from = "return not MDFX_Guard.isFertilizer(self.item, nil) or isValid(self)", to = "return true" },
-    { name = "用完的還是算無效", file = C, from = "return not MDFX_Guard.isFertilizer(self.item, nil) or isValid(self)", to = "return isValid(self)" },
-    { name = "還有剩也跳過", file = C, from = "        if MDFX_Guard.isFertilizer(self.item, nil) then return start(self) end\n", to = "" },
-    { name = "跳過時照做原版的 perform", file = C, from = "        self.perform = ISBaseTimedAction.perform", to = "        " },
-    { name = "跳過時照做原版的 complete", file = C, from = "        self.complete = function() return true end\n", to = "" },
+    { name = "用完時不跳過拿到手上", file = C, from = "then skipWhenSpent(act) end", to = "then end" },
+    { name = "別人先排的也改", file = C, from = "not old[act] and ", to = "" },
+    { name = "插進來拿別的東西的也改", file = C, from = " and MDFX_Guard.isFertilizer(act.item, nil) then", to = " then" },
+    { name = "拿到手上一律當有效", file = C, from = "return not left(self) or isValid(self)", to = "return true" },
+    { name = "用完的還是算無效", file = C, from = "return not left(self) or isValid(self)", to = "return isValid(self)" },
+    { name = "用完時照做原版的 start", file = C, from = "(left(self) and start or skip)", to = "start" },
+    { name = "還有剩也跳過 start", file = C, from = "(left(self) and start or skip)", to = "skip" },
+    { name = "用完時照做原版的 perform", file = C, from = "(left(self) and perform or ISBaseTimedAction.perform)", to = "perform" },
+    { name = "用完時照做原版的 complete", file = C, from = "return not left(self) or complete(self)", to = "return complete(self)" },
+    { name = "還有剩也不做 complete", file = C, from = "return not left(self) or complete(self)", to = "return true" },
     { name = "施肥游標沒接上", file = C, from = "queue(player, function() onSquare(self) end)", to = "onSquare(self)" },
     { name = "施肥選單沒接上", file = C, from = "queue(player, function() onFertilize(worldobjects, handItem, plant, sq, player) end)", to = "onFertilize(worldobjects, handItem, plant, sq, player)" },
     { name = "堆肥游標沒接上", file = C, from = "queue(player, function() onCompostSquare(self) end)", to = "onCompostSquare(self)" },

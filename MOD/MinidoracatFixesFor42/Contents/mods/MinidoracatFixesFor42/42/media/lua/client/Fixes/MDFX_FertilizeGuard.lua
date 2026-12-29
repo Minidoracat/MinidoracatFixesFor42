@@ -14,7 +14,8 @@ MDFX_FertilizeGuard — 沒有肥料可用時，施肥游標不亮、點了不�
 【本補丁】
 - 游標與點下去的那兩支（右鍵選單的第一株、之後用游標點的）：身上有化肥，或手上那件本身就是化肥，才照原版；否則游標不亮、不排動作。
   堆肥用原版的「堆肥」選項，那兩支同理只認堆肥。
-- 先排好幾株、輪到時已經沒有肥料的：不做倒肥料的動作、不送給伺服器，立刻接下一個。
+- 先排好幾株、輪到時已經沒有肥料的：不做倒肥料的動作、不送給伺服器，立刻接下一個
+  （單人緊接著的那一株會在扣料之前就開始，動作照樣做完，由伺服器端那支擋下、不施也不扣）。
   為了施肥而排的「拿到手上」也一樣：那一袋已經用完就跳過，不讓它變成無效的動作。
 
 【零行為差異】
@@ -73,25 +74,25 @@ if not (fromVanilla("isFertilizeValid") and fromVanilla("onFertilizeSquareSelect
     return
 end
 
--- 輪到時那一袋已經用完就跳過。原版那時是無效的動作，引擎會把後面排的全部清掉
+-- 輪到時那一袋已經用完就跳過。原版那時是無效的動作，引擎會把後面排的全部清掉。
+-- 四支各自看當下：單人會先開始這個動作、才扣完前一株的肥料（IsoGameCharacter.java:9205-9212），原版後兩支會去碰用完的那袋
 local function skipWhenSpent(equip)
-    local isValid, start = equip.isValid, equip.start
-    equip.isValid = function(self) return not MDFX_Guard.isFertilizer(self.item, nil) or isValid(self) end
-    equip.start = function(self)
-        if MDFX_Guard.isFertilizer(self.item, nil) then return start(self) end
-        self.perform = ISBaseTimedAction.perform -- 原版的兩支會去碰那一袋的容器
-        self.complete = function() return true end
-        skip(self)
-    end
+    local isValid, start, perform, complete = equip.isValid, equip.start, equip.perform, equip.complete
+    local function left(self) return MDFX_Guard.isFertilizer(self.item, nil) end
+    equip.isValid = function(self) return not left(self) or isValid(self) end
+    equip.start = function(self) return (left(self) and start or skip)(self) end
+    equip.perform = function(self) return (left(self) and perform or ISBaseTimedAction.perform)(self) end
+    equip.complete = function(self) return not left(self) or complete(self) end
 end
 
--- 排一株，只處理這次排進來的「拿到手上」（搬進背包的那個動作，原版自己會處理東西不在的情況）
+-- 排一株，只處理這次排進來、把肥料「拿到手上」的動作（搬進背包的那個動作，原版自己會處理東西不在的情況）
 local function queue(player, run)
     local list, old = ISTimedActionQueue.getTimedActionQueue(player).queue, {}
     for i = 1, #list do old[list[i]] = true end
     run()
     for i = 1, #list do
-        if not old[list[i]] and list[i].Type == "ISEquipWeaponAction" then skipWhenSpent(list[i]) end
+        local act = list[i]
+        if not old[act] and act.Type == "ISEquipWeaponAction" and MDFX_Guard.isFertilizer(act.item, nil) then skipWhenSpent(act) end
     end
 end
 
