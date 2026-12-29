@@ -5432,6 +5432,98 @@ end
         "class": "zombie.debug.LogSeverity",
         "depends": [r"public static final zombie\.debug\.LogSeverity Off;"],
     },
+    # ── 卡 #818：會失敗的三種動作（地上的重物、沒有肥料的施肥、不能穿的東西） ─────────────
+    {
+        "name": "MDFX_HeavyFromGround（缺陷：只會從容器搬，沒處理地上的東西）",
+        "file": "media/lua/shared/TimedActions/ISEquipHeavyItem.lua",
+        "crash": [SameBody(r"\nfunction ISEquipHeavyItem:complete\(\)", "85e3c27ef1e1")],
+        "depends": [
+            # new 的參數名稱就是引擎打包動作的鍵（NetTimedAction.set）；包裝照收 (character, item)
+            SameBody(r"\nfunction ISEquipHeavyItem:new\(character, item\)", "8adb9c26651d"),
+        ],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：原版從地上搬進背包的那一段）",
+        "file": "media/lua/shared/TimedActions/ISTransferAction.lua",
+        "depends": [
+            SameBody(r"\nfunction ISTransferAction:transferItem\(character, item, srcContainer, destContainer, dropSquare\)", "ebd5e8024f35"),
+        ],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：物品欄「地面」那一欄的規則，伺服器照同一套擋）",
+        "file": "media/lua/client/ISUI/ISInventoryPage.lua",
+        "depends": [
+            LuaShape("if gs ~= currentSq and currentSq and not currentSq:canReachTo(gs) then gs = nil end"),
+            LuaShape("if gs then if isClient() and not SafeHouse.isSafehouseAllowLoot(gs, playerObj) then gs = nil end end"),
+        ],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：構不構得到）",
+        "class": "zombie.iso.IsoGridSquare",
+        "depends": [r"public boolean canReachTo\(zombie\.iso\.IsoGridSquare\);"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：世界物件還在不在格子上，不在就是 -1）",
+        "class": "zombie.iso.IsoObject",
+        "depends": [r"public int getWorldObjectIndex\(\);" + N + r"// Method java/util/ArrayList\.indexOf:\(Ljava/lang/Object;\)I"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：安全屋准不准拿東西）",
+        "class": "zombie.iso.areas.SafeHouse",
+        "depends": [r"public static boolean isSafehouseAllowLoot\(zombie\.iso\.IsoGridSquare, zombie\.characters\.IsoPlayer\);"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：同一個編號不會加第二件）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [
+            r"public boolean containsID\(int\);",
+            r"public zombie\.inventory\.InventoryItem AddItem\(zombie\.inventory\.InventoryItem\);" + N + r"// Method containsID:\(I\)Z",
+        ],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（缺陷：不看手上這件是不是肥料、還在不在）",
+        "file": "media/lua/shared/Farming/TimedActions/ISFertilizeAction.lua",
+        "crash": [
+            LuaShape("local args = { compost = self.item:hasTag(ItemTag.COMPOST), skill = self.character:getPerkLevel(Perks.Farming) }"),
+            LuaShape("function ISFertilizeAction:start() self.item:setJobType("),
+        ],
+        "depends": [SameBody(r"\nfunction ISFertilizeAction:complete\(\)", "1013e2d49f45")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（缺陷：有堆肥游標就亮，點下去只拿化肥）",
+        "file": "media/lua/client/Farming/ISUI/ISFarmingMenu.lua",
+        "crash": [
+            LuaShape("""if playerInv:containsTagRecurse(ItemTag.FERTILIZER) or playerInv:containsTypeRecurse("Fertilizer")
+                or playerInv:containsTypeRecurse("CompostBag") then return true end"""),
+            SameBody(r"\nfunction ISFarmingMenu:onFertilizeSquareSelected\(\)", "473550028a65"),
+        ],
+        "depends": [
+            SameBody(r"\nISFarmingMenu\.onFertilize = function\(worldobjects, handItem, plant, sq, playerObj\)", "26a5cbaa69c2"),
+            SameBody(r"\nfunction ISFarmingMenu:isFertilizeValid\(\)", "8c6886aaa81f"),
+        ],
+    },
+    {
+        "name": "MDFX_WearNoLocation（缺陷：拿空的部位去穿）",
+        "file": "media/lua/shared/TimedActions/ISWearClothing.lua",
+        "crash": [SameBody(r"\nfunction ISWearClothing:complete\(\)", "3eee3c91ff0d")],
+    },
+    {
+        "name": "MDFX_WearNoLocation（成因：取部位的方法回的是物件，不能穿的回 nil）",
+        "class": "zombie.inventory.InventoryItem",
+        "crash": [
+            r"public zombie\.scripting\.objects\.ItemBodyLocation canBeEquipped\(\);",
+            r"public zombie\.scripting\.objects\.ItemBodyLocation getBodyLocation\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_FertilizeGuard、MDFX_WearNoLocation（依賴：物品標籤）",
+        "class": "zombie.scripting.objects.ItemTag",
+        "depends": [
+            r"public static final zombie\.scripting\.objects\.ItemTag FERTILIZER;",
+            r"public static final zombie\.scripting\.objects\.ItemTag COMPOST;",
+            r"public static final zombie\.scripting\.objects\.ItemTag WEARABLE;",
+        ],
+    },
 ]
 
 
