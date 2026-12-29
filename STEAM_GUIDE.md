@@ -65,6 +65,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]修正後[/b]：雞留在手上，角色頭上顯示雞舍已滿。可以放回地上，或等有空位再放；多人遊戲時，排在後面的動作要重新排。有空位時和原版相同。
 [*] [b]救不回來的[/b]：更新前已經不見的雞。
 [/list]
+[h3]抱著動物時去拿雞舍裡的雞，只放下手上那隻[/h3]
+[list]
+[*] [b]症狀[/b]：雙手抱著動物，在雞舍高架上對一隻雞按右鍵選「拿取」。手上的放下了，雞卻沒抱起來，要再按一次。抱著動物屍體或發電機時也一樣。單人遊戲雙手拿著武器時也會。
+[*] [b]修正後[/b]：放下手上的，接著抱起雞舍裡那隻，按一次就好。
+[*] [b]照舊的情況[/b]：兩手拿不同東西時，兩件都會放下或收起來。途中走開或取消，和原版一樣中斷。
+[*] [b]在哪裡執行[/b]：每位玩家自己的遊戲，單人和多人都有效。多人遊戲的伺服器和玩家照常一起更新。
+[*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt[/b]（資料夾不存在就自己建），重開遊戲。
+[/list]
 [h3]拖車車尾在水上時，不能卸下動物[/h3]
 [list]
 [*] [b]修正後[/b]：水上放不了動物，所以卸下或抓取前會先看車尾後面那一格。是水就不能卸，動物留在車上，頭上會顯示「門被擋住了. (水)」。
@@ -461,6 +469,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]牽繩、拴樹、裝拖車、手餵[/td][td]伺服器[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]撿蛋[/td][td]伺服器[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
 [tr][td]放雞進滿的雞舍[/td][td]伺服器、單人[/td][td]MDFX_HutchFullGuard[/td][/tr]
+[tr][td]抱著動物時拿雞舍裡的雞[/td][td]玩家、單人[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
@@ -559,6 +568,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_PaintDoorFence is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_PaintDoorFence NOT installed: only checked against game version …[/b]：遊戲改版了，這一項先停用，等重新測過。
 [*] [b]MDFX_PaintDoorFence turned itself off after an error[/b]：出錯停用，門和柵欄變回木頭色，重開遊戲會再試。請把記錄檔回報給我。
+[*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]：修正第一次生效。雙手抱著的東西只放下一次，接著抱起雞舍裡那隻。
+[*] [b]MDFX_HutchGrabOnce is turned off by …[/b]：你放了停用檔，這一項照原版。
+[*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]：修正生效，每次進入有兩個以上地圖資料夾的多人伺服器時一行。後面是地圖資料夾的數量和花掉的毫秒數。
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。
