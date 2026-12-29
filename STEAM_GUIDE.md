@@ -233,6 +233,32 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]誰要更新[/b]：伺服器和要改頻道的玩家都要更新，伺服器更新後要重新啟動。沒更新的玩家和原版相同。
 [*] [b]不包含[/b]：放在地上和裝在車上的收音機照原版。掛著時轉到哪個頻道、音量、開關也照原版。
 [/list]
+=== 🧰 多人遊戲：門窗上的床單
+[h3]拆掉玻璃門上拉著的床單，光線和視線還是被擋住[/h3]
+[list]
+[*] [b]症狀[/b]：玻璃門掛了床單又拉上，之後把床單拆掉，光還是照不進來，沒開燈的房間一片黑，也看不到門外的殭屍和人。拆的人和旁邊的人都一樣，要等附近有人開關門或拉窗簾才恢復。單人遊戲沒有這個問題。
+[*] [b]修正後[/b]：拆掉之後約半秒內就恢復。看得穿的金屬柵門也一樣。
+[*] [b]更新的是玩家這邊[/b]：每位玩家下載到新版就有，和伺服器重不重啟無關。沒更新的隊友還是和以前一樣。
+[*] [b]照舊的情況[/b]：拆床單時，記錄檔還是會多一段原版的錯誤（Error with packet of type: ObjectChange），不影響遊戲。
+[*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt[/b]（資料夾不存在就自己建），重開遊戲。
+[/list]
+[h3]連續替幾扇門窗掛床單，只掛上第一片[/h3]
+[list]
+[*] [b]症狀[/b]：一次替好幾扇門窗排了「加上床單」，只有第一扇掛上，後面的都不見，排在後面的其他動作也不做了。單人遊戲沒有這個問題。
+[*] [b]修正後[/b]：照順序全部掛上，後面的動作也照做。床單一扇用一張，掛的速度不變。
+[*] [b]照舊的情況[/b]：走開、取消，或別人先在窗的另一側掛了窗簾，和原版一樣中斷。
+[*] [b]更新的是玩家這邊[/b]：每位玩家下載到新版就有，和伺服器重不重啟無關。
+[*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_AddSheetQueue_off.txt[/b]（資料夾不存在就自己建），重開遊戲。
+[/list]
+[h3]連續拆幾扇門窗的床單，只拆第一片[/h3]
+[list]
+[*] [b]症狀[/b]：一次替好幾扇門窗排了「移除窗簾」，只有第一片拆掉，後面的都不見，排在後面的其他動作也不做了。單人遊戲沒有這個問題。
+[*] [b]修正後[/b]：照順序全部拆掉，後面的動作也照做。一片拿回一張，拆的速度不變。
+[*] [b]隊友先拆走你正在拆的那片時[/b]：你不會多拿到床單，接著拆下一片。兩個人剛好同時拆完窗上的同一片，也只會有一張。
+[*] [b]照舊的情況[/b]：走開或取消，和原版一樣全部停下。排好的動作輪到之前，那片就被別人拆走，也和原版一樣停下。窗簾掛的那一格放了家具時，遊戲的選單會先取消前面排好的動作，單人也一樣。這種窗戶請等其他的都拆完再拆。
+[*] [b]更新的是玩家和伺服器[/b]：玩家下載到新版就能連續拆，不用等伺服器。伺服器那一半要伺服器更新並重新啟動才有。
+[*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_RemoveSheetQueue_off.txt[/b]（資料夾不存在就自己建），重開遊戲。服主要關掉伺服器那一半，在伺服器的 Zomboid 資料夾建同名的檔，重新啟動伺服器。
+[/list]
 === 🧰 車輛：掉到地面下、輾過屍體、維修介面、車門與收音機
 [h3]多人遊戲開車時，車掉到地面下[/h3]
 [list]
@@ -501,6 +527,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]漆過的家具[/td][td]伺服器、單人[/td][td]MDFX_PaintedMoveGuard[/td][/tr]
 [tr][td]剛漆完的家具[/td][td]伺服器、玩家[/td][td]MDFX_PaintSync[/td][/tr]
 [tr][td]漆過的木門、矮柵欄與招牌[/td][td]玩家、單人[/td][td]MDFX_PaintDoorFence[/td][/tr]
+[tr][td]拆掉門上的床單[/td][td]玩家[/td][td]MDFX_DoorSheetView[/td][/tr]
+[tr][td]連續掛床單[/td][td]玩家[/td][td]MDFX_AddSheetQueue[/td][/tr]
+[tr][td]連續拆床單[/td][td]玩家、伺服器[/td][td]MDFX_RemoveSheetQueue[/td][/tr]
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
@@ -571,6 +600,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]：修正第一次生效，拿掉了重複的那次放下。
 [*] [b]MDFX_HutchGrabOnce is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
+[*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]：修正第一次生效。拆掉門上的床單後，補算了看出去的畫面。
+[*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]：修正第一次生效。床單掛上後，後面排好的動作繼續做。
+[*] [b]MDFX_RemoveSheetQueue: kept the action queue …[/b]：修正第一次生效。床單拆掉後，後面排好的動作繼續做。
+[*] [b]MDFX_RemoveSheetQueue: a curtain was already down …[/b]：在伺服器的記錄檔。兩個人同時拆完同一片，只給了一張床單。
+[*] [b]MDFX_DoorSheetView／MDFX_AddSheetQueue／MDFX_RemoveSheetQueue is turned off by …[/b]：你放了停用檔，這一項照原版。
+[*] [b]MDFX_DoorSheetView／MDFX_AddSheetQueue／MDFX_RemoveSheetQueue turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]：修正生效，每次進入有兩個以上地圖資料夾的多人伺服器時一行。後面是地圖資料夾的數量和花掉的毫秒數。
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。

@@ -12,6 +12,24 @@
   >
   > 技術要點：新增 `MDFX_HutchGrabOnce`（玩家端）。原版 `ISHutchRoost:onButtonGrab` 對主手、副手各排一次 `ISUnequipAction`；兩手拿著同一件時，等原版排完再從佇列拿掉第二次。停用：玩家自己電腦放空檔 `Zomboid/mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt`，重開遊戲。
 
+## [42.23.0-0.45.0] - 2026-12-29
+
+### 修正
+
+- **多人遊戲拆掉玻璃門上拉著的床單，光線和視線還是被擋住**：現在拆掉後約半秒內，光就照得進來，也看得到門外的殭屍和人，旁邊的隊友也是。玩家下載到新版就生效，伺服器不用重新啟動。
+    - 以前要等附近有人開關門或拉窗簾才會恢復。單人遊戲沒有這個問題。
+    - 每位玩家的電腦各自重算畫面，沒更新的隊友還是和以前一樣。
+- **多人遊戲連續替幾扇門窗掛床單，只掛上第一片**：現在會照順序全部掛上，後面排好的其他動作也照做。
+    - 床單照樣一扇用一張，掛的速度不變。走開或取消時，和以前一樣中斷。
+- **多人遊戲連續拆幾扇門窗的床單，只拆第一片**：現在會照順序全部拆掉，後面排好的其他動作也照做。
+    - 一片拿回一張，拆的速度不變。走開或取消時，和以前一樣中斷。
+    - 隊友先拆走你正在拆的那片時，你不會多拿到床單，會接著拆下一片。兩個人同時拆同一扇窗，合計只拿回一張。
+    - 玩家下載到新版就生效。伺服器端也有一小部分，下次更新並重新啟動時一起生效。
+
+  > 原因：拆門上的床單時，遊戲在玩家電腦上半途出錯，沒有重新計算光線和視線。掛或拆床單時，遊戲看到床單已經掛上（或已經不見），以為動作做不下去，就把後面排好的全部取消。
+  >
+  > 技術要點：新增三項修正，各自可以關掉。`MDFX_DoorSheetView`：客戶端收到拆床單時呼叫 `IsoDoor.removeSheet(null)`，在 `chr.getInventory()` 丟例外，補上原版漏掉的 `RecalcProperties`、`invalidateLighting`、`invalidateVispolyChunkLevel`。`MDFX_AddSheetQueue`：`ISAddSheetAction:isValid` 在自己的床單掛上後變成不成立，現在認得出是自己掛的就繼續等伺服器。`MDFX_RemoveSheetQueue`：`ISRemoveSheetAction:isValid` 在床單拆掉後變成不成立，現在改成結束這個動作、接著做下一個（`onCompleted`，不走 `resetQueue`）；伺服器端在窗簾已經不在時不呼叫 `removeSheet`。停用：玩家自己電腦放空檔 `Zomboid/mod_storage/minidoracatfixesfor42/MDFX_DoorSheetView_off.txt`、`MDFX_AddSheetQueue_off.txt` 或 `MDFX_RemoveSheetQueue_off.txt`，重開遊戲；最後一個放在伺服器上，關掉的是伺服器那一半。
+
 ## [42.23.0-0.44.0] - 2026-12-29
 
 ### 修正
