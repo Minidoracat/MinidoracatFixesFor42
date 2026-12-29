@@ -4578,6 +4578,10 @@ end
         "depends": [
             r"public boolean canInstallPart\(zombie\.characters\.IsoGameCharacter, zombie\.vehicles\.VehiclePart\);",
             r"public boolean canUninstallPart\(zombie\.characters\.IsoGameCharacter, zombie\.vehicles\.VehiclePart\);",
+            # 座位有人或有東西才算占用：unmet 分成兩種原因寫。轉紅＝多了別的占用條件，跟著補
+            r"public boolean isSeatOccupied\(int\);\s+Code:\s+\d+: aload_0\s+\d+: iload_1\s+\d+: invokevirtual #\d+\s+// Method isSeatHoldingItems:\(I\)Z"
+            r"\s+\d+: ifne\s+\d+\s+\d+: aload_0\s+\d+: iload_1\s+\d+: invokevirtual #\d+\s+// Method getCharacter:\(I\)Lzombie/characters/IsoGameCharacter;"
+            r"\s+\d+: ifnull\s+\d+\s+\d+: iconst_1\s+\d+: goto\s+\d+\s+\d+: iconst_0\s+\d+: ireturn",
         ],
     },
     {

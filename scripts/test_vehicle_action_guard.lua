@@ -1911,6 +1911,16 @@ local function runSuite(srcs, quiet)
         { wrenchTags = { "base:lugwrench" } })
     ModTest = { Run = function() return false end }
     cause("MOD 自訂的 test", "cause unknown", { test = "ModTest.Run", items = { { type = "Base.Jack" } } })
+    -- 來自原版檔案、但不是拆裝用的那三支
+    local filename0 = getFilenameOfClosure
+    getFilenameOfClosure = function(fn) return fn == ModTest.Run and filename0(Vehicles.InstallTest.Default) or filename0(fn) end
+    cause("零件表指到同檔的其他函式", "cause unknown", { test = "ModTest.Run", items = { { type = "Base.Jack" } } }, { veh = { engineRunning = true } })
+    cause("拆零件用裝零件的 test", "cause unknown", { test = "Vehicles.InstallTest.Default", requireInstalled = "Axle" }, { veh = { engineRunning = true } })
+    getFilenameOfClosure = function(fn)
+        return fn == Vehicles.UninstallTest.Default and "C:\\PZ\\media\\lua\\server\\Farming\\SFarmingSystem.lua" or filename0(fn)
+    end
+    cause("同名 test 來自原版的另一個檔", "cause unknown", { items = { { type = "Base.Jack" } } })
+    getFilenameOfClosure = filename0
     do
         local a = makeUninstallEnv({ noWrench = true, chr = { onlineID = 900 } })
         callMethod("ISUninstallVehiclePart", "complete", a)
@@ -1930,6 +1940,8 @@ local function runSuite(srcs, quiet)
         { veh = { parts = { TireFrontLeft = installed } } })
     installCause("裝零件要先裝的還沒裝", "part not installed Brake, part not installed Hub", { requireInstalled = "Axle;Brake;Hub" },
         { veh = { parts = { Axle = installed, Brake = removed } } })
+    causeIs("裝零件用拆電池的 test", "ISInstallVehiclePart", makeInstallEnv({ chr = { onlineID = refusals() + 100 },
+        rawTable = { test = BATTERY, items = { { type = "Base.Jack" } } }, veh = { engineRunning = true } }), "cause unknown")
 
     -- 同名的 test 被 MOD 換掉：不拿原版條件猜
     local vanillaDefault = Vehicles.UninstallTest.Default
@@ -1942,6 +1954,8 @@ local function runSuite(srcs, quiet)
     Vehicles.UninstallTest.Battery = vanillaDefault
     cause("電池的 test 換成一般那支時不提引擎", "missing item Base.Jack", { test = BATTERY, items = { { type = "Base.Jack" } } },
         { veh = { engineRunning = true } })
+    Vehicles.UninstallTest.Battery = function() return false end
+    cause("電池的 test 被換掉", "cause unknown", { test = BATTERY, items = { { type = "Base.Jack" } } })
     Vehicles.UninstallTest.Battery = vanillaBattery
     -- test 用到的函式被 MOD 換掉：不為了寫紀錄多呼叫它
     for _, name in ipairs({ "testProfession", "testRecipes", "testTraits", "testItems" }) do
@@ -2085,6 +2099,7 @@ local MUTANTS = {
     { name = "原因：找不到時寫空的", file = "fix", from = 'return ok and #list > 0 and', to = 'return ok and' },
     { name = "原因：不看 test 的出處", file = "fix",
         from = 'return string.find(path, "/mods/", 1, true) == nil and string.sub(path, -21) == "vehicles/vehicles.lua"', to = 'return true' },
+    { name = "原因：不看是不是車輛那個檔", file = "fix", from = ' and string.sub(path, -21) == "vehicles/vehicles.lua"', to = '' },
     { name = "原因：不看 /mods/", file = "fix", from = 'return string.find(path, "/mods/", 1, true) == nil and ', to = 'return ' },
     { name = "原因：電池不看轉呼叫的那支", file = "fix", from = ' or not vanillaTest(default) then', to = ' then' },
     { name = "原因：不看零件表那支", file = "fix", from = 'if not vanillaTest(tbl.test) or ', to = 'if ' },
@@ -2105,9 +2120,11 @@ local MUTANTS = {
     { name = "原因：座位有重物也說有人", file = "fix", from = 'vehicle:getCharacter(seat) ~= nil then', to = 'vehicle:isSeatOccupied(seat) then' },
     { name = "原因：不寫有人坐", file = "fix", from = 'if seat ~= -1 and vehicle', to = 'if false and vehicle' },
     { name = "原因：不寫鑰匙", file = "fix", from = 'if VehicleUtils.RequiredKeyNotFound(part, chr) then', to = 'if false then' },
-    { name = "原因：引擎不分零件", file = "fix", from = 'if resolve(tbl.test) ~= resolve(default) and (', to = 'if (' },
-    { name = "原因：引擎只看名稱", file = "fix", from = 'if resolve(tbl.test) ~= resolve(default) and (',
-        to = 'if tbl.test == "Vehicles.UninstallTest.Battery" and (' },
+    { name = "原因：引擎不分零件", file = "fix", from = 'if battery and (', to = 'if (' },
+    { name = "原因：引擎只看名稱", file = "fix", from = 'local battery = kind == "uninstall" and test == Vehicles.UninstallTest.Battery and test ~= resolve(default)',
+        to = 'local battery = tbl.test == "Vehicles.UninstallTest.Battery"' },
+    { name = "原因：裝零件也收拆電池的 test", file = "fix", from = 'local battery = kind == "uninstall" and ', to = 'local battery = ' },
+    { name = "原因：同檔的其他函式也套條件", file = "fix", from = 'if not battery and test ~= resolve(default) then return list end', to = '' },
     { name = "原因：不看用到的函式的出處", file = "fix", from = 'if not vanillaTest(name) then return list end', to = '' },
     { name = "原因：鑰匙規則被包住就不找", file = "fix", from = '"VehicleUtils.testItems" }',
         to = '"VehicleUtils.testItems", "VehicleUtils.RequiredKeyNotFound" }' },

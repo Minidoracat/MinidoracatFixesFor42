@@ -183,6 +183,10 @@ local function unmet(vehicle, part, chr, kind)
     -- 拆電池的 test 會再呼叫 UninstallTest.Default，兩支都要是原版的
     local default = kind == "install" and "Vehicles.InstallTest.Default" or "Vehicles.UninstallTest.Default"
     if not vanillaTest(tbl.test) or not vanillaTest(default) then return list end
+    -- 同檔的其他函式不套這份條件
+    local test = resolve(tbl.test)
+    local battery = kind == "uninstall" and test == Vehicles.UninstallTest.Battery and test ~= resolve(default)
+    if not battery and test ~= resolve(default) then return list end
     for _, name in ipairs(HELPERS) do
         if not vanillaTest(name) then return list end
     end
@@ -224,8 +228,7 @@ local function unmet(vehicle, part, chr, kind)
         if seat ~= -1 and vehicle:getCharacter(seat) ~= nil then add("seat occupied", nil) end
     end
     if VehicleUtils.RequiredKeyNotFound(part, chr) then add("missing vehicle key", nil) end
-    -- 原版拆裝的 test 只有 Default 和多看引擎的 Battery
-    if resolve(tbl.test) ~= resolve(default) and (vehicle:isEngineStarted() or vehicle:isEngineRunning()) then
+    if battery and (vehicle:isEngineStarted() or vehicle:isEngineRunning()) then
         add("engine not stopped", nil)
     end
     return list
