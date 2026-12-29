@@ -21,7 +21,7 @@ MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、�
 | ISRefuelFromGasPump | complete、serverStop | 零件是油箱 → 加油機還在 → 加油機開始時有油 → 加油機在車旁（到車心 ≤ 車身半對角線＋7 格）→ 車外、在油箱口附近 | ISVehicleMenu.lua:1086-1094、ISVehiclePartMenu.lua:25-47、:234-247 |
 | ISHotwireVehicle | complete | 坐在駕駛座 → 電子 ≥1 且機械 ≥2，或有竊賊特質 | ISVehicleMenu.lua:109-117 |
 | ISRemoveBurntVehicle | complete | 車還在世界上 → 身上有焊接面罩 → 車外、在車旁（到車心 ≤ 車身半對角線＋3 格） | ISVehicleMenu.lua:618-648、:883-891 |
-| ISOpenVehicleDoor | complete | 零件有門 → 零件屬於這台車 → 坐在這台車上，或車外、在車旁（到車心 ≤ 車身半對角線＋6 格） | ISVehicleMenu.lua:318-331、:1225-1238、:1462-1476、:1593-1603 |
+| ISOpenVehicleDoor | complete | 零件有門 → 零件屬於這台車 → 坐在這台車上，或車外、在車旁（到車心 ≤ 車身半對角線＋6 格或 11 格，照伺服器設定決定） | ISVehicleMenu.lua:318-331、:1225-1238、:1462-1476、:1593-1603 |
 | ISRepairLightbar（只管 lightbar 零件） | complete | 車況未滿 → 主背包裡的警示燈物品 → 機械等級 ≥ 車種的引擎維修等級 → 身上有沒壞的螺絲起子 → 車外、在車旁（到車心 ≤ 車身半對角線＋6 格） | ISVehicleMechanics.lua:20-22、:343-344、:451-460、:1567-1569 |
 - 「車外、在附近」＝沒坐在任何車上，而且到那一區中心的水平距離 ≤ 區域半對角線＋2 格（`MDFX_Guard.areaReach`，
   同 MDFX_TakeEnginePartsGuard）。拆裝用零件表自帶的區域（沒有就用零件的區域），其餘用零件的區域。原版選單會先下車、
@@ -29,6 +29,7 @@ MDFX_VehicleActionGuard — 強化伺服器端驗證：車輛零件、油料、�
 - 「車外、在車旁」＝沒坐在任何車上，而且到車心的水平距離 ≤ 車身半對角線＋N 格（`MDFX_Guard.vehicleReach`）。原版選單在這幾個
   動作不一定走到零件那一區：開門可能是為了在另一區拆裝零件（例：在車尾換消音器先開引擎蓋），修警示燈只下車、不走位
   （機械視窗離車心超過 6 格自動關），移除燒毀車走到車心那格旁邊。
+  開門的 N 照伺服器設定的現值決定，每次判定時讀；讀不到就用 6 格。拒絕行印的是當次實際用的門檻。
 - 接線沿用原版動作的 MOD 用法（例：MinidoracatAnyCar 的配鑰匙、拆短接）帶著自己的欄位時交給它，由它在伺服器上自己檢查；
   沿用移除燒毀車的 MOD 用法（例：MinidoracatAnyCar 拆完好的車）條件和原版相同，照樣檢查。
 - 拆裝的 test 由伺服器照零件表的名稱呼叫（同 BaseVehicle.canInstallPart／canUninstallPart），工具、配方、職業、特質、
@@ -285,7 +286,15 @@ local function smashPlace(chr, part)
     return outside(chr, v, part:getArea())
 end
 
-local DOOR_RANGE, LIGHTBAR_RANGE, BURNT_RANGE, PUMP_RANGE = 6, 6, 3, 7 -- 車身半對角線之外再容許幾格（依據見檔頭）
+-- 車身半對角線之外再容許幾格（依據見檔頭）
+local LIGHTBAR_RANGE, BURNT_RANGE, PUMP_RANGE = 6, 3, 7
+local DOOR_RANGE, DOOR_RANGE_WIDE = 6, 11
+
+-- 開門容許幾格，照伺服器設定的現值。讀取出錯在這裡接住，當成讀不到
+local function doorRange()
+    local ok, wide = pcall(function() return getServerOptions():getOption("AntiCheatPlayer") == "4" end)
+    return ok and wide and DOOR_RANGE_WIDE or DOOR_RANGE
+end
 
 -- 車外、在車旁。nil＝沒有拒絕原因
 local function nearVehicle(chr, vehicle, range)
@@ -466,7 +475,7 @@ local RULES = {
             if part:getVehicle() ~= v then return "the part is not on this vehicle" end
             -- 下車流程換座後開的是新座位的門，不綁自己的座位
             if a.character:getVehicle() == v then return nil end
-            return nearVehicle(a.character, v, DOOR_RANGE)
+            return nearVehicle(a.character, v, doorRange())
         end,
     },
     {

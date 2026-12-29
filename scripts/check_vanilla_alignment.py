@@ -4376,6 +4376,23 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard（依賴：開門距離照伺服器設定決定，讀現值、回字串）",
+        "class": "zombie.network.ServerOptions",
+        "depends": [
+            r"public java\.lang\.String getOption\(java\.lang\.String\);" + N + r"// InterfaceMethod zombie/network/ServerOptions\$ServerOption\.asConfigOption:"
+            + N + r"// Method zombie/config/ConfigOption\.getValueAsString:\(\)Ljava/lang/String;",
+            r"// String AntiCheatPlayer\s+\d+: iconst_4\s+\d+: iconst_2\s+",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依據：開門距離看的伺服器設定，各個值的意思）",
+        "class": "zombie.network.anticheats.AntiCheat",
+        "depends": [
+            r"public boolean isEnabled\(\);" + N + r"// Method zombie/network/ServerOptions\$EnumServerOption\.getValue:\(\)I\s+\d+: iconst_4\s+\d+: if_icmpeq",
+            r"// String VehicleEnter\s+(?:(?!// String )[\s\S])*?// Field zombie/network/ServerOptions\.antiCheatPlayer:",
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依賴：加油機存量與還在不在格子上）",
         "class": "zombie.iso.IsoObject",
         "depends": [

@@ -368,6 +368,7 @@ local function runSuite(srcs, quiet)
     end
 
     local origCalls, origFns, origGetItems
+    local serverOption = {} -- value＝開門距離看的那個伺服器設定的現值，err＝讀的時候出錯
 
     local function myInstanceof(obj, cls)
         return type(obj) == "table" and obj._is ~= nil and obj._is[cls] == true
@@ -378,6 +379,16 @@ local function runSuite(srcs, quiet)
         MDFX_Guard = nil
         assert(load(srcs.guard, "=MDFX_Guard.lua"))()
 
+        serverOption = { value = "2" }
+        getServerOptions = function()
+            return {
+                -- 同引擎：回字串，沒有這個選項回 nil（ServerOptions.java:332-335）
+                getOption = function(_, name)
+                    if serverOption.err then error("boom option") end
+                    return name == "AntiCheatPlayer" and serverOption.value or nil
+                end,
+            }
+        end
         LuaEventManager = { AddEvent = function() end }
         Events.OnUseVehicle = { Add = function() end }
         Events.OnVehicleHorn = { Add = function() end }
@@ -757,7 +768,7 @@ local function runSuite(srcs, quiet)
         return a, p, v
     end
 
-    -- 引擎蓋（Engine 區在 (110,100)）；門檻 sqrt(5)＋6 ≈ 8.2361
+    -- 引擎蓋（Engine 區在 (110,100)）；門檻 sqrt(5)＋6 ≈ 8.2361（伺服器設定是 4 時 sqrt(5)＋11）
     local function makeDoorEnv(o)
         o = o or {}
         local v = newVehicle(o.veh)
@@ -1756,6 +1767,50 @@ local function runSuite(srcs, quiet)
     assertPassed("15 part 是 nil 交給原函式", "ISOpenVehicleDoor", "complete", makeDoorEnv({ noPart = true }))
     assertPassed("15 vehicle 是 nil 交給原函式", "ISOpenVehicleDoor", "complete", makeDoorEnv({ noVehicle = true }))
     check("15 過程中沒有檢查出錯", not S.printed("could not"), dump())
+    do
+        -- 車身 6×8：半對角線剛好 5，門檻是整數
+        local BOX = { extX = 6, extZ = 8 }
+        local function door(d) return makeDoorEnv({ veh = BOX, chr = { px = 100, py = 100 + d } }) end
+        local function limit(label, reach)
+            assertPassed("15 " .. label .. "：剛好 " .. reach, "ISOpenVehicleDoor", "complete", door(reach))
+            assertRefused("15 " .. label .. "：超過 " .. reach .. " 一點", "ISOpenVehicleDoor", "complete", door(reach + 0.01),
+                string.format("too far from the vehicle: %.2f > %.2f)", reach + 0.01, reach))
+        end
+        -- 載入後才改設定：每次判定都要讀現值
+        for _, c in ipairs({ { "1", 11 }, { "4", 16 }, { "2", 11 }, { "3", 11 } }) do
+            serverOption.value = c[1]
+            limit("設定 " .. c[1], c[2])
+        end
+        serverOption.value = nil
+        limit("沒有這個設定", 11)
+        serverOption.err = true
+        limit("讀設定時出錯", 11)
+        serverOption.err = nil
+        local get = getServerOptions
+        getServerOptions = nil
+        limit("沒有讀設定的函式", 11)
+        getServerOptions = get
+        serverOption.value = "4"
+        limit("讀得到之後", 16)
+        check("15 讀設定出錯不算檢查出錯", not S.printed("could not"), dump())
+
+        -- 其他車輛動作的距離不看這個設定
+        local function chr(d) return { px = 100, py = 100 + d } end
+        assertPassed("15 設定 4：修警示燈剛好 11", "ISRepairLightbar", "complete", makeLightbarEnv({ veh = BOX, chr = chr(11) }))
+        assertRefused("15 設定 4：修警示燈超過 11 一點", "ISRepairLightbar", "complete", makeLightbarEnv({ veh = BOX, chr = chr(11.01) }),
+            "too far from the vehicle: 11.01 > 11.00)")
+        assertPassed("15 設定 4：移除燒毀車剛好 8", "ISRemoveBurntVehicle", "complete", makeBurntEnv({ veh = BOX, chr = chr(8) }))
+        assertRefused("15 設定 4：移除燒毀車超過 8 一點", "ISRemoveBurntVehicle", "complete", makeBurntEnv({ veh = BOX, chr = chr(8.01) }),
+            "too far from the vehicle: 8.01 > 8.00)")
+        assertPassed("15 設定 4：加油機剛好 12", "ISRefuelFromGasPump", "complete", makeRefuelEnv({ veh = BOX, sx = 111.5, sy = 99.5 }))
+        assertRefused("15 設定 4：加油機超過 12 一點", "ISRefuelFromGasPump", "complete", makeRefuelEnv({ veh = BOX, sx = 111.51, sy = 99.5 }),
+            "the fuel pump is too far from the vehicle: 12.01 > 12.00)")
+        -- 零件區 6×8：半對角線 5＋2
+        local AREA = { areaW = 6, areaH = 8 }
+        assertPassed("15 設定 4：拆零件剛好 7", "ISUninstallVehiclePart", "complete", (makeUninstallEnv({ veh = AREA, chr = chr(7) })))
+        assertRefused("15 設定 4：拆零件超過 7 一點", "ISUninstallVehiclePart", "complete", (makeUninstallEnv({ veh = AREA, chr = chr(7.01) })),
+            "too far from the part: 7.01 > 7.00)")
+    end
 
     -- ── [16] 修警示燈 ──────────────────────────────────────────────
     section("[16] 修警示燈（ISRepairLightbar）")
@@ -2263,13 +2318,17 @@ local MUTANTS = {
         from = 'if dist > reach then return "too far from the vehicle", dist, reach end',
         to = 'if false then return "too far from the vehicle", dist, reach end' },
     { name = "開門格數少 1", file = "fix",
-        from = 'PUMP_RANGE = 6, 6, 3, 7', to = 'PUMP_RANGE = 5, 6, 3, 7' },
+        from = 'DOOR_RANGE_WIDE = 6, 11', to = 'DOOR_RANGE_WIDE = 5, 11' },
+    { name = "開門放寬的格數少 1", file = "fix",
+        from = 'DOOR_RANGE_WIDE = 6, 11', to = 'DOOR_RANGE_WIDE = 6, 10' },
+    { name = "開門放寬的格數多 1", file = "fix",
+        from = 'DOOR_RANGE_WIDE = 6, 11', to = 'DOOR_RANGE_WIDE = 6, 12' },
     { name = "修警示燈格數少 1", file = "fix",
-        from = 'PUMP_RANGE = 6, 6, 3, 7', to = 'PUMP_RANGE = 6, 5, 3, 7' },
+        from = 'PUMP_RANGE = 6, 3, 7', to = 'PUMP_RANGE = 5, 3, 7' },
     { name = "燒毀車格數少 1", file = "fix",
-        from = 'PUMP_RANGE = 6, 6, 3, 7', to = 'PUMP_RANGE = 6, 6, 2, 7' },
+        from = 'PUMP_RANGE = 6, 3, 7', to = 'PUMP_RANGE = 6, 2, 7' },
     { name = "加油機格數少 1", file = "fix",
-        from = 'PUMP_RANGE = 6, 6, 3, 7', to = 'PUMP_RANGE = 6, 6, 3, 6' },
+        from = 'PUMP_RANGE = 6, 3, 7', to = 'PUMP_RANGE = 6, 3, 6' },
 
     -- 放氣、加油機加油
     { name = "放氣不看胎壓容器", file = "fix",
@@ -2367,7 +2426,29 @@ local MUTANTS = {
     { name = "開門坐在這台車上也查", file = "fix",
         from = '            if a.character:getVehicle() == v then return nil end\n', to = "" },
     { name = "開門不看位置", file = "fix",
-        from = 'return nearVehicle(a.character, v, DOOR_RANGE)', to = 'return nil' },
+        from = 'return nearVehicle(a.character, v, doorRange())', to = 'return nil' },
+    { name = "開門一律不放寬", file = "fix",
+        from = 'nearVehicle(a.character, v, doorRange())', to = 'nearVehicle(a.character, v, DOOR_RANGE)' },
+    { name = "開門一律放寬", file = "fix",
+        from = 'nearVehicle(a.character, v, doorRange())', to = 'nearVehicle(a.character, v, DOOR_RANGE_WIDE)' },
+    { name = "開門：設定 1 也放寬", file = "fix",
+        from = 'getOption("AntiCheatPlayer") == "4" end)', to = 'getOption("AntiCheatPlayer"):find("[14]") ~= nil end)' },
+    { name = "開門：設定 2 也放寬", file = "fix",
+        from = 'getOption("AntiCheatPlayer") == "4" end)', to = 'getOption("AntiCheatPlayer"):find("[24]") ~= nil end)' },
+    { name = "開門：設定 3 也放寬", file = "fix",
+        from = 'getOption("AntiCheatPlayer") == "4" end)', to = 'getOption("AntiCheatPlayer"):find("[34]") ~= nil end)' },
+    { name = "開門：沒有這個設定也放寬", file = "fix",
+        from = 'return getServerOptions():getOption("AntiCheatPlayer") == "4" end)',
+        to = 'local v = getServerOptions():getOption("AntiCheatPlayer") return v == nil or v == "4" end)' },
+    { name = "開門：讀設定出錯就放寬", file = "fix",
+        from = 'return ok and wide and DOOR_RANGE_WIDE or DOOR_RANGE', to = 'return (not ok or wide) and DOOR_RANGE_WIDE or DOOR_RANGE' },
+    { name = "開門：讀設定出錯不接住", file = "fix",
+        from = 'local ok, wide = pcall(function() return getServerOptions():getOption("AntiCheatPlayer") == "4" end)',
+        to = 'local ok, wide = true, getServerOptions():getOption("AntiCheatPlayer") == "4"' },
+    { name = "開門：只在載入時讀一次設定", file = "fix", edits = {
+        { from = '-- 車外、在車旁。nil', to = 'local fixedRange = doorRange()\n-- 車外、在車旁。nil' },
+        { from = 'nearVehicle(a.character, v, doorRange())', to = 'nearVehicle(a.character, v, fixedRange)' },
+    } },
 
     -- 修警示燈
     { name = "修警示燈不看車況", file = "fix",
@@ -2392,6 +2473,12 @@ local MUTANTS = {
         from = 'getFirstTagEvalRecurse(ItemTag.SCREWDRIVER, notBroken)', to = 'getFirstTagRecurse(ItemTag.SCREWDRIVER)' },
     { name = "修警示燈不看位置", file = "fix",
         from = 'return nearVehicle(chr, v, LIGHTBAR_RANGE)', to = 'return nil' },
+    { name = "修警示燈跟著開門放寬", file = "fix",
+        from = 'nearVehicle(chr, v, LIGHTBAR_RANGE)', to = 'nearVehicle(chr, v, doorRange())' },
+    { name = "燒毀車跟著開門放寬", file = "fix",
+        from = 'nearVehicle(chr, v, BURNT_RANGE)', to = 'nearVehicle(chr, v, doorRange() == DOOR_RANGE and BURNT_RANGE or DOOR_RANGE_WIDE)' },
+    { name = "加油機跟著開門放寬", file = "fix",
+        from = 'sq:getY() + 0.5, PUMP_RANGE)', to = 'sq:getY() + 0.5, doorRange() == DOOR_RANGE and PUMP_RANGE or DOOR_RANGE_WIDE)' },
     { name = "修警示燈不只管 lightbar", file = "fix",
         from = ' or a.part:getId() ~= "lightbar"\n', to = '\n' },
     { name = "修警示燈不驗零件型別", file = "fix",

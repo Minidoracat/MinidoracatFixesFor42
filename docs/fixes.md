@@ -4519,13 +4519,14 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | `ISRefuelFromGasPump`（加油機加油） | `complete`、`serverStop` | 零件是油箱 → 加油機還在（`the fuel pump is gone`）→ 加油機開始時有油（`the fuel pump had no fuel`）→ 加油機在車旁：到車心 ≤ 車身半對角線＋7 格（`the fuel pump is too far from the vehicle`）→ 沒坐在車上 → 在油箱口附近 | `ISVehicleMenu.lua:1086-1094`、`ISVehiclePartMenu.lua:25-47`、`:234-247` |
 | `ISHotwireVehicle`（接線） | `complete` | 坐在這台車的駕駛座（`not the driver`）→ 電子 ≥1 且機械 ≥2，或有竊賊特質（`not skilled enough to hotwire`） | `ISVehicleMenu.lua:109-117` |
 | `ISRemoveBurntVehicle`（移除燒毀車） | `complete` | 車還在世界上（`the vehicle is gone`）→ 身上有焊接面罩（`no welding mask`）→ 沒坐在車上 → 在車旁：到車心 ≤ 車身半對角線＋3 格（`too far from the vehicle`） | `ISVehicleMenu.lua:618-648`、`:883-891` |
-| `ISOpenVehicleDoor`（開門） | `complete` | 零件有門（`the part has no door`）→ 零件屬於這台車（`the part is not on this vehicle`）→ 坐在這台車上，或沒坐在車上、在車旁：到車心 ≤ 車身半對角線＋6 格 | `ISVehicleMenu.lua:318-331`、`:1225-1238`、`:1462-1476`、`:1593-1603` |
+| `ISOpenVehicleDoor`（開門） | `complete` | 零件有門（`the part has no door`）→ 零件屬於這台車（`the part is not on this vehicle`）→ 坐在這台車上，或沒坐在車上、在車旁：到車心 ≤ 車身半對角線＋6 格或 11 格，照伺服器設定決定（`42.23.0-0.47.0` 起；之前都是 6 格） | `ISVehicleMenu.lua:318-331`、`:1225-1238`、`:1462-1476`、`:1593-1603` |
 | `ISRepairLightbar`（修警示燈，只管 lightbar 零件） | `complete` | 車況未滿（`lightbar already at full condition`）→ 主背包裡的警示燈物品（`no lightbar item in the main inventory`）→ 機械等級 ≥ 車種的引擎維修等級（`mechanics skill too low`）→ 身上有沒壞的螺絲起子（`no screwdriver`）→ 沒坐在車上 → 在車旁：到車心 ≤ 車身半對角線＋6 格 | `ISVehicleMechanics.lua:20-22`、`:343-344`、`:451-460`、`:1567-1569` |
 
 - 「在附近」＝到那一區中心（`BaseVehicle:getAreaCenter`）的水平距離 ≤ 區域半對角線＋2 格，同 `MDFX_TakeEnginePartsGuard`；距離那一道的原因後面附上 `: <距離> > <門檻>`（格）。
   拆裝用零件表自帶的區域（沒有就用零件的區域），其餘用零件的區域。原版選單會先下車、走到這一區中心（`ISVehiclePartMenu.lua:165-174`、`:203-209` 等處）。
 - 「在車旁」＝到車心的水平距離 ≤ 車身半對角線（`VehicleScript:getExtents`，已含模型倍率）＋N 格。這幾個動作原版選單不一定走到零件那一區：開門可能是為了在另一區拆裝
   零件（例：在車尾換消音器先開引擎蓋，`ISVehiclePartMenu.lua:180-193`），修警示燈只下車、不走位（機械視窗離車心超過 6 格自動關），移除燒毀車走到車心那格旁邊。
+  開門的 N 照伺服器設定的現值決定，每次判定時讀，讀不到或出錯就用 6 格。放寬到 11 格是給兩端看到的車位置不同的情況：玩家照自己畫面走到車旁，伺服器上的車可能還在幾格外。只在開門放寬後真的坐得進車的伺服器才放寬；其他伺服器維持 6 格。只有開門會放寬，其他動作的距離不變。拒絕行印的是當次實際用的門檻。
   加油機的距離也以車心量：MOD 的油罐車可能在另一個油箱區旁找加油機。
 - 接線沿用原版動作的 MOD 用法帶著自己的欄位時（`MinidoracatAnyCar` 的配鑰匙、拆短接），交給那個 MOD，由它在伺服器上自己檢查。
 - 拆裝的 test 由伺服器照零件表的名稱呼叫（同 `BaseVehicle.canInstallPart`／`canUninstallPart`），工具、配方、職業、特質、鑰匙都由它判；MOD 車輛的自訂 test 照樣生效。
@@ -4593,7 +4594,7 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ### 驗證
 
-離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 14 個原版動作檔的形狀，471 項全部通過；`--mutants` 174 個突變全部抓到。
+離線：`lua scripts/test_vehicle_action_guard.lua` 照載本機遊戲 `Vehicles.lua` 的拆裝 test 與 `VehicleUtils`，比對 14 個原版動作檔的形狀，508 項全部通過；`--mutants` 188 個突變全部抓到。
 
 拒絕原因（42.23.0，多人專用伺服器，兩位玩家，`Base.CarNormal`，家族 E2E `door-range`、`--define set=parts`）：13 案，跑 2 輪結果相同。拆座位、輪胎、煞車、電池、油箱各種不符共 11 案、裝座位缺工具 1 案，都拒絕，零件沒動，原因照上面的對照表寫對；條件都符合的 1 案兩輪都放行，接著由原版照機械技能擲成功率，一輪拆下、一輪沒拆下。職業、特質、要先裝的零件只有離線測試。
 
