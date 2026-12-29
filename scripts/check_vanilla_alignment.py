@@ -2348,7 +2348,7 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_HutchGrabOnce（依賴：只有空佇列加進去的第一個動作會馬上開始；插隊中的動作另外計數）",
+        "name": "MDFX_HutchGrabOnce、MDFX_EquipDropOnce（依賴：只有空佇列加進去的第一個動作會馬上開始；插隊中的動作另外計數）",
         "file": "media/lua/client/TimedActions/ISTimedActionQueue.lua",
         "depends": [
             LuaShape("""function ISTimedActionQueue:addToQueue (action)
@@ -2366,7 +2366,7 @@ FIXES = [
         ],
     },
     {
-        "name": "MDFX_HutchGrabOnce（依賴：同一件東西一次放下就清空兩手）",
+        "name": "MDFX_HutchGrabOnce、MDFX_EquipDropOnce（依賴：同一件東西一次放下就清空兩手）",
         "file": "media/lua/shared/TimedActions/ISUnequipAction.lua",
         "depends": [
             LuaShape("""if self.item == self.character:getPrimaryHandItem() then
@@ -2382,6 +2382,105 @@ FIXES = [
                 self.character:setSecondaryHandItem(nil);
             end"""),
         ],
+    },
+    # ── MDFX_EquipDropOnce：雙手抱著重物，一次裝備兩件的選單排了兩次放下 ─────────────
+    {
+        "name": "MDFX_EquipDropOnce（缺陷：每裝備一件就替主手的重物排一次放下，沒看是不是已經排了；依賴：放下、搬進身上、裝備的順序）",
+        "file": "media/lua/client/ISUI/ISInventoryPaneContextMenu.lua",
+        "crash": [
+            LuaShape("""ISInventoryPaneContextMenu.equipWeapon = function(weapon, primary, twoHands, player, alwaysTurnOn)
+                    local playerObj = getSpecificPlayer(player)
+                    if isForceDropHeavyItem(playerObj:getPrimaryHandItem()) then
+                        ISTimedActionQueue.add(ISUnequipAction:new(playerObj, playerObj:getPrimaryHandItem(), 50));
+                    end
+                    if weapon:getWorldItem() then
+                        local action = ISInventoryTransferUtil.newInventoryTransferAction(playerObj, weapon, weapon:getContainer(), playerObj:getInventory())
+                        action.maxTime = 20
+                        ISTimedActionQueue.add(action)
+                        ISTimedActionQueue.add(ISEquipWeaponAction:new(playerObj, weapon, 1, primary, twoHands, alwaysTurnOn));
+                        return
+                    end
+                    ISInventoryPaneContextMenu.transferIfNeeded(playerObj, weapon)
+                    ISTimedActionQueue.add(ISEquipWeaponAction:new(playerObj, weapon, 50, primary, twoHands, alwaysTurnOn));
+                end"""),
+        ],
+        "depends": [
+            # 上魚餌、換魚鉤、換釣線：連著裝備兩件；拆魚餌：先放下副手再裝備釣竿
+            LuaShape("""ISInventoryPaneContextMenu.removeLure = function(player, fishingRod)
+                    if getSpecificPlayer(player):getSecondaryHandItem() ~= nil then
+                        ISTimedActionQueue.add(ISUnequipAction:new(getSpecificPlayer(player), getSpecificPlayer(player):getSecondaryHandItem(), 50));
+                    end
+                    ISInventoryPaneContextMenu.equipWeapon(fishingRod, true, false, player);
+                    ISTimedActionQueue.add(AIRemoveLureAction:new(getSpecificPlayer(player), fishingRod));
+                end"""),
+            LuaShape("""ISInventoryPaneContextMenu.addLure = function(player, fishingRod, lure)
+                    ISInventoryPaneContextMenu.transferIfNeeded(getSpecificPlayer(player), lure)
+                    ISInventoryPaneContextMenu.equipWeapon(lure, false, false, player);
+                    ISInventoryPaneContextMenu.equipWeapon(fishingRod, true, false, player);
+                    ISTimedActionQueue.add(AIAttachLureAction:new(getSpecificPlayer(player), fishingRod, lure));
+                end"""),
+            LuaShape("""ISInventoryPaneContextMenu.changeHook = function(player, fishingRod, hook)
+                    ISInventoryPaneContextMenu.transferIfNeeded(getSpecificPlayer(player), hook)
+                    ISInventoryPaneContextMenu.equipWeapon(hook, false, false, player);
+                    ISInventoryPaneContextMenu.equipWeapon(fishingRod, true, false, player);
+                    ISTimedActionQueue.add(ISChangeFishingRodEquip:new(getSpecificPlayer(player), fishingRod, hook));
+                end"""),
+            LuaShape("""ISInventoryPaneContextMenu.changeLine = function(player, fishingRod, line)
+                    ISInventoryPaneContextMenu.transferIfNeeded(getSpecificPlayer(player), line)
+                    ISInventoryPaneContextMenu.equipWeapon(line, false, false, player);
+                    ISInventoryPaneContextMenu.equipWeapon(fishingRod, true, false, player);
+                    ISTimedActionQueue.add(ISChangeFishingRodEquip:new(getSpecificPlayer(player), fishingRod, line));
+                end"""),
+            LuaShape("""ISInventoryPaneContextMenu.onUpgradeWeapon = function(weapon, part, player)
+                    ISInventoryPaneContextMenu.transferIfNeeded(player, weapon)
+                    ISInventoryPaneContextMenu.transferIfNeeded(player, part)
+                    ISInventoryPaneContextMenu.equipWeapon(part, false, false, player:getPlayerNum());
+                    local screwdriver = player:getInventory():getFirstTagEvalRecurse(ItemTag.SCREWDRIVER, predicateNotBroken)
+                    if screwdriver then
+                        ISInventoryPaneContextMenu.equipWeapon(screwdriver, true, false, player:getPlayerNum());
+                    end
+                    ISTimedActionQueue.add(ISUpgradeWeapon:new(player, weapon, part));
+                end"""),
+        ],
+    },
+    {
+        "name": "MDFX_EquipDropOnce（依賴：清血跡、清塗鴉連著裝備兩件；加油機一桶裝備一次）",
+        "file": "media/lua/client/ISUI/ISWorldObjectContextMenu.lua",
+        "depends": [
+            LuaShape("""ISInventoryPaneContextMenu.equipWeapon(item, true, false, player)
+                ISInventoryPaneContextMenu.equipWeapon(bleach, false, false, player)"""),
+            LuaShape("""ISInventoryPaneContextMenu.equipWeapon(item, true, false, player)
+                ISInventoryPaneContextMenu.equipWeapon(cleaner, false, false, player)"""),
+            LuaShape("""ISWorldObjectContextMenu.transferIfNeeded(playerObj, item)
+                ISInventoryPaneContextMenu.equipWeapon(item, false, false, playerObj:getPlayerNum())
+                ISTimedActionQueue.add(ISTakeFuel:new(playerObj, fuelObject, item, unequip and i == #fuelContainerList))"""),
+        ],
+    },
+    {
+        "name": "MDFX_EquipDropOnce（依賴：從車抽油連著裝備兩件）",
+        "file": "media/lua/client/Vehicles/ISUI/ISVehiclePartMenu.lua",
+        "depends": [
+            LuaShape("""ISVehiclePartMenu.toPlayerInventory(playerObj, item)
+                ISTimedActionQueue.add(ISPathFindAction:pathToVehicleArea(playerObj, part:getVehicle(), part:getArea()))
+                ISInventoryPaneContextMenu.equipWeapon(item, false, false, playerObj:getPlayerNum())
+                ISInventoryPaneContextMenu.equipWeapon(hose, true, false, playerObj:getPlayerNum())
+                ISTimedActionQueue.add(ISTakeGasolineFromVehicle:new(playerObj, part, item, fuelContainerList, unequipSecondary, unequipPrimary))"""),
+        ],
+    },
+    {
+        "name": "MDFX_EquipDropOnce（依賴：重物的判斷；動作拿的東西放在 item、petrolCan）",
+        "file": "media/lua/shared/TimedActions/ISEquipWeaponAction.lua",
+        "depends": [
+            LuaShape("""function isForceDropHeavyItem(item)
+                return (item ~= nil) and (item:isForceDropHeavyItem())
+            end"""),
+            LuaShape("""o.item = item;"""),
+        ],
+    },
+    {
+        "name": "MDFX_EquipDropOnce（依賴：裝油動作的油桶放在 petrolCan）",
+        "file": "media/lua/shared/TimedActions/ISTakeFuel.lua",
+        "depends": [LuaShape("""o.petrolCan = petrolCan;""")],
     },
     # ── MDFX_DoorSheetView：多人拆掉玻璃門上拉著的床單，光線和視線還是被擋住 ─────────────
     {

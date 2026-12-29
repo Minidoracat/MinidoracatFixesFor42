@@ -39,6 +39,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
 [*] Putting a chicken into a hen house with no free place makes the chicken in your hands disappear
 [*] Grabbing a chicken from a hen house while you carry an animal only drops the one in your hands
+[*] Cleaning blood, adding a fishing lure or upgrading a weapon while you carry a generator only puts the generator down
 [*] In multiplayer, predator fish like the muskellunge never bite, even while you reel in
 [*] In multiplayer, re-reading a novel, magazine or comic you just read still cures boredom
 [*] In multiplayer, reading a cooking recipe clipping doesn't teach you the dish

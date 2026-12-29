@@ -1653,6 +1653,54 @@ marker），某一個形狀變了只影響它自己。
 
 ---
 
+## MDFX_EquipDropOnce — 雙手抱著重物時清血跡、上魚餌、改裝武器等，只放下重物、事情沒做
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | 尚未發版 |
+| 檔案 | 玩家端 `client/Fixes/MDFX_EquipDropOnce.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人與多人的玩家端；專用伺服器不執行。伺服器和玩家照常一起更新：Workshop 版本不同時玩家進不了伺服器（`ConnectToServerState.java:669-676`）。 |
+| 症狀 | 雙手抱著發電機，從右鍵選單做一件會用到兩樣東西的事：發電機放下了，事情沒做，要再點一次。抱著動物、動物屍體、礦石、鐵砧這類重物也一樣。 |
+| 哪些選項 | 清理汙漬（血跡）、清除塗鴉、上魚餌、拆魚餌、更換魚鉤、更換魚線、升級武器、從車子抽取汽油。用幾個油桶從加油機裝油也走同一處：只裝到第一桶。 |
+| 根因 | 原版 `ISInventoryPaneContextMenu.equipWeapon`（`client/ISUI/ISInventoryPaneContextMenu.lua:3723-3743`）每裝備一件，主手是重物（`isForceDropHeavyItem`）就先排一次放下。它只看手上現在是什麼，沒看前面是不是已經排了；這時第一次放下還沒做，重物還在手上。連叫兩次的地方：同檔 `:1435-1454`（上魚餌、換魚鉤、換釣線）、`:3790-3798`（升級武器），`ISWorldObjectContextMenu.lua:2338-2339`、`:2386-2387`（清血跡、清塗鴉）、`:1975`（加油機每桶一次），`ISVehiclePartMenu.lua:286-287`（抽油）。拆魚餌（`:1427-1433`）是自己先排一次放下副手，再叫一次。 |
+| 第二次為什麼會連累後面 | 單人：東西已經不在手上，第二次的 `isValid` 不成立，動作中斷，整個佇列清空（`ISBaseTimedAction.lua:63-65`、`ISTimedActionQueue.lua:115-125`）。<br>多人：東西已經在地上，伺服器從背包找不到它，在 `ISUnequipAction.lua:118` 丟出 `attempted index: isTwoHandWeapon of non-table: null` 並拒絕，玩家端收到拒絕同樣清空佇列。 |
+| 修法 | 只包 `equipWeapon`。原版照樣排完，這次排的剛好是「放下手上的重物、（從背包拿出來、）裝備」，而且前面已經排了放下同一件、之後沒有再拿起它，就從佇列拿掉這次的放下，並照原版清佇列的做法叫它的 `forceCancel`。它還沒開始，也還沒送給伺服器。不改選單、時間和用掉的材料。 |
+| 不動的情況 | 手上不是重物（平常換武器、換工具）。前面沒有排放下同一件（抱著重物換一把武器）。往前找的時候碰到裝備、搬東西、裝油以外的動作，或它們拿的就是那件重物：可能又拿起來了，兩次放下都留著。前面那次是「丟到地上」「擺放」用的放下。別的 MOD 多排了動作，順序認不出來。正在插隊的動作（它自己有計數）。 |
+| 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建空檔 `mod_storage/minidoracatfixesfor42/MDFX_EquipDropOnce_off.txt`，資料夾不存在就自己建，重開遊戲。 |
+| 限制 | 先點「丟下」還沒放完、又點上面那些選項時，照原版。別的 MOD 在 `equipWeapon` 回傳之後才插入「再拿起來」的動作時看不到。 |
+| 和其他 MOD | 讀碼（2026-12-29，本機訂閱的 734 個 Workshop 項目全文搜尋）：只有 CleanUI（3437629766）整支換掉 `equipWeapon`，排法和原版相同，照樣有效；沒有 MOD 包它。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_equip_drop_once.lua [--mutants]`（照載原版的佇列、放下、裝備、八個選單的函式，另外換成 CleanUI 的 `equipWeapon` 再跑一遍；258 項、47 個突變全部抓到）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機：2026-12-29～30，42.23.0，家族 E2E 情境 `hutch-grab-hands`（`part=menu`／`plain`）。改前＝0.46.0 去掉本支，改後＝0.46.0 加本支。「做完」是伺服器端（單人在本機）最後那個動作真的完成的次數。
+
+  | 雙手抱著的、做的事 | 單人改前 | 單人改後 | 多人改前 | 多人改後 |
+  |---|---|---|---|---|
+  | 發電機：上面 8 個選項，每個按 3 次，做完幾次 | 每個 0／3 | 每個 3／3 | 每個 0／3 | 每個 3／3 |
+  | 發電機：加油機連裝 3 桶，按 3 次，每次裝到幾桶 | 1、1、1 | 3、3、3 | 1、1、1 | 3、3、3 |
+  | 活雞、死雞：清理汙漬與升級武器各 1 次，做完幾次 | 0／4 | 4／4 | 0／4 | 4／4 |
+  | 每次按下排了幾次放下（加油機改前是 3 次） | 2 | 1 | 2 | 1 |
+  | 伺服器放下時找不到物品 | － | － | 31／31 次 | 0／31 次 |
+
+  - 平常換武器 17 種（空手、單手、雙手、從背包、從地上、抱發電機換一把武器、丟下、放下再拿起等），單人、多人各比一輪：排的動作、做完的動作、兩端手上的東西、地上與背包的東西，改前改後逐行相同。
+  - 抱發電機連點兩把武器：改前停在第一把，改後換到第二把（單人、多人各 1 次）。
+  - 加裝 CleanUI（單人）8 個選項各 3／3；正式服整組 MOD（2026-12-27 的清單，含 CleanUI）8 個選項各 1／1、加油機 3 桶都裝滿。放停用檔（單人）8 個選項各 0／1，和改前相同。`MDFX_HutchGrabOnce` 的實機案同時載入本支，117 項全過。
+  - 沒測：分割畫面、手把、兩個玩家搶同一件東西、真人屍體（42.23 是用拖的，不拿在手上）。
+- 退場：官方讓 `ISInventoryPaneContextMenu.equipWeapon` 在同一件重物已經排了放下時不再排。
+
+### Log
+
+都在玩家的 `console.txt`，每次開遊戲各最多一行，前面都有 `[MinidoracatFixes] MDFX_EquipDropOnce`。
+
+- `: the heavy item in hand was already queued to be dropped, so it is not dropped twice. …`：第一次拿掉重複的放下，屬於正常。
+- ` is turned off by MDFX_EquipDropOnce_off.txt. …`：玩家放了停用檔。
+- ` NOT installed: could not check for …`：看不出有沒有停用檔，照原版。
+- ` NOT installed: vanilla equipWeapon or ISTimedActionQueue shape changed. …`：要回頭對版。
+- ` turned itself off after an error: …`：出錯停用，照原版，要回頭查。
+
+---
+
 ## MDFX_ModOptionsPersist — 原版 MOD 設定存檔把別的 MOD 的設定黏成一行、或整檔清空
 
 | 項目 | 內容 |

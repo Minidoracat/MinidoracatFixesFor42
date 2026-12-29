@@ -79,7 +79,17 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]To unload[/b]: drive until the back of the trailer is over land. Everywhere else works as in vanilla.
 [*] [b]Who needs to update[/b]: in multiplayer it takes effect once the server has updated and restarted. If players update too, it is blocked as soon as the action starts.
 [/list]
-=== 🧰 Items: combining, placing furniture, bags and recipes
+=== 🧰 Items: heavy items, combining, furniture, bags and recipes
+[h3]Cleaning blood, adding a lure or upgrading a weapon while you carry a generator only puts the generator down[/h3]
+[list]
+[*] [b]Symptom[/b]: you carry a generator in both hands and use the right-click menu for something that needs two items. The generator is put down, but nothing else happens, so you have to click again.
+[*] [b]Which options[/b]: cleaning blood, removing graffiti, adding or removing a lure, changing the hook or the line, upgrading a weapon and siphoning gas from a vehicle. Filling several gas cans at a pump has the same problem.
+[*] [b]Which items[/b]: a generator, an animal, an animal corpse, ore, an anvil and other heavy items that you carry in both hands and that land on the ground when you change what you hold.
+[*] [b]After the fix[/b]: you put down the heavy item and then do the job, with one click. It takes the same time and uses the same materials.
+[*] [b]Unchanged[/b]: switching weapons and tools as usual, and equipping one weapon while you carry something heavy. Whether walking or cancelling stops it is also the same as in vanilla.
+[*] [b]Who has to update[/b]: in singleplayer it works right after the update. In multiplayer, it works the next time you join after the server has updated and restarted.
+[*] [b]Turning this fix off[/b]: in the Zomboid folder on your own computer, create an empty file [b]mod_storage/minidoracatfixesfor42/MDFX_EquipDropOnce_off.txt[/b] (create the folders if they don't exist) and restart the game.
+[/list]
 [h3]Uses vanish when you combine two items of the same type[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, you combine two partly used items of the same type from the right-click menu. One loses uses, but the other gains none.
@@ -497,6 +507,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Chicken into a full hen house[/td][td]Server, SP[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]Grabbing a chicken while carrying an animal[/td][td]Players, SP[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
+[tr][td]Two-item jobs while carrying a heavy item[/td][td]Players, SP[/td][td]MDFX_EquipDropOnce[/td][/tr]
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]Placed bag still worn[/td][td]Server, SP[/td][td]MDFX_StaleWornGuard[/td][/tr]
@@ -600,6 +611,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]: the fix acted for the first time and removed the repeated drop.
 [*] [b]MDFX_HutchGrabOnce is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
 [*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_EquipDropOnce: the heavy item in hand was already queued …[/b]: the fix acted for the first time and removed the repeated drop.
+[*] [b]MDFX_EquipDropOnce is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
+[*] [b]MDFX_EquipDropOnce turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
 [*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]: the fix acted for the first time. It redrew what you see through a door after its sheet came off.
 [*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a sheet carried on.
 [*] [b]MDFX_RemoveSheetQueue: kept the action queue …[/b]: the fix acted for the first time. The actions behind a removed sheet carried on.

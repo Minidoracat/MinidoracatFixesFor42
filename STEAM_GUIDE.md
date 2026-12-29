@@ -79,7 +79,17 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]怎麼卸[/b]：把車開到車尾在陸地上的地方再卸。其他位置照原版。
 [*] [b]誰要更新[/b]：多人遊戲在伺服器更新並重新啟動後生效。玩家也更新的話，一開始動作就會擋下。
 [/list]
-=== 🧰 物品：合併耗材、擺家具、背包與配方
+=== 🧰 物品：抱重物、合併耗材、擺家具、背包與配方
+[h3]抱著發電機時清血跡、上魚餌、改裝武器，只放下發電機[/h3]
+[list]
+[*] [b]症狀[/b]：雙手抱著發電機，點右鍵選單要做一件會用到兩樣東西的事。發電機放下了，事情卻沒做，要再點一次。
+[*] [b]哪些選項[/b]：清理汙漬（血跡）、清除塗鴉、上魚餌、拆魚餌、更換魚鉤、更換魚線、升級武器、從車子抽取汽油，還有用幾個油桶從加油機裝油。
+[*] [b]哪些東西[/b]：發電機、動物、動物屍體、礦石、鐵砧這類要雙手搬、一換手就會放到地上的重物。
+[*] [b]修正後[/b]：放下手上的重物，接著做完，點一次就好。花的時間和用掉的材料不變。
+[*] [b]照舊的情況[/b]：平常換武器、換工具，還有抱著重物換一把武器。途中走動或取消會不會中斷，也和原版一樣。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
+[*] [b]想關掉這一項[/b]：在自己電腦的 Zomboid 資料夾裡建一個空檔 [b]mod_storage/minidoracatfixesfor42/MDFX_EquipDropOnce_off.txt[/b]（資料夾不存在就自己建），重開遊戲。
+[/list]
 [h3]合併同類耗材時，用量憑空消失[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲用右鍵選單把兩件同類耗材併在一起時，這一件的用量少了，另一件卻沒增加。
@@ -497,6 +507,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]放雞進滿的雞舍[/td][td]伺服器、單人[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]抱著動物時拿雞舍裡的雞[/td][td]玩家、單人[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
+[tr][td]抱著重物清血跡、上魚餌、改裝武器[/td][td]玩家、單人[/td][td]MDFX_EquipDropOnce[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]放下穿著的背包[/td][td]伺服器、單人[/td][td]MDFX_StaleWornGuard[/td][/tr]
@@ -600,6 +611,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchGrabOnce: queued one drop instead of two …[/b]：修正第一次生效，拿掉了重複的那次放下。
 [*] [b]MDFX_HutchGrabOnce is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_HutchGrabOnce turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
+[*] [b]MDFX_EquipDropOnce: the heavy item in hand was already queued …[/b]：修正第一次生效，拿掉了重複的那次放下。
+[*] [b]MDFX_EquipDropOnce is turned off by …[/b]：你放了停用檔，這一項照原版。
+[*] [b]MDFX_EquipDropOnce turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
 [*] [b]MDFX_DoorSheetView: redrew the view through a door …[/b]：修正第一次生效。拆掉門上的床單後，補算了看出去的畫面。
 [*] [b]MDFX_AddSheetQueue: kept the action queue …[/b]：修正第一次生效。床單掛上後，後面排好的動作繼續做。
 [*] [b]MDFX_RemoveSheetQueue: kept the action queue …[/b]：修正第一次生效。床單拆掉後，後面排好的動作繼續做。
