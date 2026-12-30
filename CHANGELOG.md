@@ -13,7 +13,7 @@
   >
   > 技術要點：新增 `MDFX_EquipDropOnce`（玩家端）。原版 `ISInventoryPaneContextMenu.equipWeapon` 每次都對 `isForceDropHeavyItem` 的主手物品排一次 `ISUnequipAction`；原版排完後，同一件已經排了放下、之後沒再拿起它，就從佇列拿掉這次的放下。停用：玩家自己電腦放空檔 `Zomboid/mod_storage/minidoracatfixesfor42/MDFX_EquipDropOnce_off.txt`，重開遊戲。
 
-## [Unreleased]
+## [42.23.0-0.48.0] - 2026-12-30
 
 ### 修正
 
