@@ -2,7 +2,7 @@
 -- 用法（repo 根目錄）： lua scripts/test_leather_distribution.lua [--mutants]
 -- 先跑不帶 --mutants 的確認全綠：基準有紅的時候 mutants 會全部顯示 KILLED，是假的。
 -- 照載本機遊戲的原版 server/Items/{ProceduralDistributions,Distributions,SuburbsDistributions}.lua（PZ_HOME 可改安裝目錄），
--- 事件順序照 IsoWorld.java:1911-1925：三個 DistributionMerge 之後才是 OnInitWorld。
+-- 事件順序照 IsoWorld.java:1911-1926：三個 DistributionMerge 之後才是 OnInitWorld。
 -- 引擎怎麼抽照 ItemPickerJava.java:839-861：先照權重抽一個名稱，查不到那張清單就什麼都不放。
 local SRC_PATH = "MOD/MinidoracatFixesFor42/Contents/mods/MinidoracatFixesFor42/"
     .. "42/media/lua/server/Fixes/MDFX_LeatherDistribution.lua"
@@ -80,6 +80,12 @@ local function snapshot(names)
     table.sort(out)
     return table.concat(out, "\n")
 end
+-- 一張清單的內容：輪數、物品與權重、雜物
+local function content(list)
+    local out = { tostring(list.rolls), tostring(list.isShop), table.concat(list.items, ",") }
+    if list.junk then out[#out + 1] = tostring(list.junk.rolls) .. ":" .. table.concat(list.junk.items, ",") end
+    return table.concat(out, " ")
+end
 local function count(name)
     local _, n = snapshot():gsub("name=" .. name .. "%f[^%w_]", "")
     return n
@@ -147,6 +153,7 @@ local function runSuite(src, quiet)
     -- 2 改名：只有那 4 個名稱不同，權重、上下限、其他房間都一樣；清單本身是同一張、沒有多一張
     load()
     local large = ProceduralDistributions.list.CrateLeatherLarge
+    local before = content(large)
     enterWorld()
     for _, p in ipairs(PLACES) do
         check("2 " .. p[1] .. "." .. p[2] .. "：名稱改對、都抽得到",
@@ -155,10 +162,11 @@ local function runSuite(src, quiet)
     check("2 其他全部和原版一模一樣", snapshot() == fixed)
     check("2 沒有動清單、沒有多一張同名的", ProceduralDistributions.list.CrateLeatherLarge == large
         and ProceduralDistributions.list.CrateLeather_Large == nil)
+    check("2 清單的輪數、物品、權重和原版一樣", content(large) == before and #large.items == 10, content(large))
     check("2 記一行、4 處", #prints == 1 and printed("renamed 4 loot entries") == 1
         and printed("[MinidoracatFixes] MDFX_LeatherDistribution ") == 1 and MDFX_LeatherDistribution.renamed == 4, prints[1])
     enterWorld()
-    check("2 再進一次世界：不再改、不再印", snapshot() == fixed and #prints == 1 and MDFX_LeatherDistribution.renamed == 4, #prints)
+    check("2 同一份環境再送一次事件：不再改、不再印", snapshot() == fixed and #prints == 1 and MDFX_LeatherDistribution.renamed == 4, #prints)
 
     -- 3 MOD 地圖的房間照抄原版：一起改；兩個房間共用同一張表只算一次
     load()
@@ -168,6 +176,19 @@ local function runSuite(src, quiet)
     fire("OnInitWorld")
     check("3 MOD 房間：名稱改對、權重不變", entries("mymapworkshop", "crate") == "CrateLeatherLarge=7/1/2", entries("mymapworkshop", "crate"))
     check("3 共用同一張表只算一次", printed("renamed 5 loot entries") == 1 and MDFX_LeatherDistribution.renamed == 5, prints[#prints])
+
+    -- 引擎用名稱當鍵（ItemPickerJava.java:833-836），同一個容器裡改成兩筆同名會互相蓋掉權重
+    for i, order in ipairs({ { "CrateLeatherLarge", 5, "CrateLeather_Large", 100 }, { "CrateLeather_Large", 100, "CrateLeatherLarge", 5 } }) do
+        load()
+        merge()
+        SuburbsDistributions.leatherworkshop.other.procList = {
+            { name = order[1], min = 0, max = 1, weightChance = order[2] }, { name = order[3], min = 0, max = 99, weightChance = order[4] },
+        }
+        local was = entries("leatherworkshop", "other")
+        fire("OnInitWorld")
+        check("3 同一個容器已經寫了對的名稱（順序 " .. i .. "）：不動，其他 3 處照改",
+            entries("leatherworkshop", "other") == was and MDFX_LeatherDistribution.renamed == 3, entries("leatherworkshop", "other"))
+    end
 
     -- 4 已經有同名清單（官方或別的 MOD 補了）：不動、不印
     load()
@@ -204,6 +225,7 @@ local function runSuite(src, quiet)
             ok and thrown == 0 and #prints == 1 and printed("NOT installed") == notes and MDFX_LeatherDistribution.renamed == want, prints[1])
     end
     quietly("沒有 ProceduralDistributions", function() ProceduralDistributions = nil end, 1, 0)
+    quietly("ProceduralDistributions 不是表", function() ProceduralDistributions = true end, 1, 0)
     quietly("沒有 list", function() ProceduralDistributions.list = nil end, 1, 0)
     quietly("沒有 SuburbsDistributions", function() SuburbsDistributions = nil end, 1, 0)
     quietly("CrateLeatherLarge 也不在", function() ProceduralDistributions.list.CrateLeatherLarge = nil end, 1, 0)
@@ -233,13 +255,17 @@ local MUTANTS = {
     { name = "不看清單表在不在", subs = { { "if type(lists) ~= \"table\" or type(SuburbsDistributions) ~= \"table\" then", "if type(SuburbsDistributions) ~= \"table\" then" } } },
     { name = "不看房間是不是表", subs = { { "pairs(type(room) == \"table\" and room or {})", "pairs(room)" } } },
     { name = "不看容器是不是表", subs = { { "type(container) == \"table\" and container.procList", "container.procList" } } },
-    { name = "不看 procList 是不是表", subs = { { "pairs(type(entries) == \"table\" and entries or {})", "pairs(entries or {})" } } },
-    { name = "不看項目是不是表", subs = { { "if type(entry) == \"table\" and entry.name == WRONG then", "if entry.name == WRONG then" } } },
-    { name = "全部改成大張", subs = { { "if type(entry) == \"table\" and entry.name == WRONG then", "if type(entry) == \"table\" and entry.name then" } } },
-    { name = "不改名", subs = { { "                    entry.name = RIGHT\n", "" } } },
-    { name = "改錯名稱", subs = { { "                    entry.name = RIGHT\n", "                    entry.name = \"CrateLeather\"\n" } } },
-    { name = "順手改權重", subs = { { "                    entry.name = RIGHT\n", "                    entry.name = RIGHT\n                    entry.weightChance = 40\n" } } },
-    { name = "改成補同名清單", subs = { { "                    entry.name = RIGHT\n", "                    ProceduralDistributions.list[WRONG] = ProceduralDistributions.list[RIGHT]\n" } } },
+    { name = "不看 ProceduralDistributions 是不是表", subs = { { "type(ProceduralDistributions) == \"table\" and", "ProceduralDistributions and" } } },
+    { name = "不看 procList 是不是表", subs = { { "if type(entries) == \"table\" then n", "if entries then n" } } },
+    { name = "不看項目是不是表", subs = { { "local name = type(entry) == \"table\" and entry.name", "local name = entry.name" } } },
+    { name = "對的名稱已經在也改", subs = { { "        if name == RIGHT then return 0 end\n", "" } } },
+    { name = "全部改成大張", subs = { { "if name == WRONG then", "if name then" } } },
+    { name = "不改名", subs = { { "do entry.name = RIGHT end", "do end" } } },
+    { name = "改錯名稱", subs = { { "do entry.name = RIGHT end", "do entry.name = \"CrateLeather\" end" } } },
+    { name = "順手改權重", subs = { { "do entry.name = RIGHT end", "do entry.name = RIGHT entry.weightChance = 40 end" } } },
+    { name = "順手改清單的輪數", subs = { { "    if n == 0 then return end\n", "    if n == 0 then return end\n    lists[RIGHT].rolls = 1\n" } } },
+    { name = "順手改清單裡的物品權重", subs = { { "    if n == 0 then return end\n", "    if n == 0 then return end\n    lists[RIGHT].items[2] = 100\n" } } },
+    { name = "改成補同名清單", subs = { { "do entry.name = RIGHT end", "do ProceduralDistributions.list[WRONG] = ProceduralDistributions.list[RIGHT] end" } } },
     { name = "沒改到也印", subs = { { "    if n == 0 then return end\n", "" } } },
     { name = "不計次數", subs = { { "    G.renamed = G.renamed + n\n", "" } } },
     { name = "拿掉 pcall", subs = { { "local ok, err = pcall(fix)", "local ok, err = true, fix()" } } },
