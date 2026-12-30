@@ -423,6 +423,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Which mods[/b]: for example Spongie's Clothing, ClothesBOX and Vanilla Outfits Expanded. The clothes they add to other lists already spawned.
 [*] [b]Existing loot stays as it is[/b]: go somewhere you haven't been yet, or wait for loot to respawn.
 [/list]
+[h3]Most crates and shelves in Rosewood's leather workshop are empty[/h3]
+[list]
+[*] [b]Symptom[/b]: most of the metal shelves and crates in the workshop are empty, and Large Leather (Crude) never shows up there. No error is shown. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: most of them hold leather, including Large Leather (Crude). The chance of Medium Leather (Crude) stays the same.
+[*] [b]Existing loot stays as it is[/b]: if you have already been to that workshop in a save, its empty containers are not refilled. Wait for loot to respawn, or start a new save.
+[*] [b]Map mods[/b]: maps that copied the vanilla workshop setup are fixed too.
+[/list]
 [h3]Mod settings reset to defaults after a restart, or all vanish at once[/h3]
 [list]
 [*] [b]Symptom[/b]: some mods' settings (ESC → Options → Mods) are back to defaults after a restart, or every mod's settings vanish at once. No error is shown.
@@ -578,6 +585,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Roof stays on[/td][td]Players[/td][td]MDFX_BuildingRenumber[/td][/tr]
 [tr][td]Loot Rarity[/td][td]Server[/td][td]MDFX_LootSettingsSync[/td][/tr]
 [tr][td]Jackets from mods[/td][td]Server, players, SP[/td][td]MDFX_JacketDistribution[/td][/tr]
+[tr][td]Leather workshop[/td][td]Server, players, SP[/td][td]MDFX_LeatherDistribution[/td][/tr]
 [tr][td]Mod settings[/td][td]Players, SP[/td][td]MDFX_ModOptionsPersist[/td][/tr]
 [tr][td]Battery chargers[/td][td]Server, players, SP[/td][td]MDFX_ChargerIdleGuard[/td][/tr]
 [tr][td]Health cheat[/td][td]Server[/td][td]MDFX_HealthCheatPermission denied[/td][/tr]
@@ -660,6 +668,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]: the fix worked; one line when a world loads. The number after it is how many mod items can spawn again, 0 when no mod adds any. In multiplayer, go by the server's line.
+[*] [b]MDFX_LeatherDistribution renamed 4 loot entries[/b]: the fix worked; one line when a world loads. In multiplayer, go by the server's line.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]: the fix acted for the first time. The character looked for a spot on the vehicle's floor. "no free side" at the end means all four sides of the vehicle were blocked.

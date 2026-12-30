@@ -423,6 +423,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]哪些 MOD[/b]：例如 Spongie's Clothing、ClothesBOX、Vanilla Outfits Expanded。它們加進其他清單的衣服本來就會出現。
 [*] [b]已經生成的東西不變[/b]：要到還沒去過的地方，或等補貨。
 [/list]
+[h3]羅斯伍德的皮革作坊，箱子和架子大半是空的[/h3]
+[list]
+[*] [b]症狀[/b]：作坊裡的金屬架和木箱大半打開是空的，也永遠找不到大型原始皮，沒有錯誤訊息。單人和多人都會發生。
+[*] [b]修正後[/b]：大部分都有皮革，也找得到大型原始皮。中型原始皮出現的機率不變。
+[*] [b]已經生成的東西不變[/b]：走過那間作坊的存檔，空箱子不會自動補，要等補貨，或開新的存檔。
+[*] [b]MOD 地圖[/b]：照抄原版作坊設定的 MOD 地圖也會一起修好。
+[/list]
 [h3]MOD 設定重開遊戲就回到預設，或一次全部消失[/h3]
 [list]
 [*] [b]症狀[/b]：某些 MOD 的設定（ESC → 選項 → 模組）重開遊戲就回到預設，或所有 MOD 的設定一次全部消失，沒有任何錯誤訊息。
@@ -578,6 +585,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]屋頂不消失[/td][td]玩家[/td][td]MDFX_BuildingRenumber[/td][/tr]
 [tr][td]物資稀有率[/td][td]伺服器[/td][td]MDFX_LootSettingsSync[/td][/tr]
 [tr][td]MOD 的外套[/td][td]伺服器、玩家、單人[/td][td]MDFX_JacketDistribution[/td][/tr]
+[tr][td]皮革作坊[/td][td]伺服器、玩家、單人[/td][td]MDFX_LeatherDistribution[/td][/tr]
 [tr][td]MOD 設定[/td][td]玩家、單人[/td][td]MDFX_ModOptionsPersist[/td][/tr]
 [tr][td]電池充電器[/td][td]伺服器、玩家、單人[/td][td]MDFX_ChargerIdleGuard[/td][/tr]
 [tr][td]健康作弊[/td][td]伺服器[/td][td]MDFX_HealthCheatPermission denied[/td][/tr]
@@ -660,6 +668,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。
 [*] [b]MDFX_JacketDistribution removed a stray number[/b]：修正生效，進世界時一行。後面的數字是接回了幾件 MOD 物品，沒有 MOD 加東西時是 0。多人遊戲看伺服器那一行。
+[*] [b]MDFX_LeatherDistribution renamed 4 loot entries[/b]：修正生效，進世界時一行。多人遊戲看伺服器那一行。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]：修正第一次生效。人物照車子的樓層找位置站。後面有 no free side 表示車子四邊都被擋住。

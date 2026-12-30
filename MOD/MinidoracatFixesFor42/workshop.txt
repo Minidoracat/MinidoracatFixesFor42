@@ -28,6 +28,7 @@ description=[*] Painted wooden doors and low fences still look like bare wood, a
 description=[*] In multiplayer, a glass door still blocks light and sight after its closed sheet is taken down
 description=[*] In multiplayer, adding or removing sheets on several doors and windows in a row only does the first one
 description=[*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
+description=[*] Most crates and shelves in Rosewood's leather workshop are empty
 description=[*] A boulder with missing pieces can't be broken with a sledgehammer
 description=[*] Stepping onto the stairs from the side drops you outside the basement walls
 description=[*] Basement floors are pitch black

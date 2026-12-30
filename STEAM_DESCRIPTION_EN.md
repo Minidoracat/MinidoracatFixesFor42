@@ -25,6 +25,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] In multiplayer, a glass door still blocks light and sight after its closed sheet is taken down
 [*] In multiplayer, adding or removing sheets on several doors and windows in a row only does the first one
 [*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
+[*] Most crates and shelves in Rosewood's leather workshop are empty
 [*] A boulder with missing pieces can't be broken with a sledgehammer
 [*] Stepping onto the stairs from the side drops you outside the basement walls
 [*] Basement floors are pitch black

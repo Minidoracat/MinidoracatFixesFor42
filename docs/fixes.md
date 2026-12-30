@@ -3769,6 +3769,49 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 
 ---
 
+## MDFX_LeatherDistribution — 皮革作坊的箱子和架子大半是空的，找不到大張皮革
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（還沒發版） |
+| 檔案 | `server/Fixes/MDFX_LeatherDistribution.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人與多人伺服器都作用（無閘門；多人客戶端也會整理自己那份清單，但物品由伺服器生成）。伺服器更新並重新啟動後生效。 |
+| 症狀 | 羅斯伍德的皮革作坊（原版地圖只有這一間，8305,11295），裡面的金屬架和木箱大半打開是空的，而且永遠找不到大型原始皮（`Base.Leather_Crude_Large_Tan`）。沒有錯誤訊息。玩家回報：[issue #9](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/9)。 |
+| 根因 | 房間的容器用名稱指定要抽哪張戰利品清單。`media/lua/server/Items/Distributions.lua` 有 4 處寫 `CrateLeather_Large`（第 4368、4375 行 `bagworkshop`，第 11143 行 `leatherworkshop`，第 15329 行 `upholsteryworkshop`），清單實際叫 `CrateLeatherLarge`（`ProceduralDistributions.lua:15617`）。引擎先照權重抽一個名稱，再去查清單，查不到就直接返回、什麼都不放，也不改抽別張（`ItemPickerJava.java:839-861`）。這 4 處都是中張 60、大張 100，所以每個容器有 100/160＝62.5% 的機會抽到不存在的清單。同樣放皮革的家具作坊寫的是對的名稱（`Distributions.lua:8675`），不受影響。 |
+| 修法 | 掛 `OnInitWorld`（三個 `DistributionMerge` 事件之後、引擎讀清單之前，`IsoWorld.java:1911-1926`）：把所有房間清單裡寫 `CrateLeather_Large` 的名稱改成 `CrateLeatherLarge`。看名稱，不看是哪個房間，所以照抄原版作坊的 MOD 地圖也一起改到。不改成「補一張同名清單」：兩個名稱指到同一張表時，會逐張改權重的 MOD 會把它改兩次。 |
+| 什麼時候不動 | 已經有 `CrateLeather_Large` 這張清單（官方或別的 MOD 補了），或沒有人寫這個名稱（官方改對了）：什麼都不做，也不印。某個容器裡已經另外寫了 `CrateLeatherLarge`（別的 MOD 加的）：那個容器不動，因為引擎用名稱當鍵（`ItemPickerJava.java:833-836`），兩筆同名時後面的權重會蓋掉前面的。兩張清單都不在、或戰利品表不是認得的樣子：不動，記一行。 |
+| 和原版的差異 | 這 4 處原本抽到不存在清單的那 62.5%，現在抽大張皮革。中張皮革抽到的機率不變（37.5%）；清單內容、權重、輪數和每處的數量上下限都不改。其他房間不變。 |
+| 限制 | 只影響之後生成和補貨的容器：走過那間作坊的存檔，箱子已經決定好內容，不會自動補。只在進世界時改一次，之後才加進來、又寫錯名稱的不會改。 |
+| 和其他 MOD | 2026-12-30 查過本機訂閱的 738 個 Workshop MOD，沒有一個寫到這兩個清單名稱。 |
+| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_LeatherDistribution.lua` 就回到原版行為，不影響存檔。 |
+| 官方回報 | 還沒回報。不裝任何 MOD 就碰得到，符合官方的回報條件，要不要報等作者決定。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_leather_distribution.lua [--mutants]`（照載本機原版 `Distributions.lua`、`ProceduralDistributions.lua`、`SuburbsDistributions.lua`；36 項、23 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機：`fixes-e2e` 的 `leather-workshop`，2026-12-30，42.23.0，新存檔、材料類物資稀有率 0.6。站進作坊，把每個容器清空、請引擎重新生成，整間重抽 400 次。皮革作坊 14 個容器（10 個金屬架、4 個木箱，垃圾桶不算），家具作坊一樓 12 個金屬架當對照。單人各 1 輪：
+
+  | 單人，各 400 次 | 原版 | 有修正 |
+  |---|---|---|
+  | 皮革作坊：全空的箱次 | 3,586／5,600（64.0%） | 273／5,600（4.9%） |
+  | 皮革作坊：大型原始皮 | 0 張 | 9,269 張（每次 23.2） |
+  | 皮革作坊：中型原始皮 | 5,592 張（每次 14.0） | 5,541 張（每次 13.9） |
+  | 家具作坊：全空的箱次 | 265／4,800（5.5%） | 258／4,800（5.4%） |
+  | 家具作坊：大型原始皮 | 3,515 張（每次 8.8） | 3,362 張（每次 8.4） |
+  | 家具作坊：中型原始皮 | 9,090 張（每次 22.7） | 9,316 張（每次 23.3） |
+
+  - 第一次走進皮革作坊、引擎自己生成的那一次：原版 14 個容器空 11 個，有修正 0 個。
+  - 修好後剩下的 4.9% 是每件物品各自擲骰、剛好都沒中，和寫對名稱的家具作坊一樣。
+- 退場：官方把那 4 處的名稱改對，或補上同名清單。官方修好後本補丁自動不動（診斷行不再出現），就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_LeatherDistribution renamed <n> loot entries from CrateLeather_Large (no such list) to CrateLeatherLarge; leather workshop crates and shelves can hold large leather again.`——每次進世界一行，原版是 4 處（回主選單會重建整個 Lua 環境，再進世界時重新改、重新印，`LuaManager.java:1071-1094`）。單人、伺服器和多人玩家自己的遊戲都會印，多人的生成結果以伺服器那一行為準。
+- `… NOT installed: there is no CrateLeatherLarge loot list …`——兩張清單都不在（官方或別的 MOD 改過），沒有動。
+- `… NOT installed: …`（其他）——掛點或戰利品表不在、或不是認得的樣子，要回頭對版。
+
+---
+
 ## MDFX_StaleWornGuard — 把穿著的東西放到地上後，身上還畫著它、要重登（單人：重新讀檔）才好
 
 | 項目 | 內容 |
