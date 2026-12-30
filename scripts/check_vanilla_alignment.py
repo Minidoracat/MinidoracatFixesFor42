@@ -4475,6 +4475,23 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard（依賴：開門距離照伺服器設定決定，讀現值、回字串）",
+        "class": "zombie.network.ServerOptions",
+        "depends": [
+            r"public java\.lang\.String getOption\(java\.lang\.String\);" + N + r"// InterfaceMethod zombie/network/ServerOptions\$ServerOption\.asConfigOption:"
+            + N + r"// Method zombie/config/ConfigOption\.getValueAsString:\(\)Ljava/lang/String;",
+            r"// String AntiCheatPlayer\s+\d+: iconst_4\s+\d+: iconst_2\s+",
+        ],
+    },
+    {
+        "name": "MDFX_VehicleActionGuard（依據：開門距離看的伺服器設定，各個值的意思）",
+        "class": "zombie.network.anticheats.AntiCheat",
+        "depends": [
+            r"public boolean isEnabled\(\);" + N + r"// Method zombie/network/ServerOptions\$EnumServerOption\.getValue:\(\)I\s+\d+: iconst_4\s+\d+: if_icmpeq",
+            r"// String VehicleEnter\s+(?:(?!// String )[\s\S])*?// Field zombie/network/ServerOptions\.antiCheatPlayer:",
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依賴：加油機存量與還在不在格子上）",
         "class": "zombie.iso.IsoObject",
         "depends": [
@@ -4641,11 +4658,29 @@ end
         ],
     },
     {
+        "name": "MDFX_VehicleActionGuard（依賴：拒絕原因照原版拆裝的 test 逐項找）",
+        "file": "media/lua/server/Vehicles/Vehicles.lua",
+        "depends": [
+            # 守衛的 unmet 照這三支的條件逐項找；轉紅＝比對多了、少了或改了哪個條件，跟著改 unmet 與測試（只影響 log）
+            SameBody(r"\nfunction Vehicles\.InstallTest\.Default\(vehicle, part, chr\)", "4954471ffc0d"),
+            SameBody(r"\nfunction Vehicles\.UninstallTest\.Default\(vehicle, part, chr\)", "677a161f00c8"),
+            SameBody(r"\nfunction Vehicles\.UninstallTest\.Battery\(vehicle, part, chr\)", "df021d695c41"),
+            SameBody(r"\nfunction VehicleUtils\.testProfession\(chr, professions\)", "fc4db65ae5b6"),
+            SameBody(r"\nfunction VehicleUtils\.testRecipes\(chr, recipes\)", "5f37a13dd147"),
+            SameBody(r"\nfunction VehicleUtils\.testTraits\(chr, traits\)", "38a8716b719c"),
+            SameBody(r"\nfunction VehicleUtils\.testItems\(chr, items, typeToItem, tagToItem\)", "6f78f3c68c1c"),
+        ],
+    },
+    {
         "name": "MDFX_VehicleActionGuard（依據：伺服器照零件表的名稱呼叫拆裝的 test）",
         "class": "zombie.vehicles.BaseVehicle",
         "depends": [
             r"public boolean canInstallPart\(zombie\.characters\.IsoGameCharacter, zombie\.vehicles\.VehiclePart\);",
             r"public boolean canUninstallPart\(zombie\.characters\.IsoGameCharacter, zombie\.vehicles\.VehiclePart\);",
+            # 座位有人或有東西才算占用：unmet 分成兩種原因寫。轉紅＝多了別的占用條件，跟著補
+            r"public boolean isSeatOccupied\(int\);\s+Code:\s+\d+: aload_0\s+\d+: iload_1\s+\d+: invokevirtual #\d+\s+// Method isSeatHoldingItems:\(I\)Z"
+            r"\s+\d+: ifne\s+\d+\s+\d+: aload_0\s+\d+: iload_1\s+\d+: invokevirtual #\d+\s+// Method getCharacter:\(I\)Lzombie/characters/IsoGameCharacter;"
+            r"\s+\d+: ifnull\s+\d+\s+\d+: iconst_1\s+\d+: goto\s+\d+\s+\d+: iconst_0\s+\d+: ireturn",
         ],
     },
     {
@@ -5599,6 +5634,138 @@ end
         "name": "MDFX_BuildingRenumber（依賴：log 等級 Off）",
         "class": "zombie.debug.LogSeverity",
         "depends": [r"public static final zombie\.debug\.LogSeverity Off;"],
+    },
+    # ── 卡 #818：會失敗的三種動作（地上的重物、沒有肥料的施肥、不能穿的東西） ─────────────
+    {
+        "name": "MDFX_HeavyFromGround（缺陷：只會從容器搬，沒處理地上的東西）",
+        "file": "media/lua/shared/TimedActions/ISEquipHeavyItem.lua",
+        "crash": [SameBody(r"\nfunction ISEquipHeavyItem:complete\(\)", "85e3c27ef1e1")],
+        "depends": [
+            # new 的參數名稱就是引擎打包動作的鍵（NetTimedAction.set）；包裝照收 (character, item)
+            SameBody(r"\nfunction ISEquipHeavyItem:new\(character, item\)", "8adb9c26651d"),
+        ],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：原版從地上搬進背包的那一段）",
+        "file": "media/lua/shared/TimedActions/ISTransferAction.lua",
+        "depends": [
+            SameBody(r"\nfunction ISTransferAction:transferItem\(character, item, srcContainer, destContainer, dropSquare\)", "ebd5e8024f35"),
+        ],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：物品欄「地面」那一欄的規則，伺服器照同一套擋）",
+        "file": "media/lua/client/ISUI/ISInventoryPage.lua",
+        "depends": [
+            LuaShape("if gs ~= currentSq and currentSq and not currentSq:canReachTo(gs) then gs = nil end"),
+            LuaShape("if gs then if isClient() and not SafeHouse.isSafehouseAllowLoot(gs, playerObj) then gs = nil end end"),
+        ],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：構不構得到）",
+        "class": "zombie.iso.IsoGridSquare",
+        "depends": [r"public boolean canReachTo\(zombie\.iso\.IsoGridSquare\);"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：世界物件還在不在格子上，不在就是 -1）",
+        "class": "zombie.iso.IsoObject",
+        "depends": [r"public int getWorldObjectIndex\(\);" + N + r"// Method java/util/ArrayList\.indexOf:\(Ljava/lang/Object;\)I"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：安全屋准不准拿東西）",
+        "class": "zombie.iso.areas.SafeHouse",
+        "depends": [r"public static boolean isSafehouseAllowLoot\(zombie\.iso\.IsoGridSquare, zombie\.characters\.IsoPlayer\);"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：引擎怎麼認重物）",
+        "file": "media/lua/shared/TimedActions/ISEquipWeaponAction.lua",
+        "depends": [LuaShape("function isForceDropHeavyItem(item) return (item ~= nil) and (item:isForceDropHeavyItem()) end")],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：同上，Java 那一半）",
+        "class": "zombie.inventory.InventoryItem",
+        "depends": [r"public boolean isForceDropHeavyItem\(\);"],
+    },
+    {
+        "name": "MDFX_HeavyFromGround（依賴：同一個編號不會加第二件；自己做一個「地面」容器）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [
+            r"public zombie\.inventory\.ItemContainer\(java\.lang\.String, zombie\.iso\.IsoGridSquare, zombie\.iso\.IsoObject\);",
+            r"public boolean containsID\(int\);",
+            r"public zombie\.inventory\.InventoryItem AddItem\(zombie\.inventory\.InventoryItem\);" + N + r"// Method containsID:\(I\)Z",
+        ],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（缺陷：不看手上這件是不是肥料、還在不在）",
+        "file": "media/lua/shared/Farming/TimedActions/ISFertilizeAction.lua",
+        "crash": [
+            LuaShape("local args = { compost = self.item:hasTag(ItemTag.COMPOST), skill = self.character:getPerkLevel(Perks.Farming) }"),
+            LuaShape("function ISFertilizeAction:start() self.item:setJobType("),
+        ],
+        "depends": [SameBody(r"\nfunction ISFertilizeAction:complete\(\)", "1013e2d49f45")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（缺陷：有堆肥游標就亮，點下去只拿化肥）",
+        "file": "media/lua/client/Farming/ISUI/ISFarmingMenu.lua",
+        "crash": [
+            LuaShape("""if playerInv:containsTagRecurse(ItemTag.FERTILIZER) or playerInv:containsTypeRecurse("Fertilizer")
+                or playerInv:containsTypeRecurse("CompostBag") then return true end"""),
+            SameBody(r"\nfunction ISFarmingMenu:onFertilizeSquareSelected\(\)", "473550028a65"),
+        ],
+        "depends": [
+            SameBody(r"\nISFarmingMenu\.onFertilize = function\(worldobjects, handItem, plant, sq, playerObj\)", "26a5cbaa69c2"),
+            SameBody(r"\nfunction ISFarmingMenu:isFertilizeValid\(\)", "8c6886aaa81f"),
+            SameBody(r"\nISFarmingMenu\.onCompost = function\(worldobjects, handItem, plant, sq, playerObj\)", "0a5840f4e433"),
+            SameBody(r"\nfunction ISFarmingMenu:onCompostSquareSelected\(\)", "1f81e7827db1"),
+        ],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（缺陷：排著的裝備動作輪到時找不到那件就無效）",
+        "file": "media/lua/shared/TimedActions/ISEquipWeaponAction.lua",
+        "crash": [SameBody(r"\nfunction ISEquipWeaponAction:isValid\(\)", "b54d3ba63778")],
+        "depends": [LuaShape('ISEquipWeaponAction = ISBaseTimedAction:derive("ISEquipWeaponAction");')],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：基底的 perform 只接下一個動作）",
+        "file": "media/lua/shared/TimedActions/ISBaseTimedAction.lua",
+        "depends": [LuaShape("function ISBaseTimedAction:perform() ISTimedActionQueue.getTimedActionQueue(self.character):onCompleted(self);")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：搬進背包的動作，東西不在原處時照樣有效、什麼都不做）",
+        "file": "media/lua/client/TimedActions/ISInventoryTransferAction.lua",
+        "depends": [LuaShape("if not self.srcContainer:contains(self.item) then self.dontAdd = true; return true; end")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：佇列放在 queue 欄，輪到的動作無效就整列清掉）",
+        "file": "media/lua/client/TimedActions/ISTimedActionQueue.lua",
+        "crash": [SameBody(r"\nfunction ISTimedActionQueue:tick\(\)", "11474ee2d763")],
+        "depends": [SameBody(r"\nfunction ISTimedActionQueue:addToQueue \(action\)", "f3086633ed3f")],
+    },
+    {
+        "name": "MDFX_FertilizeGuard（依賴：動作可以設成不送給伺服器）",
+        "class": "zombie.characters.CharacterTimedActions.LuaTimedActionNew",
+        "depends": [r"public void setCustomRemoteTimedActionSync\(boolean\);"],
+    },
+    {
+        "name": "MDFX_WearNoLocation（缺陷：拿空的部位去穿）",
+        "file": "media/lua/shared/TimedActions/ISWearClothing.lua",
+        "crash": [SameBody(r"\nfunction ISWearClothing:complete\(\)", "3eee3c91ff0d")],
+    },
+    {
+        "name": "MDFX_WearNoLocation（成因：取部位的方法回的是物件，不能穿的回 nil）",
+        "class": "zombie.inventory.InventoryItem",
+        "crash": [
+            r"public zombie\.scripting\.objects\.ItemBodyLocation canBeEquipped\(\);",
+            r"public zombie\.scripting\.objects\.ItemBodyLocation getBodyLocation\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_FertilizeGuard、MDFX_WearNoLocation（依賴：物品標籤）",
+        "class": "zombie.scripting.objects.ItemTag",
+        "depends": [
+            r"public static final zombie\.scripting\.objects\.ItemTag FERTILIZER;",
+            r"public static final zombie\.scripting\.objects\.ItemTag COMPOST;",
+            r"public static final zombie\.scripting\.objects\.ItemTag WEARABLE;",
+        ],
     },
 ]
 

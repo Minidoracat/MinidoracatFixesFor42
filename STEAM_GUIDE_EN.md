@@ -110,6 +110,23 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Actions that never cause it[/b]: Drop and Unequip from the right-click menu.
 [*] [b]After the fix[/b]: within a second or two the bag on your back and its hotbar slots are gone.
 [/list]
+[h3]Heavy items like ore and anvils can't be picked up straight from the ground[/h3]
+[list]
+[*] [b]Symptom[/b]: in multiplayer, you double-click a heavy item listed under Ground in the inventory window, press Take All, or drag it onto your hands. The action finishes, but the item is still on the ground and your hands are empty.
+[*] [b]In singleplayer[/b]: it can't be picked up either.
+[*] [b]Which items[/b]: heavy things you carry with both hands, such as iron ore, copper ore, large stones and anvils. Right-clicking one and choosing Equip in Both Hands always worked.
+[*] [b]After the fix[/b]: it goes straight into your hands. The action takes as long as in vanilla.
+[*] [b]Already carrying one[/b]: as in vanilla, it is put down at your feet before you take the new one.
+[*] [b]Two players take the same item[/b]: whoever finishes first gets it. The other player's action is cancelled, and what they hold stays in their hands.
+[*] [b]When it isn't taken[/b]: through a wall, from too far away, or in a safehouse where you may not loot. Nothing is moved.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
+[/list]
+[h3]Server error when clothes and a bag that can't be worn are put on together[/h3]
+[list]
+[*] [b]Symptom[/b]: you select clothes together with something that can't be worn, such as a purse, and choose Wear. The server logs an error for each item that can't be worn.
+[*] [b]After the fix[/b]: items that can't be worn are skipped and the clothes go on. Your character still plays the wear action for them, as in vanilla.
+[*] [b]For admins[/b]: the log names each type of item that was skipped, once per type and up to 8 types per start.
+[/list]
 [h3]A recipe that uses up a bag still holding items makes the items inside disappear[/h3]
 [list]
 [*] [b]Symptom[/b]: for example, when you build a rain collector barrel (it takes 4 garbage bags) or rip a sack, the items inside vanish too, without any message. Happens in singleplayer and multiplayer.
@@ -131,6 +148,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Lost crops[/b]: trampled and harvested crops that vanilla lost are registered again when someone returns.
 [*] [b]Clock backup[/b]: the farming clock is saved separately every 10 in-game minutes. It is restored only if the farming save can't be read and a valid, more recent backup exists.
 [*] [b]Growing again[/b]: only crops stuck because of an old farming clock are handled, checked every 10 in-game minutes. Growth is only moved earlier, never later.
+[/list]
+[h3]You can still try to fertilize with no fertilizer left[/h3]
+[list]
+[*] [b]With only compost left[/b]: your fertilizer is used up and you only carry a compost bag, but the fertilize cursor is still lit. Clicking does nothing, and your game keeps throwing errors.
+[*] [b]Fertilizing several crops in a row[/b]: when the fertilizer runs out on one crop, everything queued after the next one is cancelled.
+[*] [b]After the fix[/b]: with no fertilizer the cursor isn't lit. If it runs out halfway, the remaining crops are skipped and your other queued actions go on.
+[*] [b]A difference in singleplayer[/b]: the empty bag in your hand used to fertilize the remaining queued crops for free. They are now skipped, as in multiplayer.
+[*] [b]To use compost[/b]: choose Add Compost in the menu, as before.
+[*] [b]Unchanged[/b]: how much each crop takes, how much it helps, and that too much kills the crop.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
 [h3]The server keeps re-sending unchanged crop data near farmland[/h3]
 [list]
@@ -452,7 +479,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Refueling from a gas pump, when refused[/b]: the server gives back to the pump what this refueling took from it. If it is refused only as it finishes, that player's game may take a little more. If the log shows could not send the server state back, the pump amount may not have been put back.
 [*] [b]Hotwiring[/b]: you sit in that vehicle's driver seat with Electrical 1 and Mechanics 2, or have the Burglar trait. Features other mods build on the vanilla hotwire action (e.g. key making) are checked by those mods.
 [*] [b]Dismantling a car wreck (burnt vehicle)[/b]: you are next to it and out of any vehicle, carry a welder mask, and the wreck is still there. When two players dismantle the same one at once, the one who finishes second is refused.
-[*] [b]Opening a car door[/b]: you sit in that vehicle or stand next to it.
+[*] [b]Opening a car door[/b]: you sit in that vehicle or stand next to it. How far still counts as next to it depends on the server's settings.
 [*] [b]Repairing a lightbar[/b]: you are out of the vehicle and next to it, the lightbar isn't fully repaired, you have a lightbar in your main inventory, a working screwdriver and a high enough Mechanics level. When two players repair it at once and the first one already finished it, the second is refused.
 [*] [b]The vehicle is driven away mid-action[/b]: installing or uninstalling parts, inflating, smashing a window and similar actions check your position at the end, so they don't happen if you are no longer beside it. Adding fuel from a gas can and siphoning check it at the start.
 [*] [b]Two players install a part into the same slot[/b]: the one who finishes second is refused and keeps the part.
@@ -489,6 +516,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]Multiplayer deaths[/b]: processed and ignored ones get 20 lines each.
 [*] [b]Outside the basement walls[/b]: rescues in a row, less than 5 seconds apart, count as one.
 [*] [b]The six server-side validation fixes[/b]: one line per refusal, up to 20 per connection. Taking engine parts, repairing the engine, door locks and the other vehicle actions are counted separately. The log lines players send also share a limit of 500 for the whole server.
+[*] [b]Refused vehicle part work[/b]: the line names what was not met, such as the missing tool, items in the seat, someone sitting there or a missing key. It says cause unknown when a vehicle mod uses its own check.
 [*] [b]Once a limit is reached[/b]: the fix keeps working, it just stops logging. On a server that runs for a long time, some counts start over.
 [*] [b]Combining items[/b]: one line per pair of items, up to 8 pairs.
 [*] [b]Bags used up by a recipe[/b]: one line per recipe, up to 20 recipes.
@@ -511,8 +539,11 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Combining items[/td][td]Server[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]Placed bag still worn[/td][td]Server, SP[/td][td]MDFX_StaleWornGuard[/td][/tr]
+[tr][td]Heavy items from the ground[/td][td]Server, SP[/td][td]MDFX_HeavyFromGround[/td][/tr]
+[tr][td]Wearing several items at once[/td][td]Server, SP[/td][td]MDFX_WearNoLocation[/td][/tr]
 [tr][td]Bag used up by a recipe[/td][td]Server, SP[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
 [tr][td]Farming save[/td][td]Server, SP[/td][td]MDFX_FarmingGosPrune, MDFX_FarmingClockBackup, MDFX_FarmingStallHeal[/td][/tr]
+[tr][td]Fertilizing with nothing left[/td][td]Server, players, SP[/td][td]MDFX_FertilizeGuard[/td][/tr]
 [tr][td]Re-sent crop data[/td][td]Server[/td][td]MDFX_FarmingSyncDedupe[/td][/tr]
 [tr][td]Stall every 10 in-game minutes[/td][td]Server, SP[/td][td]MDFX_FarmingCheckPlantOnce[/td][/tr]
 [tr][td]Crop errors on joining[/td][td]Players, SP[/td][td]MDFX_GosDuplicateNewGuard[/td][/tr]
@@ -591,6 +622,11 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]: the fix acted for the first time. There was no free place, so the chicken stayed in the player's hands.
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]: checking for a free place failed, so vanilla handling was used this time.
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]: the message above the character didn't appear. The chicken still stays in your hands.
+[*] [b]MDFX_HeavyFromGround: picked … up from the ground[/b]: the fix acted for the first time. Someone took a heavy item straight from the ground.
+[*] [b]MDFX_HeavyFromGround: did not equip …[/b]: nothing was moved this time. The line gives the reason: someone else took it first, it is gone, another player carries it, or the player may not take it from there.
+[*] [b]MDFX_FertilizeGuard: skipped a crop …[/b]: the fix acted for the first time. There was no fertilizer left for that crop, so it was skipped.
+[*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]: another mod rewrote the fertilize menu, so the cursor is up to that mod. The server still checks. No need to report it.
+[*] [b]MDFX_WearNoLocation: skipped …[/b]: this type of item can't be worn and was skipped. If it should be wearable, tell the author of the mod that adds it.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.
 [/list]

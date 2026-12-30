@@ -103,4 +103,72 @@ function S.checker()
     return state
 end
 
+-- 讀整個檔（原版檔用 S.vanilla("shared/…")，安裝目錄可用 PZ_HOME 改）
+function S.readFile(path)
+    local f = assert(io.open(path, "rb"))
+    local s = f:read("*a")
+    f:close()
+    return s
+end
+
+function S.vanilla(path)
+    return S.readFile((os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/ProjectZomboid") .. "/media/lua/" .. path)
+end
+
+-- 有突變測試的主程式。runSuite(srcs, check)：srcs 是原始碼表，check(標籤, 成立, 明細) 計分。
+-- mutants：{ name=, file=（srcs 的鍵）, from=, to= }；from 在那個檔裡要剛好出現一次；整支不載入用 whole = true。
+-- 參數 --mutants：先確認沒突變時全綠，再逐一抽掉每道防線，確認至少一項轉紅。
+function S.runMain(runSuite, sources, mutants)
+    local function run(srcs, quiet)
+        local checks, failures = 0, 0
+        runSuite(srcs, function(label, cond, detail)
+            checks = checks + 1
+            if not cond then failures = failures + 1 end
+            if not quiet then
+                S.realPrint((cond and "  PASS  " or "  FAIL  ") .. label .. (not cond and detail ~= nil and ("  — " .. tostring(detail)) or ""))
+            end
+        end)
+        return checks, failures
+    end
+    local function finish(text, good)
+        print = S.realPrint
+        S.realPrint("")
+        S.realPrint(text)
+        os.exit(good and 0 or 1)
+    end
+    if not (arg and arg[1] == "--mutants") then
+        local checks, failures = run(sources, false)
+        finish(string.format("%d checks, %d failed", checks, failures), failures == 0)
+    end
+    local ok, checks, failures = pcall(run, sources, true)
+    if not ok or failures ~= 0 then
+        finish("BASELINE FAILED — " .. (ok and (failures .. "/" .. checks .. " 項失敗") or tostring(checks)), false)
+    end
+    local survived, broken = 0, 0
+    for _, m in ipairs(mutants) do
+        local srcs = {}
+        for k, v in pairs(sources) do srcs[k] = v end
+        local src = sources[m.file]
+        local s, e = 1, #src
+        if not m.whole then s, e = src:find(m.from, 1, true) end
+        if not s or (not m.whole and src:find(m.from, e + 1, true)) then
+            broken = broken + 1
+            S.realPrint("  BROKEN    " .. m.name .. " — 找不到或不只一處：" .. m.from)
+        else
+            srcs[m.file] = m.whole and "" or (src:sub(1, s - 1) .. m.to .. src:sub(e + 1))
+            ok, checks, failures = pcall(run, srcs, true)
+            if not ok then
+                broken = broken + 1
+                S.realPrint("  BROKEN    " .. m.name .. " — 套件拋錯：" .. tostring(checks))
+            elseif failures == 0 then
+                survived = survived + 1
+                S.realPrint(string.format("  SURVIVED  %s（%d 項全綠）", m.name, checks))
+            else
+                S.realPrint(string.format("  KILLED    %s（%d/%d 項轉紅）", m.name, failures, checks))
+            end
+        end
+    end
+    finish(string.format("%d mutants, %d survived, %d broken", #mutants, survived, broken), survived == 0 and broken == 0)
+end
+
 return S
