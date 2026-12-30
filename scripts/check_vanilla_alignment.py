@@ -4000,8 +4000,52 @@ end
             + r"\s(?P=next): iinc\s+7, 2" + OP + r"goto\s+(?P=top)\s",
         ],
     },
+    # ── MDFX_LeatherDistribution：皮革作坊指定的清單名稱打錯，抽到就整箱空的 ─────────────
     {
-        "name": "兩項戰利品修復的開機順序（merge 事件 → OnInitWorld → 讀設定 → Parse → 抄倍率）",
+        "name": "MDFX_LeatherDistribution",
+        "file": "media/lua/server/Items/Distributions.lua",
+        "crash": [
+            # :4357-4378、:11132-11146、:15318-15332；4 處寫 CrateLeather_Large。轉紅＝官方改了，名稱改對就退場
+            LuaShape("""bagworkshop = {
+                counter = { procedural = true, procList = { {name="LeatherworkingTools", min=0, max=99}, } },
+                metal_shelves = { procedural = true, procList = {
+                    {name="CrateLeather", min=0, max=99, weightChance=60}, {name="CrateLeather_Large", min=0, max=99, weightChance=100}, } },
+                other = { procedural = true, procList = {
+                    {name="CrateLeather", min=0, max=99, weightChance=60}, {name="CrateLeather_Large", min=0, max=99, weightChance=100}, } }, },"""),
+        ] + [
+            LuaShape(room + """ = {
+                counter = { procedural = true, procList = { {name="LeatherworkingTools", min=0, max=99}, } },
+                other = { procedural = true, procList = {
+                    {name="CrateLeather", min=0, max=99, weightChance=60}, {name="CrateLeather_Large", min=0, max=99, weightChance=100}, } }, },""")
+            for room in ("leatherworkshop", "upholsteryworkshop")
+        ],
+    },
+    {
+        "name": "MDFX_LeatherDistribution（缺陷：沒有 CrateLeather_Large 這張清單，有 CrateLeatherLarge）",
+        "file": "media/lua/server/Items/ProceduralDistributions.lua",
+        "crash": [
+            r"\A(?:(?!CrateLeather_Large)[\s\S])*\Z",
+        ],
+        "depends": [
+            # :15617-15633
+            LuaShape("""CrateLeatherLarge = { isShop = true, rolls = 4, items = {
+                "Leather_Crude_Large_Tan", 50, "Leather_Crude_Large_Tan", 20, "Leather_Crude_Large_Tan", 20,
+                "Leather_Crude_Large_Tan", 10, "Leather_Crude_Large_Tan", 10, }, junk = { rolls = 1, items = { } } }"""),
+        ],
+    },
+    {
+        "name": "MDFX_LeatherDistribution（缺陷：引擎抽到不存在的清單就什麼都不放）",
+        "class": "zombie.inventory.ItemPickerJava",
+        "crash": [
+            # ItemPickerJava.java:839-861：抽出名稱 → 查清單 → 查不到直接 return，沒有再抽
+            r"void rollProceduralItemInternal\([^\n]*\);" + N + r"getDistribInHashMap:" + N + r"getDistribInHashMap:[^\n]*" + OP + r"astore\s+10" + OP + r"aload\s+10"
+            + OP + r"ifnonnull[^\n]*" + OP + "return" + OP + r"getstatic[^\n]*ProceduralDistributions:[^\n]*" + OP + r"aload\s+10" + OP
+            + r"invokevirtual[^\n]*THashMap\.get:[^\n]*" + OP + r"checkcast[^\n]*" + OP + r"astore\s+11" + OP + r"aload\s+11" + OP
+            + r"ifnonnull[^\n]*" + OP + "return" + OP,
+        ],
+    },
+    {
+        "name": "三項戰利品修復的開機順序（merge 事件 → OnInitWorld → 讀設定 → Parse → 抄倍率）",
         "class": "zombie.iso.IsoWorld",
         "depends": [
             # IsoWorld.java:1911-1930
