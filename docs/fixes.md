@@ -1600,6 +1600,104 @@ marker），某一個形狀變了只影響它自己。
 
 ---
 
+## MDFX_HeavyFromGround — 從地上直接搬礦石、鐵砧這類重物，做完動作還在地上
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（還沒發版） |
+| 檔案 | `server/Fixes/MDFX_HeavyFromGround.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人伺服器與單人；多人客戶端不安裝。單人更新後生效；多人在伺服器更新並重新啟動後生效。 |
+| 症狀 | 多人：在物品欄「地面」那一欄雙擊礦石、鐵砧、大石頭，按「全部拿走」，或拖到手上，動作做完東西還在地上、兩手是空的，伺服器每次一個錯誤。手上原本搬著別的重物時，那件已經先被放下。單人：同樣還在地上、兩手是空的，只是沒有錯誤。 |
+| 根因 | `ISEquipHeavyItem:complete`（`shared/TimedActions/ISEquipHeavyItem.lua:59-86`）只會從容器搬。多人伺服器解析地上的物品時不替它設容器（`ContainerID.java` 的地面分支），`:62` 的 `getContainer()` 是 nil，`:63` 拋錯，而 `:60` 已經放下手上的重物。單人的容器是「地面」那一欄自己做的，從裡面移除不會動到格子上的世界物件，所以東西一拿到手上，那一欄下次更新時又把它收回去（`ISInventoryPage.lua:1697` 的 `AddItem` 會先從玩家身上移除，連手上也清掉，`ItemContainer.java:516-540`、`:2084-2087`）；一般撿東西走的 `ISTransferAction:transferItem`（`ISTransferAction.lua:134-163`）有移除。 |
+| 什麼時候會遇到 | 每一次。原版自己的入口：地面欄雙擊（`ISInventoryPane.lua:1148-1215`）、那一欄只有它一件時按「全部拿走」（`:692-709`）、拖到左上角的手（`ISEquippedItem.lua:1012-1050`）、手把的拿取（`ISInventoryPane.lua:1505-1534`）。三種滑鼠操作都在原版專服實際做過。右鍵選單對這類重物不給「拿取」（`ISInventoryPaneContextMenu.lua:4186-4207`），給的「裝備於雙手」先撿進背包再拿到手上（`:3723-3738`），原版就會成功。從背包、箱子、車廂搬同一件也沒有這個問題。 |
+| 哪些算重物 | 引擎認定的那些（`InventoryItem.isForceDropHeavyItem`）：鐵礦石、銅礦石、大石頭、大隕石、鐵砧、發電機等。 |
+| 修法 | 包 `new` 與 `complete`。建立動作時記下那件在地上的世界物件；完成時確認還是同一個、還在格子上、玩家可以拿，就先用原版的 `transferItem` 從地上搬進主背包，確認真的進去了，再呼叫原函式做完（放下手上的重物、拿到雙手、同步）。 |
+| 什麼時候不做 | 回 false，這個動作不動任何東西（介面在它前面另排的「放下手上那件」這時早就做完了，不倒回去）：那件已經被拿走或移動過（含原本在箱子裡、做到一半掉到地上）；在別的玩家身上；隔著牆、太遠，或在不准拿東西的安全屋裡（和「地面」那一欄自己的規則相同，`ISInventoryPage.lua:1676-1688`）；玩家在車上；身上已經有同一個編號的物品。多人遊戲時排在後面的動作跟著取消，和原版被伺服器拒絕的動作一樣。 |
+| 和原版的差異 | 本來該成功的現在成功。不在地上的重物照原版，唯一的差別是「已經在別的玩家身上」時拒絕。不改動作時間，不加負重檢查：原版從箱子搬重物也不看負重。 |
+| 限制 | 搬屍體（`ISGrabCorpseItem`）是另一個動作，不在這一項。 |
+| 和其他 MOD | 讀碼（本機訂閱的 Workshop 項目全文搜尋，2026-12-29）：沒有 MOD 換掉這支函式；Hydrocraft、SkateBoard 直接排這個動作，照樣適用。CleanUI 的地面欄走同一個原版函式。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_heavy_from_ground.lua [--mutants]`（載入原版 `ISEquipHeavyItem.lua`、`ISTransferAction.lua` 本身，125 項、29 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（2026-12-30，9950X3D，42.23.0 `bda9fe80f6`，家族庫 `e2e/MinidoracatFixesFor42/scenarios/action-queue`，逐件數伺服器與玩家端的物品）：
+  - 多人專服原版與改後各兩輪，從地上搬六種（雙擊、「全部拿走」、腳下那塊、手上先抱著鐵礦石、手上先拿著鏟子、後面接著戴帽子）：原版 0/12 拿到、12 個伺服器錯誤；改後 12/12 拿在兩手，地上 0 件、0 個錯誤。對照：右鍵「裝備於雙手」與從背包搬，改前改後都 2/2 成功。
+  - 兩個玩家同時搬同一塊：地上 5 次、箱子裡 3 次，每次只有一人拿到。別人的安全屋 2 次、隔著關上的窗 1 次、隔 4 格 2 次：都拿不到；隔窗與隔 4 格時手上先抱著鐵礦石，也沒放下。
+  - 單人各一輪：原版 0/6、改後 6/6。加裝 CleanUI 一輪：六種加右鍵都拿到。
+  - 用滑鼠實際點（雙擊、「全部拿走」、拖到手上）：原版三種都留在地上，改後三種都拿到。
+- 退場：官方讓 `ISEquipHeavyItem:complete` 能處理地上的物品（移除世界物件、不依賴 `getContainer()`）。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_HeavyFromGround: picked <類型> up from the ground before equipping it, vanilla does not. …`——第一次生效時一行，每次開機一次。
+- `… could not pick <類型> up from the ground, ISTransferAction did not move it. It was not equipped. …`——別的 MOD 讓原版的搬運函式不搬；東西沒有拿到手上。
+- `… did not equip <類型>, <原因>. Nothing was moved. …`——這次沒有搬。每種原因每次開機一行：`it was taken or moved first`（別人先拿走或移動過）、`it is no longer there`（伺服器找不到那件）、`another player is carrying it`、`the player may not take it from there`（隔牆、太遠、別人的安全屋或在車上）、`the player already has an item with the same id`。
+- `heavyFromGround NOT installed: vanilla ISEquipHeavyItem shape changed. …`——要回頭對版。
+
+---
+
+## MDFX_FertilizeGuard — 沒有肥料了還能點施肥，手上的工具被當成肥料用掉
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（還沒發版） |
+| 檔案 | `client/Fixes/MDFX_FertilizeGuard.lua`（玩家端與單人）、`server/Fixes/MDFX_FertilizeGuardServer.lua`（多人伺服器與單人） |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人更新後生效；多人在伺服器更新並重新啟動後，玩家下次連線生效（工坊檔案版本不同的玩家連不進去，下面只裝一端的情況要手動放檔案才會遇到）。只有伺服器裝：伺服器不再出錯、不會用掉別的東西；游標照亮、玩家端照樣每幀出錯，袋子還在背包裡就連點好幾株也照樣全部取消。只有玩家端裝：四種症狀在那位玩家身上都不會發生。 |
+| 症狀 | 1. 化肥用完、身上只剩堆肥時，施肥游標還是亮的，點了沒反應，那位玩家的遊戲每點一次多四、五百個錯誤（動作期間每幀一個）；手上拿著工具時，工具會被當成肥料用掉。<br>2. 先排好幾株、化肥在前一株用完：後一株伺服器出錯，再後面排好的動作全部取消。<br>3. 用堆肥連施好幾株，堆肥用完後變成的空沙袋會被當化肥施下去，然後消失。<br>4. 袋子還在背包裡就連點好幾株，肥料或堆肥在第一株用完時，後面排好的動作全部取消。 |
+| 根因 | 游標看的是「身上有化肥**或堆肥**」（`client/Farming/ISUI/ISFarmingMenu.lua:1368`），點下去卻只會去拿化肥（`:1408-1410`），拿不到就把手上那件（或 nil）排進動作（`:1412`）。`ISFertilizeAction:complete`（`shared/Farming/TimedActions/ISFertilizeAction.lua:59-77`）不看物品還在不在、是不是肥料：是 nil 就在 `:62` 拋錯，不是堆肥的一律當化肥施，再用 `UseAndSync` 用掉那一件（`InventoryItem.java` 的 `Use` 對不是耗材的東西是整件移除）。袋子還沒拿到手上時，每點一株都再排一次「拿到手上」；袋子用完後，多排的那次輪到時找不到袋子（`ISEquipWeaponAction.lua:5-12`），`ISTimedActionQueue:tick`（`ISTimedActionQueue.lua:134-146`）把整列清掉。 |
+| 修法 | 玩家端：身上有化肥，或手上那件就是化肥，游標才亮、才排動作；輪到時已經沒有肥料的，不做倒肥料的動作、不送給伺服器，立刻接下一個；為了施肥而排的「拿到手上」，輪到時那一袋已經用完也直接跳過。單人緊接著的那一株會在扣料之前就開始，動作會做完，但不施肥、不扣東西。「堆肥」選項同樣處理：身上沒有堆肥、手上那件也不是，就不排動作。伺服器端與單人：物品不在了、不是肥料也不是堆肥時，不施肥、不扣東西，照樣算完成，後面的繼續做。 |
+| 和原版的差異 | 拿得到肥料時完全照原版：用量、效果、動作時間、施太多會枯死都不變。單人原版在肥料用完後，手上那個用完的袋子還能把後面排好的幾株免費施完（剩 1 次排 3 株，3 株都施到），現在和多人一樣跳過。只剩堆肥時請用原版的「堆肥」選項，和以前一樣；手上正拿著堆肥、身上沒有化肥時，原版的施肥游標會把手上的堆肥撒下去，現在也要改用「堆肥」選項。 |
+| 什麼算肥料 | 帶原版 `FERTILIZER` 或 `COMPOST` 標籤的物品，以及原版選單自己認的兩種類型（`Fertilizer`、`CompostBag`）。 |
+| 限制 | 還沒播種的田也會出現施肥選項（原版 `ISFarmingMenu.lua:238`、`:242` 的條件少了括號），點了照樣扣一份肥料、沒有效果。這一項沒有處理。 |
+| 和其他 MOD | 選單那五支只包原版自己的函式；別的 MOD 換掉時讓開、印一行 `NOT installed on the farming menu`。讀碼：Area Tasks 自己挑有標籤的肥料，照樣適用。瞄準時按互動鍵的那個入口（`client/Farming/CFarming_Interact.lua`）本來就只用還有剩的肥料，不受影響。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_fertilize_guard.lua [--mutants]`（載入原版選單、游標與動作本身，216 項、47 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（同一批輪次）：
+  - 只剩堆肥去點施肥（多人各兩輪、每輪兩種點法）：原版游標亮，每輪真的跑起來 4 次動作，伺服器 4 個、玩家端約 2020 個錯誤（一次約 500 個）；改後游標不亮、不排動作、0 個錯誤，堆肥照舊剩 4 次。
+  - 肥料剩 1 次連排 3 株、最後戴帽子（袋子在手上、在背包、中途換手上的東西等六種）：原版 12 次裡帽子 0 次戴上；改後 12 次都是施 1 株、跳過 2 株、帽子戴上。單人原版在袋子已經拿在手上時 3 株都施到。
+  - 堆肥剩 1 次連排 3 株：原版走過去的那種（2/2）變成的空沙袋被當化肥施在第 2 株、然後消失；改後空沙袋都還在。手上拿著鏟子、只剩堆肥：原版 2/2 鏟子被當化肥用掉（單人一把鏟子施了 3 株），改後鏟子都還在。
+  - 對照：有肥料時連施 3 株，改前改後都是 3 株、肥料 8 次剩 5 次；堆肥 4 次剩 1 次。
+  - 只有玩家端更新：以上都修好。只有伺服器更新：伺服器 0 個錯誤、鏟子與空沙袋不會被用掉；游標照亮、玩家端照樣出錯，袋子在背包裡連點照樣取消後面。
+  - 加裝 CleanUI 一輪：除了「手上拿著鏟子」那一種夾具沒擺好、沒測到，其餘相同。
+- 退場：官方讓施肥游標在只有堆肥時不亮，而且沒有肥料時不排、不完成 `ISFertilizeAction`。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_FertilizeGuard: skipped a crop, there was no fertilizer left for it (item=<類型或 none>). …`——伺服器或單人第一次跳過時一行，每次開機一次。
+- `fertilizeGuard NOT installed: vanilla ISFertilizeAction shape changed. …`、`MDFX_FertilizeGuard NOT installed: …`——要回頭對版。
+- `MDFX_FertilizeGuard NOT installed on the farming menu: ISFarmingMenu is missing or replaced by another mod. …`——別的 MOD 換掉了施肥選單，游標照它的；伺服器端照樣有擋。
+
+---
+
+## MDFX_WearNoLocation — 衣服和不能穿的包一起按「穿戴」，伺服器出錯
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（還沒發版） |
+| 檔案 | `server/Fixes/MDFX_WearNoLocation.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人伺服器與單人；單人更新後生效；多人在伺服器更新並重新啟動後生效。 |
+| 症狀 | 選了一件衣服和一個沒有穿戴部位的包（例：錢包），右鍵按「穿戴」：衣服照穿、包留在身上，伺服器每個包報一次錯。包排在衣服前面或後面都一樣。包原本拿在手上時會被放回背包。單人也一樣，錯誤在自己的遊戲裡。 |
+| 根因 | 右鍵選單只要選到一件能穿的就出現「穿戴」，按下去把整批都排進來（`ISInventoryPaneContextMenu.onWearItems`，`:2842`）。`ISWearClothing:complete`（`shared/TimedActions/ISWearClothing.lua:101-131`）用 `canBeEquipped() ~= ""` 判斷能不能穿，那兩支取部位的方法現在回的是部位物件，沒有部位的回 nil，而 `nil ~= ""` 成立，於是拿 nil 去穿（`:118`、`:121`）。 |
+| 修法 | 包 `complete`：照原版同一套判斷先看部位，是 nil 就什麼都不做、算完成，接著穿下一件，並在紀錄寫一次是哪種物品。 |
+| 和原版的差異 | 有部位的照原版。沒有部位的本來就穿不上，差別是：不再出錯、拿在手上的不會被放下。 |
+| 限制 | 不能穿的那件還是會跑完一次穿戴動作（約 1 秒），放在背包裡的袋子也還是會先被拿到主物品欄，和原版一樣。 |
+| 和其他 MOD | 讀碼：沒有 MOD 換掉這支函式。MOD 的衣物沒有填部位時也會落在這裡，紀錄裡的物品類型可以拿來回報給它的作者。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_wear_no_location.lua [--mutants]`（載入原版 `ISWearClothing.lua` 本身，77 項、15 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（同一批輪次）：棒球帽加錢包（錢包排後面、排前面、拿在手上三種），多人各兩輪、單人各一輪：帽子每次都戴上；原版每次 1 個錯誤（多人 6 次、單人 3 次），改後 0 個，紀錄有 `skipped Base.Purse`。拿在手上的錢包原版會被放下，改後留在手上。對照：只戴帽子，改前改後相同。
+- 退場：官方讓 `complete` 在部位是 nil 時不去穿，或選單不再把不能穿的東西排進來。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_WearNoLocation: skipped <類型>, it has no body location so it cannot be worn. …`——每種物品每次開機一行，最多 8 種，第 8 種附 `Reached LOG_LIMIT=8 item types`。
+- `wearNoLocation NOT installed: vanilla ISWearClothing shape changed. …`——要回頭對版。
+
+---
+
 ## MDFX_HutchGrabOnce — 雙手抱著動物時去拿雞舍裡的雞，只放下手上那隻
 
 | 項目 | 內容 |

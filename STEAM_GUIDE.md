@@ -100,6 +100,23 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]不會這樣的操作[/b]：右鍵「丟下」與「解除裝備」。
 [*] [b]修正後[/b]：一到兩秒內，背上的東西與快捷列欄位就消失。
 [/list]
+[h3]從地上直接搬礦石、鐵砧這類重物，搬不起來[/h3]
+[list]
+[*] [b]症狀[/b]：多人遊戲在物品欄「地面」那一欄雙擊重物、按「全部拿走」，或把它拖到手上，動作做完東西還在地上，兩手是空的。
+[*] [b]單人遊戲[/b]：一樣拿不起來。
+[*] [b]哪些東西[/b]：要用雙手抱的重物，例如鐵礦石、銅礦石、大石頭、鐵砧。右鍵選「裝備於雙手」，本來就沒有這個問題。
+[*] [b]修正後[/b]：直接拿到手上。動作時間和原版一樣。
+[*] [b]手上已經抱著一件時[/b]：和原版一樣，先放到腳邊，再拿新的這件。
+[*] [b]兩個人同時搬同一件[/b]：先做完的人拿到，另一個人的動作取消，他手上的東西不變。
+[*] [b]拿不到的情況[/b]：隔著牆、太遠，或在不准你拿東西的安全屋裡。什麼都不會動。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
+[/list]
+[h3]衣服和不能穿的包一起按「穿戴」，伺服器出錯[/h3]
+[list]
+[*] [b]症狀[/b]：在物品欄選了衣服和手提包這類不能穿的東西，一起按「穿戴」，伺服器每件不能穿的東西報一次錯。
+[*] [b]修正後[/b]：不能穿的跳過，衣服照穿。角色還是會對那件做一次穿戴的動作，和原版一樣。
+[*] [b]方便服主追查[/b]：每種不能穿的東西，記錄檔寫一次類型。每次開機最多 8 種。
+[/list]
 [h3]配方把還裝著東西的袋子用掉時，袋裡的東西跟著消失[/h3]
 [list]
 [*] [b]症狀[/b]：例如蓋集雨桶（要 4 個垃圾袋）或拆解麻袋時，袋裡的東西一起不見，沒有任何提示。單人與多人都會發生。
@@ -121,6 +138,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]弄丟的作物[/b]：有人回到那裡時，被原版弄丟的踩爛、已收成作物會一併重新登記。
 [*] [b]時鐘備份[/b]：每 10 遊戲分鐘另存一份農作時鐘。農作物存檔讀不到，而且有較新的有效備份時才會還原。
 [*] [b]恢復生長[/b]：只處理因為舊時鐘而停住的作物，每 10 遊戲分鐘檢查一次。生長時間只會提前、不會延後。
+[/list]
+[h3]肥料用完了還能點施肥[/h3]
+[list]
+[*] [b]只剩堆肥時[/b]：化肥用完、身上只剩堆肥袋，施肥的游標還是亮的。點了沒反應，你的遊戲還會一直出錯。
+[*] [b]連續施好幾株時[/b]：肥料在前一株用完，再後面排好的動作全部取消。
+[*] [b]修正後[/b]：沒有化肥，游標就不亮。排到一半用完，剩下的那幾株跳過，後面其他動作照做。
+[*] [b]單人遊戲的差別[/b]：以前肥料用完後，手上那個空袋還能把後面排好的幾株免費施完。現在和多人遊戲一樣會跳過。
+[*] [b]想用堆肥[/b]：在同一個選單選「堆肥箱」（遊戲把加堆肥翻成這樣），和以前一樣。
+[*] [b]不變的[/b]：每株用多少、效果多大、施太多會枯死，都和原版相同。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
 [/list]
 [h3]走過農田時，伺服器重送沒變的作物資料[/h3]
 [list]
@@ -501,8 +528,11 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]放下穿著的背包[/td][td]伺服器、單人[/td][td]MDFX_StaleWornGuard[/td][/tr]
+[tr][td]從地上搬重物[/td][td]伺服器、單人[/td][td]MDFX_HeavyFromGround[/td][/tr]
+[tr][td]一起穿戴[/td][td]伺服器、單人[/td][td]MDFX_WearNoLocation[/td][/tr]
 [tr][td]配方用掉的袋子[/td][td]伺服器、單人[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
 [tr][td]農作物存檔[/td][td]伺服器、單人[/td][td]MDFX_FarmingGosPrune、MDFX_FarmingClockBackup、MDFX_FarmingStallHeal[/td][/tr]
+[tr][td]沒有肥料的施肥[/td][td]伺服器、玩家、單人[/td][td]MDFX_FertilizeGuard[/td][/tr]
 [tr][td]重送作物資料[/td][td]伺服器[/td][td]MDFX_FarmingSyncDedupe[/td][/tr]
 [tr][td]每 10 遊戲分鐘卡一下[/td][td]伺服器、單人[/td][td]MDFX_FarmingCheckPlantOnce[/td][/tr]
 [tr][td]進伺服器時的作物錯誤[/td][td]玩家、單人[/td][td]MDFX_GosDuplicateNewGuard[/td][/tr]
@@ -581,6 +611,11 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HutchFullGuard: the hen house at … had no free place left[/b]：修正第一次生效。雞舍沒有空位，雞留在手上。
 [*] [b]MDFX_HutchFullGuard could not check the hen house[/b]：查看雞舍空位時出錯，這次照原版處理。
 [*] [b]MDFX_HutchFullGuard could not show that the hen house is full[/b]：頭上的提示沒顯示出來。雞還是留在手上。
+[*] [b]MDFX_HeavyFromGround: picked … up from the ground[/b]：修正第一次生效。有人從地上直接搬起重物。
+[*] [b]MDFX_HeavyFromGround: did not equip …[/b]：這次沒有搬，什麼都沒動。後面寫原因：別人先拿走、東西已經不在、在別人身上，或玩家不能從那裡拿。
+[*] [b]MDFX_FertilizeGuard: skipped a crop …[/b]：修正第一次生效。輪到那一株時已經沒有肥料，跳過。
+[*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]：其他 MOD 改寫了施肥選單，游標照它的。伺服器端照樣有擋，不用回報。
+[*] [b]MDFX_WearNoLocation: skipped …[/b]：一起穿戴時跳過這種不能穿的東西。如果它本來該能穿，請回報給加這件東西的 MOD。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
 [*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
 [/list]

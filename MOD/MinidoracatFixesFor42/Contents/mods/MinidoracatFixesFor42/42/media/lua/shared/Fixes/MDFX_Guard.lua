@@ -23,6 +23,8 @@ MDFX_Guard — server 端 vanilla 守衛的共用骨架
 放 `shared/` 是因為 PZ 的載入順序是 shared → client → server，server 端的
 守衛檔一定拿得到它。本檔在 client／單人也會載入，但只是定義函式、不做事。
 
+單人也要修的守衛在 spec 加 `solo = true`：伺服器與單人都安裝，多人客戶端不安裝。
+
 刻意不做成框架：需要的守衛自己寫 wrapper 本體，骨架只負責安裝時機、形狀把關
 與上面幾個小函式。`MDFX_ReloadSpeedGuard`（shared 三端、沒有
 `isServer()` 閘門）與 `MDFX_ButcherMeatRatio`（vanilla 函式本身在單人也會跑，
@@ -92,6 +94,18 @@ function MDFX_Guard.refusalLog(limit, maxTracked)
         logged[key] = n
         return n, "player=\"" .. MDFX_Guard.clip(p:getUsername()) .. "\" onlineID=" .. id .. " steamid~" .. sid
     end
+end
+
+-- 這件是不是還拿得到的肥料或堆肥（MDFX_FertilizeGuard 的玩家端與伺服器端共用）。用完的物品容器是 nil，在地上用完的
+-- 還留著世界物件的參照、索引是 -1（ItemUser.RemoveItem）；原版兩種肥料有標籤，再認原版選單自己認的兩個類型名。
+-- only："Fertilizer" 只認化肥、"CompostBag" 只認堆肥、nil 兩種都認
+function MDFX_Guard.isFertilizer(item, only)
+    if not item then return false end
+    local onGround = item:getWorldItem()
+    if item:getContainer() == nil and (onGround == nil or onGround:getWorldObjectIndex() == -1) then return false end
+    local kind = item:getType()
+    return only ~= "CompostBag" and (kind == "Fertilizer" or item:hasTag(ItemTag.FERTILIZER))
+        or only ~= "Fertilizer" and (kind == "CompostBag" or item:hasTag(ItemTag.COMPOST))
 end
 
 local REACH_MARGIN = 2 -- 區域半對角線之外再容許幾格（站位與位置同步的誤差）
@@ -197,12 +211,23 @@ function MDFX_Guard.onServer(install)
     end
 end
 
+-- 在專用伺服器與單人執行 install（這些動作在單人由遊戲自己做完）；多人客戶端不做。單人進場時才載入 server/，
+-- OnGameBoot 已經過了，所以在 OnInitGlobalModData 復查。只給 server/ 的檔案用：shared/ 在主選單就載入，那時還不知道會不會連進多人。
+function MDFX_Guard.onHost(install)
+    if type(isClient) ~= "function" or isClient() then return end
+    install()
+    if Events and Events.OnInitGlobalModData then
+        Events.OnInitGlobalModData.Add(install)
+    end
+end
+
 -- 包裝 vanilla class 的 method。
 -- spec = {
 --   name    = "fooGuard",              -- marker 與診斷 key 用
 --   class   = "ISFoo",                 -- 全域名字（每輪重新查，才吃得到 ResetLua 後的新表）
 --   methods = { "complete", "update" },-- 全部都要存在才安裝；methods[1] 是 marker 的錨
 --   build   = function(originals) return { complete = fn, update = fn } end,
+--   solo    = true,                    -- 選用：單人也要修（安裝時機改走 onHost）
 -- }
 -- 每個 spec 這次裝的 wrapper 與它們包住的原函式記在 MDFX_Guard.installed[marker]（不放進 class 表）。
 -- 復查時逐一比對本守衛包過的 method：被換掉的那幾支以現任函式為原函式，沒被換的沿用原本的原函式，整組重包。
@@ -211,7 +236,8 @@ function MDFX_Guard.wrap(spec)
     local marker = "MDFX_" .. spec.name
     local anchor = spec.methods[1]
 
-    MDFX_Guard.onServer(function()
+    local register = spec.solo and MDFX_Guard.onHost or MDFX_Guard.onServer
+    register(function()
         local cls = _G[spec.class]
         if type(cls) ~= "table" then
             cls = nil
