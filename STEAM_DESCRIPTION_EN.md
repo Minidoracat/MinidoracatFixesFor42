@@ -15,6 +15,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] The farming save gets wiped and crops stop growing
 [*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)
 [*] With no fertilizer left you can still try to fertilize: nothing happens, and your queued actions are cancelled
+[*] Mildew Spray only works on the first crop; on the next ones the spray is wasted
 [*] Milking gives nothing and the action hangs
 [*] Butchering a big animal with a high meat gene gives several times too much meat
 [*] New windows can't go back on a north or south wall

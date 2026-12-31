@@ -1673,6 +1673,30 @@ marker），某一個形狀變了只影響它自己。
 
 ---
 
+## MDFX_MildewCure — 連續治白粉病只有第一株有效，後面幾株的噴霧都白用
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（未發版） |
+| 檔案 | `client/Fixes/MDFX_MildewCure.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。玩家端與單人；單人更新後生效；多人在伺服器更新並重新啟動後，玩家下次連線生效。伺服器不用做事：治哪種病由玩家端寫進動作，伺服器照做。 |
+| 症狀 | 右鍵「治療作物」→「白粉病」治了第一株後，用游標接著點的作物白粉病沒有減，除霉噴霧照樣一次少一份。用手把時從第一株起就這樣。沒有錯誤訊息。那株剛好有蠅害時，減的是蠅害。 |
+| 根因 | 選單治的第一株排的是 `ISCurePlantAction:new(…, "Mildew")`（`client/Farming/ISUI/ISFarmingMenu.lua:738`），游標點下去呼叫的 `onMildewCureSquareSelected` 排的卻是 `"Flies"`（`:729`）。手把沒有選單直接治的那一株（`:736`），全部走游標。`ISCurePlantAction:complete` 只照這個字串決定呼叫 `cureMildew` 或 `cureFlies`，用掉噴霧的次數兩種都一樣。蠅害、蛞蝓、蚜蟲三支都寫對。 |
+| 修法 | 用 `setfenv` 讓原版 `onMildewCureSquareSelected` 這一個函式看到的 `ISCurePlantAction` 變成轉交用的表：它排 `"Flies"` 時改成 `"Mildew"`，其他參數原樣交給真的 `ISCurePlantAction`。 |
+| 和原版的差異 | 只有治到的病不同。走路、拿噴霧、動作時間、每次治多少（10＋種田等級）、用掉幾份都照原版。 |
+| 和其他 MOD | 函式本身沒有換掉：`MinidoracatSafehouseFor42` 用選單的 `onMildewCure` 認選項，照樣認得。別的 MOD 自己排的 `ISCurePlantAction` 不經過這裡（讀碼：Area Tasks 自己排，病名是對的）。游標那支被別的 MOD 換掉時讓開、印一行 `NOT installed`。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_mildew_cure.lua [--mutants]`（載入原版選單與動作本身，28 項、15 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 退場：官方把 `:729` 的 `"Flies"` 改成 `"Mildew"`。改了之後本修復原樣轉交，等於沒作用。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_MildewCure NOT installed: ISFarmingMenu.onMildewCureSquareSelected is missing or replaced by another mod. …`——別的 MOD 換掉了那支，照它的；沒有這種 MOD 卻出現，就要回頭對版。
+
+---
+
 ## MDFX_WearNoLocation — 衣服和不能穿的包一起按「穿戴」，伺服器出錯
 
 | 項目 | 內容 |
