@@ -4054,6 +4054,57 @@ end
                     r"// Method zombie/inventory/ItemPickerJava\.InitSandboxLootSettings:\(\)V"]),
         ],
     },
+    # ── MDFX_MetalBarCondition：拆下釘好的鐵棒，拿回來只剩 1 點耐久 ─────────────
+    {
+        "name": "MDFX_MetalBarCondition",
+        "class": "zombie.iso.objects.IsoBarricade",
+        "crash": [
+            # removeMetalBar（IsoBarricade.java:173-191）：血量 ÷ 3,000、最多 1 → 清成 0 → 生鐵棒 → 滿耐久 × 比例，再取 Math.min(…, 1)。
+            # 轉紅＝官方可能改成 Math.max 了：除數也改成 5,000 就退場，還是 3,000 時耐久 5 的釘上再拆會變 8，見 docs/fixes.md
+            r"InventoryItem removeMetalBar\([^\n]*\);" + N + r"// Field metalBarHealth:I" + OP + "i2f" + OP + r"ldc(?:_w)?\s+#\d+\s+// float 3000\.0f"
+            + OP + "fdiv" + OP + "fconst_1" + OP + r"invokestatic[^\n]*Math\.min:\(FF\)F" + N + r"iconst_0" + OP + r"putfield[^\n]*metalBarHealth:I" + N
+            + r"// String Base\.MetalBar" + N + r"getConditionMax:\(\)I" + OP + "i2f" + OP + r"fload_2" + OP + "fmul" + OP + "fconst_1" + OP
+            + r"invokestatic[^\n]*Math\.min:\(FF\)F" + OP + "f2i" + OP + r"invokevirtual[^\n]*InventoryItem\.setCondition:\(I\)V",
+        ],
+        "formula": [
+            # addMetalBar（:153-171）：沒帶物品是 3,000，帶了是 耐久 ÷ 滿耐久 × 5,000，再乘技能。FULL 照這個 5,000
+            r"void addMetalBar\([^\n]*\);" + N + r"sipush\s+3000" + OP + r"putfield[^\n]*metalBarHealth:I" + N + r"getCondition:\(\)I" + N
+            + r"getConditionMax:\(\)I" + OP + "i2f" + OP + "fdiv" + OP + r"ldc(?:_w)?\s+#\d+\s+// float 5000\.0f" + OP + "fmul" + OP + "f2i" + OP
+            + r"putfield[^\n]*metalBarHealth:I" + N + r"getMetalBarricadeStrengthMod:\(\)F",
+            # 對照：金屬片（:215-233）用的是 5,000 和 Math.max，本修復照它算
+            r"InventoryItem removeMetal\([^\n]*\);" + N + r"// Field metalHealth:I" + OP + "i2f" + OP + r"ldc(?:_w)?\s+#\d+\s+// float 5000\.0f"
+            + N + r"getConditionMax:\(\)I" + OP + "i2f" + OP + r"fload_2" + OP + "fmul" + OP + "fconst_1" + OP + r"invokestatic[^\n]*Math\.max:\(FF\)F",
+        ],
+        "depends": [
+            # getHealth（:567）：先看金屬片，再看鐵棒
+            r"public int getHealth\(\);" + N + r"// Field metalHealth:I" + N + "ireturn" + OP + "aload_0" + OP + r"getfield[^\n]*metalBarHealth:I" + OP
+            + r"ifle[^\n]*" + OP + "aload_0" + OP + r"getfield[^\n]*metalBarHealth:I" + OP + "ireturn",
+        ],
+    },
+    {
+        "name": "MDFX_MetalBarCondition（依賴：第二、三根照抄第一根，封包在回傳之後才送）",
+        "file": "media/lua/shared/TimedActions/ISUnbarricadeAction.lua",
+        "depends": [
+            # :107-132；金屬片先判斷，所以鐵棒這一支讀到的血量一定是鐵棒的
+            LuaShape("""if barricade:isMetal() then
+                local metal = barricade:removeMetal(nil)
+                if metal then player:getInventory():AddItem(metal); sendAddItemToContainer(player:getInventory(), metal); end
+            elseif barricade:isMetalBar() then
+                local bar = barricade:removeMetalBar(nil)
+                if bar then
+                    player:getInventory():AddItem(bar); sendAddItemToContainer(player:getInventory(), bar);
+                    local bar2 = instanceItem('Base.MetalBar') bar2:setCondition(bar:getCondition())
+                    player:getInventory():AddItem(bar2); sendAddItemToContainer(player:getInventory(), bar2);
+                    local bar3 = instanceItem('Base.MetalBar') bar3:setCondition(bar:getCondition())
+                    player:getInventory():AddItem(bar3); sendAddItemToContainer(player:getInventory(), bar3);
+                end"""),
+        ],
+    },
+    {
+        "name": "MDFX_MetalBarCondition（依賴：IsoBarricade 曝露給 Lua）",
+        "class": "zombie.Lua.LuaManager$Exposer",
+        "depends": [r"// class zombie/iso/objects/IsoBarricade\s+\d+: invokevirtual #\d+\s+// Method setExposed:"],
+    },
     # ── MDFX_TakeEnginePartsGuard：強化伺服器端驗證，拿取引擎零件照原版機械選單的條件檢查 ─────────────
     {
         "name": "MDFX_TakeEnginePartsGuard",

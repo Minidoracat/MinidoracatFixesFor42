@@ -27,6 +27,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
 [*] Most crates and shelves in Rosewood's leather workshop are empty
 [*] A boulder with missing pieces can't be broken with a sledgehammer
+[*] Steel rods come back almost broken when you take them off a barricaded door or window
 [*] Stepping onto the stairs from the side drops you outside the basement walls
 [*] Basement floors are pitch black
 [*] With map mods in multiplayer, the roof stays on when you walk into some houses

@@ -121,6 +121,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]When it isn't taken[/b]: through a wall, from too far away, or in a safehouse where you may not loot. Nothing is moved.
 [*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
+[h3]Steel rods come back almost broken when you take them off a door or window[/h3]
+[list]
+[*] [b]Symptom[/b]: when you Unbarricade a door or window with steel rods on it, all three rods come back with 1 condition, however new they were. Nearly destroyed ones come back broken. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: their condition follows the health the barricade has left. Never hit: as good as when you put them up. Half gone: 4 out of 8. It is never below 1, so you no longer get broken rods.
+[*] [b]Rods the map came with[/b]: they are weaker than the ones you put up, so untouched ones give 4.
+[*] [b]Same as before[/b]: the game looks at only one of the rods when you put them up, so all three come back the same. From Welding 4 up the barricade is stronger, so worn rods may come back a few points better; planks and metal sheets already work that way.
+[*] [b]Who has to update[/b]: in singleplayer it works after the update. In multiplayer, once the server has updated and restarted.
+[*] [b]Can't be restored[/b]: rods that already came back with 1 condition before the update.
+[/list]
 [h3]Server error when clothes and a bag that can't be worn are put on together[/h3]
 [list]
 [*] [b]Symptom[/b]: you select clothes together with something that can't be worn, such as a purse, and choose Wear. The server logs an error for each item that can't be worn.
@@ -580,6 +589,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Hanging sheets in a row[/td][td]Players[/td][td]MDFX_AddSheetQueue[/td][/tr]
 [tr][td]Removing sheets in a row[/td][td]Players, server[/td][td]MDFX_RemoveSheetQueue[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
+[tr][td]Steel rods taken down[/td][td]Server, SP[/td][td]MDFX_MetalBarCondition[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
 [tr][td]Roof stays on[/td][td]Players[/td][td]MDFX_BuildingRenumber[/td][/tr]
@@ -664,6 +674,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_RemoveSheetQueue: a curtain was already down …[/b]: in the server's log. Two players finished removing the same sheet at the same moment, and only one sheet was given.
 [*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue / MDFX_RemoveSheetQueue is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
 [*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue / MDFX_RemoveSheetQueue turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_MetalBarCondition: gave back metal bars at condition …[/b]: the fix acted for the first time. Someone took steel rods down and got them back by the health that was left.
+[*] [b]MDFX_MetalBarCondition could not work out the condition[/b]: the condition couldn't be worked out, so vanilla handling was used this time.
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]: the fix worked, one line each time you join a multiplayer server that has two or more map folders. It gives the number of map folders and the milliseconds it took.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.

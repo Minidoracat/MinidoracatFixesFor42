@@ -121,6 +121,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]拿不到的情況[/b]：隔著牆、太遠，或在不准你拿東西的安全屋裡。什麼都不會動。
 [*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
 [/list]
+[h3]拆下釘在門窗上的鐵棒，拿回來每根都快壞了[/h3]
+[list]
+[*] [b]症狀[/b]：用「拆除加固」把鐵棒從門窗拆下來，不管釘的時候多新，三根都只剩 1 點耐久；被打得快垮的拿回來直接是壞的。單人和多人都會。
+[*] [b]修正後[/b]：釘在上面時被打掉多少才少多少。沒被打過的，釘多新就還多新；打掉一半的，滿耐久 8 點拿回 4 點。最少 1 點，不會拿到壞掉的。
+[*] [b]地圖上本來就釘好的[/b]：比自己釘的不牢，沒被打過的拆下來是 4 點。
+[*] [b]照舊的情況[/b]：釘的時候遊戲只看其中一根的耐久，拆下來三根都一樣。金工 4 級以上釘得比較牢，舊鐵棒拆下來可能比原本好幾點，木板和金屬片本來也這樣。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動。
+[*] [b]補不回來的[/b]：更新前拆下來、已經只剩 1 點的鐵棒。
+[/list]
 [h3]衣服和不能穿的包一起按「穿戴」，伺服器出錯[/h3]
 [list]
 [*] [b]症狀[/b]：在物品欄選了衣服和手提包這類不能穿的東西，一起按「穿戴」，伺服器每件不能穿的東西報一次錯。
@@ -580,6 +589,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]連續掛床單[/td][td]玩家[/td][td]MDFX_AddSheetQueue[/td][/tr]
 [tr][td]連續拆床單[/td][td]玩家、伺服器[/td][td]MDFX_RemoveSheetQueue[/td][/tr]
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
+[tr][td]拆下的鐵棒[/td][td]伺服器、單人[/td][td]MDFX_MetalBarCondition[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
 [tr][td]屋頂不消失[/td][td]玩家[/td][td]MDFX_BuildingRenumber[/td][/tr]
@@ -664,6 +674,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_RemoveSheetQueue: a curtain was already down …[/b]：在伺服器的記錄檔。兩個人同時拆完同一片，只給了一張床單。
 [*] [b]MDFX_DoorSheetView／MDFX_AddSheetQueue／MDFX_RemoveSheetQueue is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_DoorSheetView／MDFX_AddSheetQueue／MDFX_RemoveSheetQueue turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
+[*] [b]MDFX_MetalBarCondition: gave back metal bars at condition …[/b]：修正第一次生效。有人拆下鐵棒，照剩下的血量還了耐久。
+[*] [b]MDFX_MetalBarCondition could not work out the condition[/b]：算不出來，那一次照原版還。
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]：修正生效，每次進入有兩個以上地圖資料夾的多人伺服器時一行。後面是地圖資料夾的數量和花掉的毫秒數。
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。

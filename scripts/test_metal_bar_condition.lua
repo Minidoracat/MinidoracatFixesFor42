@@ -1,5 +1,5 @@
 -- MDFX_MetalBarCondition 離線自我檢查
--- 用法（repo 根目錄）： lua scripts/test_metal_bar_condition.lua [--mutants]
+-- 用法（repo 根目錄）： lua scripts/test_metal_bar_condition.lua [--mutants]（要 Lua 5.3 以上：string.pack 模擬 Java float）
 --
 -- 照載本機遊戲的原版 ISUnbarricadeAction.lua（第二、三根照抄第一根就是它做的）；引擎的 IsoBarricade 照 42.23.0 反編譯重寫：
 -- 釘 addMetalBar（:153-171）、拆 removeMetalBar（:173-191）、木板（:104-116）、金屬片（:215-222）、getHealth（:567）。
@@ -15,6 +15,7 @@ local SOURCES = {
 local BAR, PLANK, SHEET = "Base.MetalBar", "Base.Plank", "Base.SheetMetal"
 local MAX = { [BAR] = 8, [PLANK] = 10, [SHEET] = 10 }
 local int = math.floor -- 引擎的 (int)，這裡都是正數
+local function f32(x) return (string.unpack("f", string.pack("f", x))) end
 
 -- 拆鐵棒的三種引擎：原版；官方以後只改 min → max；官方連除數一起改對
 local ENGINES = {
@@ -49,7 +50,7 @@ local function runSuite(srcs, check)
             return bar
         end
     end
-    -- side：server／sp／client。engine：ENGINES 的鍵。before／after：修正載入之前、之後跑。fix = false：不裝
+    -- side：server／sp／client。engine：ENGINES 的鍵。before／after：修正載入之前、之後跑。fix = false：不裝。barMax：鐵棒的滿耐久
     local function setup(o)
         o = o or {}
         local side = o.side or "server"
@@ -57,6 +58,7 @@ local function runSuite(srcs, check)
         MDFX_Guard, MDFX_MetalBarCondition = nil, nil
         assert(load(srcs.guard, "=MDFX_Guard.lua"))()
         W = { init = {}, args = {} }
+        MAX[BAR] = o.barMax or 8
         isClient = function() return side == "client" end
         Events = { OnGameBoot = { Add = function() end }, OnInitGlobalModData = { Add = function(fn) W.init[#W.init + 1] = fn end } }
         require = function() end
@@ -100,8 +102,8 @@ local function runSuite(srcs, check)
         if o.fix ~= false then assert(load(srcs.fix, "=MDFX_MetalBarCondition.lua"))() end
         if o.after then o.after(methods) end
     end
-    -- 引擎釘的公式：耐久 ÷ 滿耐久 × 5,000 × 技能（:163、:167）；cond 不給＝地圖自己放的（3,000）
-    local function nailed(cond, mod) return int((cond and int(cond / MAX[BAR] * 5000) or 3000) * (mod or 1)) end
+    -- 引擎釘的公式：耐久 ÷ 滿耐久 × 5,000 × 技能（:159、:163，技能那一乘是 float）；cond 不給＝地圖自己放的（3,000）
+    local function nailed(cond, mod) return int(f32((cond and int(cond / MAX[BAR] * 5000) or 3000) * f32(mod or 1))) end
     -- 走原版拆除那條路。health：{ bar = 血量 }、{ metal = }、{ plank = }
     local function take(health)
         local b = setmetatable({ bar = health.bar or 0, metal = health.metal or 0, plank = health.plank or 0 },
@@ -135,6 +137,7 @@ local function runSuite(srcs, check)
     setup({ fix = false })
     for _, t in ipairs(TABLE) do same("0 原版 " .. t[1], { bar = t[2] }, t[4]) end
     check("0 夾具的血量和交接檔一樣", nailed(8) == 5000 and nailed(5) == 3125 and nailed(nil) == 3000, nailed(5))
+    check("0 夾具的技能加成和引擎一樣", nailed(8, 1.14) == 5700 and nailed(5, 1.14) == 3562 and nailed(8, 1.5) == 7500 and nailed(5, 1.5) == 4687, nailed(8, 1.14))
 
     -- 1 安裝：伺服器與單人裝、多人客戶端不裝；復查與重複載入不再包一層；形狀不對印一行、不動
     for _, side in ipairs({ "server", "sp" }) do
@@ -186,6 +189,8 @@ local function runSuite(srcs, check)
     same("3 每 625 血一點：1,249 血是 1 點", { bar = 1249 }, "1,1,1")
     same("3 每 625 血一點：1,250 血是 2 點", { bar = 1250 }, "2,2,2")
     same("3 剩 1 血", { bar = 1 }, "1,1,1")
+    setup({ barMax = 16 })
+    same("3 別的 MOD 把滿耐久改成 16、打掉一半", { bar = 2500 }, "8,8,8")
 
     -- 4 木板、金屬片：和原版一模一樣
     local others = { { plank = 1000 }, { plank = 500 }, { plank = 30 }, { metal = 5000 }, { metal = 2500 }, { metal = 60 } }
@@ -232,6 +237,13 @@ local function runSuite(srcs, check)
     same("7 讀不到血量：照原版還", { bar = 5000 }, "1,1,1")
     take({ bar = 5000 })
     check("7 讀不到血量：印一行，不逐次印", #S.prints == 1 and S.printed("using vanilla"), S.prints[1])
+    local function broken(m) m.getHealth = function() error("health boom") end end
+    setup({ before = broken })
+    same("7 讀血量會拋錯：照原版還", { bar = 5000 }, "1,1,1")
+    take({ bar = 5000 })
+    check("7 讀血量會拋錯：印一行、寫得出原因", #S.prints == 1 and S.printed("using vanilla") and S.printed("health boom"), S.prints[1])
+    setup({ after = broken })
+    same("7 裝好之後別人才把讀血量換壞：照樣還對", { bar = 5000 }, "8,8,8")
 
     -- 8 log：改了才印、一個 session 一行、不含「檔名.lua:行號」
     setup()
@@ -241,19 +253,26 @@ local function runSuite(srcs, check)
     take({ bar = 5000 })
     check("8 一個 session 一行", #S.prints == 1 and S.printed("[MinidoracatFixes] MDFX_MetalBarCondition: gave back metal bars at condition 4 instead of 1 (the barricade had 2500 health)")
         and not S.prints[1]:find("%.lua:%d"), S.prints[1])
+    setup()
+    take({ bar = 7500 })
+    check("8 血量超過 5,000：設的、印的都是滿耐久 8，不是 12", S.printed("at condition 8 instead of 1 (the barricade had 7500 health)"), S.prints[1])
 end
 
 local MUTANTS = {
     { name = "整支不載入", file = "fix", whole = true },
     { name = "除以原版的 3,000", file = "fix", from = "local FULL = 5000", to = "local FULL = 3000" },
-    { name = "拆完才讀血量", file = "fix", from = "        local health = self:getHealth() -- 拆掉之後就讀不到\n        local bar = original(self, ...)",
-        to = "        local bar = original(self, ...)\n        local health = self:getHealth()" },
+    { name = "拆完才讀血量", file = "fix", from = "        local read, health = pcall(getHealth, self) -- 拆掉之後就讀不到\n        local bar = original(self, ...)",
+        to = "        local bar = original(self, ...)\n        local read, health = pcall(getHealth, self)" },
+    { name = "讀血量沒有 pcall", file = "fix", from = "pcall(getHealth, self)", to = "true, getHealth(self)" },
+    { name = "不看讀血量有沒有成功", file = "fix", from = "if read then ok, err = pcall(correct, bar, health) end", to = "ok, err = pcall(correct, bar, health)" },
     { name = "不看原版給的是不是錯的", file = "fix", from = "    if was > 1 then return end\n", to = "" },
     { name = "門檻寫成 0", file = "fix", from = "if was > 1 then", to = "if was > 0 then" },
     { name = "用加的不是用設的", file = "fix", from = "bar:setCondition(now)", to = "bar:setCondition(was + now)" },
     { name = "不捨去", file = "fix", from = "math.floor(math.max(", to = "math.ceil(math.max(" },
     { name = "沒有下限 1", file = "fix", from = "math.max(bar:getConditionMax() * math.min(health / FULL, 1), 1)", to = "bar:getConditionMax() * math.min(health / FULL, 1)" },
-    { name = "寫死 8 點、不看血量", file = "fix", from = "bar:getConditionMax() * math.min(health / FULL, 1)", to = "bar:getConditionMax()" },
+    { name = "不看血量", file = "fix", from = "bar:getConditionMax() * math.min(health / FULL, 1)", to = "bar:getConditionMax()" },
+    { name = "滿耐久寫死 8", file = "fix", from = "bar:getConditionMax() * math.min(", to = "8 * math.min(" },
+    { name = "血量比例沒有上限", file = "fix", from = "math.min(health / FULL, 1)", to = "(health / FULL)" },
     { name = "一樣也設一次、也印", file = "fix", from = "    if now == was then return end\n", to = "" },
     { name = "不看 bar 是不是 nil", file = "fix", from = "        if bar then\n", to = "        if true then\n" },
     { name = "忘了回傳", file = "fix", from = "        return bar\n", to = "" },
@@ -262,8 +281,8 @@ local MUTANTS = {
     { name = "不看 IsoBarricade 在不在", file = "fix", from = "local meta = IsoBarricade and ", to = "local meta = " },
     { name = "不看 __classmetatables 在不在", file = "fix", from = "and __classmetatables and __classmetatables[", to = "and __classmetatables[" },
     { name = "不看方法表在不在", file = "fix", from = "local original = methods and methods.removeMetalBar", to = "local original = methods.removeMetalBar" },
-    { name = "不看 removeMetalBar 在不在", file = "fix", from = "if not (original and methods.getHealth) then", to = "if not (methods and methods.getHealth) then" },
-    { name = "不看 getHealth 在不在", file = "fix", from = "if not (original and methods.getHealth) then", to = "if not original then" },
+    { name = "不看 removeMetalBar 在不在", file = "fix", from = "if not (original and getHealth) then", to = "if not getHealth then" },
+    { name = "不看 getHealth 在不在", file = "fix", from = "if not (original and getHealth) then", to = "if not original then" },
     { name = "拿掉防重複包裝", file = "fix", from = "    if MDFX_MetalBarCondition then return end\n", to = "" },
     { name = "多人客戶端也裝", file = "fix", from = "MDFX_Guard.onHost(function()", to = "local function now(f) f() end\nnow(function()" },
     { name = "只在專用伺服器裝", file = "fix", from = "MDFX_Guard.onHost(function()", to = "MDFX_Guard.onServer(function()" },

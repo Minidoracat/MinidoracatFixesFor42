@@ -4,7 +4,7 @@ MDFX_MetalBarCondition — 拆下釘好的鐵棒，拿回來的三根都只剩 1
 【缺陷】（行號為 42.23.0 反編譯快照與原版 Lua）
 IsoBarricade.removeMetalBar 算完要還幾點耐久之後寫 Math.min(…, 1.0F)（IsoBarricade.java:173-181）；
 同一個檔的木板（:114）、金屬片（:222）寫的是 Math.max。結果最多 1 點，血量不到 375 時是 0 點（壞掉）。
-除以的滿血量也寫錯：釘上去是 耐久 ÷ 滿耐久 × 5,000（:163），拆的時候除以 3,000（:177）。
+除以的滿血量也寫錯：釘上去是 耐久 ÷ 滿耐久 × 5,000（:159），拆的時候除以 3,000（:177）。
 
 【後果】
 原版拆除（ISUnbarricadeAction.lua:120-131）把第一根的耐久抄給第二、三根，三根全部只剩 1 點或 0 點。
@@ -51,16 +51,18 @@ MDFX_Guard.onHost(function()
     local meta = IsoBarricade and __classmetatables and __classmetatables[IsoBarricade.class]
     local methods = meta and meta.__index
     local original = methods and methods.removeMetalBar
-    if not (original and methods.getHealth) then
+    local getHealth = methods and methods.getHealth
+    if not (original and getHealth) then
         MDFX_Guard.warnOnce(NAME .. ":shape", NAME .. " NOT installed: engine API shape changed; re-check docs/fixes.md")
         return
     end
     MDFX_MetalBarCondition = { original = original }
     methods.removeMetalBar = function(self, ...)
-        local health = self:getHealth() -- 拆掉之後就讀不到
+        local read, health = pcall(getHealth, self) -- 拆掉之後就讀不到
         local bar = original(self, ...)
         if bar then
-            local ok, err = pcall(correct, bar, health)
+            local ok, err = read, health
+            if read then ok, err = pcall(correct, bar, health) end
             if not ok then
                 MDFX_Guard.warnOnce(NAME .. ":error", NAME .. " could not work out the condition; using vanilla: " .. tostring(err))
             end

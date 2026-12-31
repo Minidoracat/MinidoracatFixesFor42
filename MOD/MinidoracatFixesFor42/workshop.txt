@@ -30,6 +30,7 @@ description=[*] In multiplayer, adding or removing sheets on several doors and w
 description=[*] Jackets from some mods never spawn in clothing storerooms, department stores and pawnshops
 description=[*] Most crates and shelves in Rosewood's leather workshop are empty
 description=[*] A boulder with missing pieces can't be broken with a sledgehammer
+description=[*] Steel rods come back almost broken when you take them off a barricaded door or window
 description=[*] Stepping onto the stairs from the side drops you outside the basement walls
 description=[*] Basement floors are pitch black
 description=[*] With map mods in multiplayer, the roof stays on when you walk into some houses
