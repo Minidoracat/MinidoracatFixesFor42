@@ -22,7 +22,7 @@ IsoBarricade.removeMetalBar 算完要還幾點耐久之後寫 Math.min(…, 1.0F
 
 【已知限制】
 - 釘的時候引擎只看第一根的耐久，另外兩根不管；拆下來三根都是同一個數字。
-- 金工 4 級以上釘的血量比較多，不滿的鐵棒釘上去再拆會多回幾點；原版的木板和金屬片也是這樣。
+- 金工等級讓釘上去的血量變多：3 級（釘鐵棒的最低等級）剛好釘多少拆多少，4 級以上不滿的鐵棒會多回幾點；原版的木板和金屬片也是這樣。
 - 多人看的是伺服器那一份血量。
 
 【安裝機制】
@@ -63,8 +63,8 @@ MDFX_Guard.onHost(function()
         if bar then
             local ok, err = read, health
             if read then ok, err = pcall(correct, bar, health) end
-            if not ok then
-                MDFX_Guard.warnOnce(NAME .. ":error", NAME .. " could not work out the condition; using vanilla: " .. tostring(err))
+            if not ok then -- 鐵棒已經拆下來了：不對別人丟的物件呼叫 tostring（它的 __tostring 再拋錯，三根就不見了）
+                MDFX_Guard.warnOnce(NAME .. ":error", NAME .. " could not work out the condition; using vanilla: " .. (type(err) == "string" and err or type(err)))
             end
         end
         return bar

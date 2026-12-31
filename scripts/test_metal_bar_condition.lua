@@ -117,7 +117,7 @@ local function runSuite(srcs, check)
         local conds = {}
         for i, it in ipairs(inv.items) do conds[i] = it.cond end
         W.first = inv.items[1] or { cond = -1, sets = -1 } -- 沒拿到東西也要能比，不拋錯
-        return table.concat(conds, ","), table.concat(W.sent, ","), ok and "" or tostring(err)
+        return table.concat(conds, ","), table.concat(W.sent, ","), ok and "" or type(err) == "string" and err or type(err)
     end
     local function same(label, health, want)
         local got, sent, err = take(health)
@@ -242,6 +242,8 @@ local function runSuite(srcs, check)
     same("7 讀血量會拋錯：照原版還", { bar = 5000 }, "1,1,1")
     take({ bar = 5000 })
     check("7 讀血量會拋錯：印一行、寫得出原因", #S.prints == 1 and S.printed("using vanilla") and S.printed("health boom"), S.prints[1])
+    setup({ before = function(m) m.getHealth = function() error(setmetatable({}, { __tostring = function() error("format boom") end })) end end })
+    same("7 拋的是一轉字串就再拋錯的物件：三根照樣拿得到", { bar = 5000 }, "1,1,1")
     setup({ after = broken })
     same("7 裝好之後別人才把讀血量換壞：照樣還對", { bar = 5000 }, "8,8,8")
 
@@ -264,6 +266,7 @@ local MUTANTS = {
     { name = "拆完才讀血量", file = "fix", from = "        local read, health = pcall(getHealth, self) -- 拆掉之後就讀不到\n        local bar = original(self, ...)",
         to = "        local bar = original(self, ...)\n        local read, health = pcall(getHealth, self)" },
     { name = "讀血量沒有 pcall", file = "fix", from = "pcall(getHealth, self)", to = "true, getHealth(self)" },
+    { name = "對錯誤物件叫 tostring", file = "fix", from = "(type(err) == \"string\" and err or type(err))", to = "tostring(err)" },
     { name = "不看讀血量有沒有成功", file = "fix", from = "if read then ok, err = pcall(correct, bar, health) end", to = "ok, err = pcall(correct, bar, health)" },
     { name = "不看原版給的是不是錯的", file = "fix", from = "    if was > 1 then return end\n", to = "" },
     { name = "門檻寫成 0", file = "fix", from = "if was > 1 then", to = "if was > 0 then" },
