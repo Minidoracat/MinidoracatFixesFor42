@@ -1719,6 +1719,7 @@ marker），某一個形狀變了只影響它自己。
 ### 驗證與退場
 
 - 離線：`lua scripts/test_used_up_ingredient.lua [--mutants]`（照載原版 `ISAddItemInRecipe.lua`，52 項、23 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機單人（2027-01-01，42.23.0，走真的右鍵選單，9 種情況，兩組各 1 輪）：只有原版 54 項核對全過，重現得出來；裝修正 50 項全過，用完的 6 種都移除，還有剩的 3 種和原版那輪數值相同。
 - 退場：官方讓用完的食材一律移除。那時沒有東西可收，自動不介入（診斷行不再出現），就可以移出本檔。
 
 ### Log
