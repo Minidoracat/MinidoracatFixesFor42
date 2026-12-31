@@ -143,11 +143,18 @@ local function runSuite(srcs, check)
     end
     same("別的 MOD 說加料沒成功", { left = 4 }, wrapped(function() return false end))
     same("別的 MOD 沒有回傳結果", { left = 4 }, wrapped(function() end))
-    same("別的 MOD 事後把欄位換成另一份", { left = -4 }, wrapped(function(self)
-        self.usedItem = newItem({ hunger = 4 })
-        bag:AddItem(self.usedItem)
-        return true
-    end))
+    for _, side in ipairs(sides) do
+        local other
+        setup({ sp = side[1], before = wrapped(function(self)
+            other = newItem({ hunger = 4 })
+            bag:AddItem(other)
+            self.usedItem = other
+            return true
+        end).before })
+        r = dump(add(newItem({ left = 4 })))
+        check("2 別的 MOD 事後把欄位換成另一份：只移除加料的那一份" .. side[2], #bag.items == 1 and bag.items[1] == other
+            and W.packets[#W.packets] == "remove:true" and select(2, r:gsub("remove:", "")) == 1, r)
+    end
 
     -- 3 安裝與錯誤 ─────────────────────────────────────────────────
     local vanilla
