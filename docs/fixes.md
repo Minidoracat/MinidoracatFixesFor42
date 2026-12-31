@@ -1716,6 +1716,7 @@ marker），某一個形狀變了只影響它自己。
 | 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建空檔 `mod_storage/minidoracatfixesfor42/MDFX_HutchGrabOnce_off.txt`，資料夾不存在就自己建，重開遊戲。 |
 | 限制 | 只管雞舍棲架的「拿取」。 |
 | 和其他 MOD | 讀碼（2026-12-29，本機訂閱的 734 個 Workshop 項目全文搜尋）：沒有第三方 MOD 改 `ISHutchRoost` 或 `onButtonGrab`。 |
+| 官方回報 | [#104521](https://theindiestone.com/forums/topic/104521-x/)（2026-12-31 開串，和 MDFX_EquipDropOnce 同一篇） |
 
 ### 驗證與退場
 
@@ -1770,6 +1771,7 @@ marker），某一個形狀變了只影響它自己。
 | 關掉這一項 | 玩家在自己電腦的 `Zomboid` 資料夾（`-cachedir` 指定時是那一個）建空檔 `mod_storage/minidoracatfixesfor42/MDFX_EquipDropOnce_off.txt`，資料夾不存在就自己建，重開遊戲。 |
 | 限制 | 先點「丟下」還沒放完、又點上面那些選項時，照原版。別的 MOD 在 `equipWeapon` 回傳之後才插入「再拿起來」的動作時看不到。 |
 | 和其他 MOD | 讀碼（2026-12-29，本機訂閱的 734 個 Workshop 項目全文搜尋）：只有 CleanUI（3437629766）整支換掉 `equipWeapon`，排法和原版相同，照樣有效；沒有 MOD 包它。 |
+| 官方回報 | [#104521](https://theindiestone.com/forums/topic/104521-x/)（2026-12-31 開串，和 MDFX_HutchGrabOnce 同一篇） |
 
 ### 驗證與退場
 
