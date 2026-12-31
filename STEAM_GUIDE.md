@@ -642,7 +642,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_FertilizeGuard: skipped a crop …[/b]：修正第一次生效。輪到那一株時已經沒有肥料，跳過。
 [*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]：其他 MOD 改寫了施肥選單，游標照它的。伺服器端照樣有擋，不用回報。
 [*] [b]MDFX_UsedUpIngredient: removed a used-up ingredient …[/b]：修正第一次生效。收掉一份已經用完的食材。
-[*] [b]MDFX_UsedUpIngredient could not check the used ingredient[/b]：檢查食材時出錯，這次照原版處理。
+[*] [b]MDFX_UsedUpIngredient: could not check the used ingredient[/b]：檢查食材時出錯，這次照原版處理。
 [*] [b]MDFX_WearNoLocation: skipped …[/b]：一起穿戴時跳過這種不能穿的東西。如果它本來該能穿，請回報給加這件東西的 MOD。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
 [*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。

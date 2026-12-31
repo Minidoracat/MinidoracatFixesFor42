@@ -642,7 +642,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_FertilizeGuard: skipped a crop …[/b]: the fix acted for the first time. There was no fertilizer left for that crop, so it was skipped.
 [*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]: another mod rewrote the fertilize menu, so the cursor is up to that mod. The server still checks. No need to report it.
 [*] [b]MDFX_UsedUpIngredient: removed a used-up ingredient …[/b]: the fix acted for the first time. It removed an ingredient that was already used up.
-[*] [b]MDFX_UsedUpIngredient could not check the used ingredient[/b]: checking the ingredient failed, so vanilla handling was used this time.
+[*] [b]MDFX_UsedUpIngredient: could not check the used ingredient[/b]: checking the ingredient failed, so vanilla handling was used this time.
 [*] [b]MDFX_WearNoLocation: skipped …[/b]: this type of item can't be worn and was skipped. If it should be wearable, tell the author of the mod that adds it.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.

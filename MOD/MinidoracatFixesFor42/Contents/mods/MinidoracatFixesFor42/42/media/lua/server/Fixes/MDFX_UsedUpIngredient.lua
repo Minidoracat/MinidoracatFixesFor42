@@ -16,7 +16,7 @@ MDFX_UsedUpIngredient — 食材用完後會從物品欄消失（多人伺服器
 只看這次加料用的那一份，下面這些都不碰：
 - 還有剩的；原版自己已經移除的。
 - 物品設定成用完也留著的；本來就不用飢餓值計量的。
-- 加料沒有成功的（原函式回 false）。
+- 加料沒有成功的（原函式沒有回 true）。
 更新前就留在身上的不會自己消失，拿去加一次料才會移除。
 
 【不遮蔽不認識的錯誤】
@@ -55,9 +55,10 @@ MDFX_Guard.wrap({
     build = function(originals)
         return {
             complete = function(self)
+                local used = self.usedItem -- 別的 MOD 可能在完成時換掉這個欄位
                 local done = originals.complete(self)
-                if done ~= false then
-                    local ok, err = pcall(takeAway, self.usedItem)
+                if done == true then
+                    local ok, err = pcall(takeAway, used)
                     if not ok then say("error", "could not check the used ingredient; vanilla behavior kept: " .. tostring(err) .. ".") end
                 end
                 return done

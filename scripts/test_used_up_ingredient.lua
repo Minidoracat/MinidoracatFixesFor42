@@ -63,7 +63,7 @@ local function runSuite(srcs, check)
 
     local function add(item)
         W.item = item
-        if not item.container and not item.loose then bag:AddItem(item) end
+        if not item.container then bag:AddItem(item) end
         local dish = { _class = "Food" }
         function dish:getExtraItems() end
         function dish:getSpices() end
@@ -134,10 +134,20 @@ local function runSuite(srcs, check)
     same("本來就不用飢餓值計量的", { left = 0, base = 0 })
     same("本來的飢餓值就是正的", { left = 4, base = 4 })
     same("不是食物的材料", { left = 0, class = "DrainableComboItem" })
-    same("別的 MOD 說加料沒成功", { left = 4 }, { before = function()
-        local body = ISAddItemInRecipe.complete
-        ISAddItemInRecipe.complete = function(self) body(self) return false end
-    end })
+    -- 別的 MOD 先包了一層：照原版做完，再做 after，回傳它的結果
+    local function wrapped(after)
+        return { before = function()
+            local body = ISAddItemInRecipe.complete
+            ISAddItemInRecipe.complete = function(self) body(self) return after(self) end
+        end }
+    end
+    same("別的 MOD 說加料沒成功", { left = 4 }, wrapped(function() return false end))
+    same("別的 MOD 沒有回傳結果", { left = 4 }, wrapped(function() end))
+    same("別的 MOD 事後把欄位換成另一份", { left = -4 }, wrapped(function(self)
+        self.usedItem = newItem({ hunger = 4 })
+        bag:AddItem(self.usedItem)
+        return true
+    end))
 
     -- 3 安裝與錯誤 ─────────────────────────────────────────────────
     local vanilla
@@ -187,12 +197,14 @@ S.runMain(runSuite, SOURCES, {
     { name = "設定成留著的也收", file = F, from = " or item:isKeepOnDeplete()", to = "" },
     { name = "不看還在不在容器裡", file = F, from = "if not container or", to = "container = container or { Remove = function() end } if" },
     { name = "不看是不是食物", file = F, from = "instanceof(item, \"Food\") and ", to = "" },
-    { name = "加料沒成功也收", file = F, from = "if done ~= false then", to = "if true then" },
+    { name = "加料沒成功也收", file = F, from = "if done == true then", to = "if true then" },
+    { name = "沒有回傳結果也收", file = F, from = "if done == true then", to = "if done ~= false then" },
+    { name = "收走事後換上的那一份", file = F, from = "pcall(takeAway, used)", to = "pcall(takeAway, self.usedItem)" },
     { name = "不移除", file = F, from = "container:Remove(item)", to = "" },
     { name = "移除兩次", file = F, from = "sendRemoveItemFromContainer(container, item)", to = "sendRemoveItemFromContainer(container, item) sendRemoveItemFromContainer(container, item)" },
     { name = "不通知玩家", file = F, from = "sendRemoveItemFromContainer(container, item)", to = "" },
     { name = "不印", file = F, from = "say(\"took\", ", to = "(function() end)(\"took\", " },
-    { name = "檢查出錯往外拋", file = F, from = "pcall(takeAway, self.usedItem)", to = "true, takeAway(self.usedItem)" },
+    { name = "檢查出錯往外拋", file = F, from = "pcall(takeAway, used)", to = "true, takeAway(used)" },
     { name = "出錯不印", file = F, from = "if not ok then say(", to = "if false then say(" },
     { name = "不回傳原函式的結果", file = F, from = "                return done\n", to = "" },
     { name = "單人不裝", file = F, from = "    solo = true,\n", to = "" },

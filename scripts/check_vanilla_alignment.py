@@ -138,7 +138,7 @@ _Y.search('\nfunction g()\n\treturn "y"\nend')
 assert _X.got != _Y.got, "SameBody: 只改字串內容也要不一樣"
 
 
-class SameClass:
+class SameClass(LuaShape):
     """整個 Java 類別的指紋：javap 輸出去掉常數池編號後取 SHA-1 前 12 碼。"""
 
     def __init__(self, digest):
@@ -154,6 +154,7 @@ class SameClass:
 
 _CLASS = SameClass(hashlib.sha1(b"ldc #\nadd").hexdigest()[:12])
 assert _CLASS.search("ldc #7\nadd") and not _CLASS.search("ldc #7\nsub"), "SameClass: 只有常數池編號可以不同"
+assert isinstance(_CLASS, LuaShape), "SameClass: main() 靠 LuaShape 判斷要不要呼叫 search"
 
 
 # MDFX_ServerCommandGuard（強化伺服器端驗證）：每條原版指令一個本體指紋。轉紅＝官方改了那一條，重審那條規則的退場條件
