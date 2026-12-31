@@ -121,6 +121,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]When it isn't taken[/b]: through a wall, from too far away, or in a safehouse where you may not loot. Nothing is moved.
 [*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
+[h3]Some ingredients don't disappear once they are used up, and their weight turns negative[/h3]
+[list]
+[*] [b]Symptom[/b]: some ingredients stay in your inventory after they are used up, with a negative weight. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: they are used up as they should be. Ingredients with some left are unchanged, and you get empty jars back as in vanilla.
+[*] [b]Ones you already have[/b]: they don't go away by themselves. The next time you add one to a dish, it is removed.
+[/list]
 [h3]Server error when clothes and a bag that can't be worn are put on together[/h3]
 [list]
 [*] [b]Symptom[/b]: you select clothes together with something that can't be worn, such as a purse, and choose Wear. The server logs an error for each item that can't be worn.
@@ -547,6 +553,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]Placed bag still worn[/td][td]Server, SP[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]Heavy items from the ground[/td][td]Server, SP[/td][td]MDFX_HeavyFromGround[/td][/tr]
+[tr][td]Used-up ingredients[/td][td]Server, SP[/td][td]MDFX_UsedUpIngredient[/td][/tr]
 [tr][td]Wearing several items at once[/td][td]Server, SP[/td][td]MDFX_WearNoLocation[/td][/tr]
 [tr][td]Bag used up by a recipe[/td][td]Server, SP[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
 [tr][td]Farming save[/td][td]Server, SP[/td][td]MDFX_FarmingGosPrune, MDFX_FarmingClockBackup, MDFX_FarmingStallHeal[/td][/tr]
@@ -634,6 +641,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HeavyFromGround: did not equip …[/b]: nothing was moved this time. The line gives the reason: someone else took it first, it is gone, another player carries it, or the player may not take it from there.
 [*] [b]MDFX_FertilizeGuard: skipped a crop …[/b]: the fix acted for the first time. There was no fertilizer left for that crop, so it was skipped.
 [*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]: another mod rewrote the fertilize menu, so the cursor is up to that mod. The server still checks. No need to report it.
+[*] [b]MDFX_UsedUpIngredient: removed a used-up ingredient …[/b]: the fix acted for the first time. It removed an ingredient that was already used up.
+[*] [b]MDFX_UsedUpIngredient could not check the used ingredient[/b]: checking the ingredient failed, so vanilla handling was used this time.
 [*] [b]MDFX_WearNoLocation: skipped …[/b]: this type of item can't be worn and was skipped. If it should be wearable, tell the author of the mod that adds it.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.

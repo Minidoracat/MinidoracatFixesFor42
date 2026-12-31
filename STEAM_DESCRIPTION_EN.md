@@ -11,6 +11,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] A recipe uses up a bag, and the items inside vanish with it
 [*] A bag you placed on the ground still shows on your back
 [*] You can't pick up heavy items like ore or anvils straight from the ground
+[*] Some ingredients don't disappear once they are used up, and their weight turns negative
 [*] Mod settings reset after a restart, or all vanish at once
 [*] The farming save gets wiped and crops stop growing
 [*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)

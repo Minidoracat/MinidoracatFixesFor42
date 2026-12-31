@@ -1701,6 +1701,34 @@ marker），某一個形狀變了只影響它自己。
 
 ---
 
+## MDFX_UsedUpIngredient — 有些食材用完後沒有消失，重量變成負的
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（還沒發版） |
+| 檔案 | `server/Fixes/MDFX_UsedUpIngredient.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人由伺服器做、單人由遊戲自己做；多人客戶端不安裝。伺服器更新並重新啟動後生效，玩家端不用先更新。 |
+| 症狀 | 有些食材用完後還留在物品欄，重量變成負的。[issue #10](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/10)。 |
+| 根因 | 食材用完時遊戲應該把它收掉，有些情況沒有收。 |
+| 修法 | 包 `ISAddItemInRecipe:complete`（`shared/TimedActions/ISAddItemInRecipe.lua:66-89`，把食材加進料理的完成端）：原函式照做，做完後剛加進去的那一份如果已經用完、卻還在容器裡，就移除它，多人用原版移除物品的同一個封包通知玩家。 |
+| 什麼時候不動 | 還有剩的；原版自己已經移除的；物品設定成用完也留著的（`DisappearOnUse = false`）；本來就不用飢餓值計量的；不是食物的材料；加料沒有成功的（原函式回 false）。 |
+| 和原版的差異 | 用完的那份會消失，這是原版本來要做的事。還有剩的食材，每一項數值都和原版相同。空罐這類用完換成的東西由原版給，這裡不多給也不少給。 |
+| 限制 | 更新前就留在身上的不會自己消失，拿去加一次料才會移除。別的 MOD 不走原版的加料動作、自己扣食材的，管不到。 |
+| 和其他 MOD | 讀碼（2027-01-01，本機訂閱的 739 個 Workshop 項目全文搜尋）：Project Cook 在玩家端包同一支函式，做完還會自己收一次；它收之前先看東西還在不在，兩邊同時裝也只移除一次。CleanUI 的加料選單走同一個動作。Vanilla Foods Expanded 的食材適用同一條規則。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_used_up_ingredient.lua [--mutants]`（照載原版 `ISAddItemInRecipe.lua`，48 項、21 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 退場：官方讓用完的食材一律移除。那時沒有東西可收，自動不介入（診斷行不再出現），就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_UsedUpIngredient: removed a used-up ingredient that vanilla left in the inventory after cooking. …`——每次開機第一次移除時一行，屬於正常。多人印在伺服器，單人印在本機。
+- `… could not check the used ingredient; vanilla behavior kept: <錯誤>. …`——檢查那段自己出錯，加料照原版完成；每次開機一行。
+- `… NOT installed: vanilla ISAddItemInRecipe shape changed; …`——包裝目標不在，要回頭對版。
+
+---
+
 ## MDFX_HutchGrabOnce — 雙手抱著動物時去拿雞舍裡的雞，只放下手上那隻
 
 | 項目 | 內容 |
