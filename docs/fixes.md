@@ -3786,7 +3786,7 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 | 限制 | 只影響之後生成和補貨的容器：走過那間作坊的存檔，箱子已經決定好內容，不會自動補。只在進世界時改一次，之後才加進來、又寫錯名稱的不會改。 |
 | 和其他 MOD | 2026-12-30 查過本機訂閱的 738 個 Workshop MOD，沒有一個寫到這兩個清單名稱。 |
 | 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_LeatherDistribution.lua` 就回到原版行為，不影響存檔。 |
-| 官方回報 | 還沒回報。不裝任何 MOD 就碰得到，符合官方的回報條件；作者 2026-12-31 同意先擬稿，看過全文再決定送不送。 |
+| 官方回報 | [#104525](https://theindiestone.com/forums/topic/104525-x/)（2026-12-31 開串）；舊串 [#99205](https://theindiestone.com/forums/topic/99205-x/?do=findComment&comment=501515) 留言連過去 |
 
 ### 驗證與退場
 
