@@ -5843,6 +5843,26 @@ end
             r"public zombie\.scripting\.objects\.VehicleScript\$Area getAreaById\(java\.lang\.String\);",
         ],
     },
+    # ── MDFX_FixPartContent：修理裝液體的車輛零件時用了沒定義的變數 ─────────────
+    {
+        "name": "MDFX_FixPartContent（缺陷：修完、扣完材料後用了沒定義的 part）",
+        "file": "media/lua/shared/Vehicles/TimedActions/ISFixVehiclePartAction.lua",
+        "crash": [
+            LuaShape("""function ISFixVehiclePartAction:complete()
+                FixingManager.fixItem(self.item, self.character, self.fixing, self.fixer);
+                self.vehiclePart:setCondition(self.item:getCondition())
+                self.vehiclePart:doInventoryItemStats(self.item, self.vehiclePart:getMechanicSkillInstaller())
+                if self.vehiclePart:isContainer() and not self.vehiclePart:getItemContainer() then
+                self.vehiclePart:setContainerContentAmount(part:getContainerContentAmount())
+                end
+                self.vehiclePart:getVehicle():updatePartStats()
+                self.vehiclePart:getVehicle():updateBulletStats()
+                self.vehiclePart:getVehicle():transmitPartItem(self.vehiclePart)
+                return true
+            end"""),
+        ],
+        "exithint": [r"setContainerContentAmount\(self\.vehiclePart:getContainerContentAmount"],
+    },
     {
         "name": "MDFX_MildewCure（缺陷：游標治白粉病，排的是治蠅害）",
         "file": "media/lua/client/Farming/ISUI/ISFarmingMenu.lua",
