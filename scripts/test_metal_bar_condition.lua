@@ -37,7 +37,7 @@ local function runSuite(srcs, check)
         end
         return it
     end
-    -- Cover Any 之後會包同一個方法、用同一個算法；careful＝它也只改不超過 1 的
+    -- Cover Any（42.23.0-0.5.0 起）包同一個方法、用同一個算法；careful＝它也只改不超過 1 的（現在的寫法）
     local function coverAny(careful)
         local methods = __classmetatables[IsoBarricade.class].__index
         local inner = methods.removeMetalBar
