@@ -5863,6 +5863,35 @@ end
         ],
         "exithint": [r"setContainerContentAmount\(self\.vehiclePart:getContainerContentAmount"],
     },
+    # ── MDFX_TrailerAnimalList：卸下後才到的「在車上」把動物加回玩家端的車內名單 ─────────────
+    {
+        "name": "MDFX_TrailerAnimalList（缺陷：玩家端收到「在車上」、牠不在任何車上就加進名單；「在地上」不移出）",
+        "class": "zombie.characters.NetworkPlayerAI",
+        "crash": [
+            # NetworkPlayerAI.java:492-494；後面的 location 3、0 兩段不能出現 setVehicle 或從名單移除
+            r"AnimalPacket\.location:B\s+\d+: iconst_2\s+\d+: if_icmpne\s+(\d+)\s+\d+: aload_2\s+\d+: invokevirtual #\d+\s+"
+            r"// Method zombie/characters/animals/IsoAnimal\.getVehicle:[^\n]+\s+\d+: ifnonnull\s+\1" + N
+            + r"// Method zombie/vehicles/BaseVehicle\.addAnimalInTrailer:(?:(?!\n  \S|\.setVehicle:|java/util/ArrayList\.remove:)[\s\S])*?"
+            r"// Method tryAddAnimalToWorld:(?:(?!\n  \S|\.setVehicle:|java/util/ArrayList\.remove:)[\s\S])*?\n  \S",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalList（依賴：卸下那一則在玩家端照編號找到牠、移出名單）",
+        "class": "zombie.network.packets.character.AnimalCommandPacket",
+        "depends": [
+            r"public void processClient\([^)]*\);" + N + r"// Field zombie/vehicles/BaseVehicle\.animals:Ljava/util/ArrayList;" + N
+            + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalList（依賴：名單、空間的讀寫；玩家端每幀把名單裡的動物拉回車上）",
+        "class": "zombie.vehicles.BaseVehicle",
+        "depends": [
+            r"public java\.util\.ArrayList<zombie\.characters\.animals\.IsoAnimal> getAnimals\(\);",
+            r"public void setCurrentTotalAnimalSize\(float\);",
+            r"private void recalcAnimalSize\(\);" + N + r"// Method zombie/characters/animals/IsoAnimal\.getAnimalTrailerSize:\(\)F\s+\d+: fadd",
+        ],
+    },
     {
         "name": "MDFX_MildewCure（缺陷：游標治白粉病，排的是治蠅害）",
         "file": "media/lua/client/Farming/ISUI/ISFarmingMenu.lua",
