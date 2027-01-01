@@ -121,6 +121,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]拿不到的情況[/b]：隔著牆、太遠，或在不准你拿東西的安全屋裡。什麼都不會動。
 [*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
 [/list]
+[h3]有些食材用完後沒有消失，重量變成負的[/h3]
+[list]
+[*] [b]症狀[/b]：有些食材用完後還留在物品欄，重量是負的。單人和多人都會。
+[*] [b]修正後[/b]：會正常用完。還有剩的食材和以前一樣，空罐也照原版給。
+[*] [b]已經留在身上的[/b]：不會自己消失，下次拿去加料時才會收掉。
+[/list]
 [h3]衣服和不能穿的包一起按「穿戴」，伺服器出錯[/h3]
 [list]
 [*] [b]症狀[/b]：在物品欄選了衣服和手提包這類不能穿的東西，一起按「穿戴」，伺服器每件不能穿的東西報一次錯。
@@ -547,6 +553,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]放下穿著的背包[/td][td]伺服器、單人[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]從地上搬重物[/td][td]伺服器、單人[/td][td]MDFX_HeavyFromGround[/td][/tr]
+[tr][td]用完的食材[/td][td]伺服器、單人[/td][td]MDFX_UsedUpIngredient[/td][/tr]
 [tr][td]一起穿戴[/td][td]伺服器、單人[/td][td]MDFX_WearNoLocation[/td][/tr]
 [tr][td]配方用掉的袋子[/td][td]伺服器、單人[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
 [tr][td]農作物存檔[/td][td]伺服器、單人[/td][td]MDFX_FarmingGosPrune、MDFX_FarmingClockBackup、MDFX_FarmingStallHeal[/td][/tr]
@@ -634,6 +641,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_HeavyFromGround: did not equip …[/b]：這次沒有搬，什麼都沒動。後面寫原因：別人先拿走、東西已經不在、在別人身上，或玩家不能從那裡拿。
 [*] [b]MDFX_FertilizeGuard: skipped a crop …[/b]：修正第一次生效。輪到那一株時已經沒有肥料，跳過。
 [*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]：其他 MOD 改寫了施肥選單，游標照它的。伺服器端照樣有擋，不用回報。
+[*] [b]MDFX_UsedUpIngredient: removed a used-up ingredient …[/b]：修正第一次生效。收掉一份已經用完的食材。
+[*] [b]MDFX_UsedUpIngredient: could not check the used ingredient[/b]：檢查食材時出錯，這次照原版處理。
 [*] [b]MDFX_WearNoLocation: skipped …[/b]：一起穿戴時跳過這種不能穿的東西。如果它本來該能穿，請回報給加這件東西的 MOD。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。
 [*] [b]Unable to resolve container location[/b]：原版的訊息，不影響配方用掉袋子那一項的結果。
