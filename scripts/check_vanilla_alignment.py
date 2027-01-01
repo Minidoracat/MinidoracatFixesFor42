@@ -5808,6 +5808,41 @@ end
         "class": "zombie.characters.CharacterTimedActions.LuaTimedActionNew",
         "depends": [r"public void setCustomRemoteTimedActionSync\(boolean\);"],
     },
+    # ── MDFX_WreckAreas：四種撞毀的郵務車只有油箱的位置 ─────────────
+    {
+        "name": "MDFX_WreckAreas（缺陷：四種撞毀的郵務車自己只寫了油箱的位置）",
+        "file": "media/scripts/generated/vehicles/burntAndSmashedVehicles/vehicle_stepvan_smashed.txt",
+        "crash": [
+            rf"vehicle StepVanMailSmashed{side}\s*\{{\s*template!\s*=\s*StepVanMail,(?:(?!\n    \}}|\barea\s+\w+\s*\{{)[\s\S])*?"
+            r"scale\s*=\s*1\.82,(?:(?!\n    \}|\barea\s+\w+\s*\{)[\s\S])*area\s+GasTank\s*\{[^}]*\}(?:(?!\n    \}|\barea\s+\w+\s*\{)[\s\S])*\n    \}"
+            for side in ("Front", "Rear", "Left", "Right")
+        ],
+    },
+    {
+        "name": "MDFX_WreckAreas（缺陷：共用的模板沒有任何位置）",
+        "file": "media/scripts/generated/vehicles/vehicle_stepvan_mail_template.txt",
+        "crash": [r"\A(?![\s\S]*\barea\s+\w+\s*\{)[\s\S]*template vehicle StepVanMail\b"],
+    },
+    {
+        "name": "MDFX_WreckAreas（依賴：完好的郵務車有這八個位置、倍率相同）",
+        "file": "media/scripts/generated/vehicles/vehicle_stepvan_mail.txt",
+        "depends": [r"vehicle StepVanMail\s*\{[\s\S]*?scale\s*=\s*1\.82,"] + [
+            rf"\barea\s+{area}\s*\{{\s*xywh\s*="
+            for area in ("Engine", "TruckBed", "SeatFrontLeft", "SeatFrontRight",
+                         "TireFrontLeft", "TireFrontRight", "TireRearLeft", "TireRearRight")
+        ],
+    },
+    {
+        "name": "MDFX_WreckAreas（依賴：抄一個位置是複製一份；倍率在腳本載完時就套用）",
+        "class": "zombie.scripting.objects.VehicleScript",
+        "depends": [
+            r"public void copyAreasFrom\(zombie\.scripting\.objects\.VehicleScript, java\.lang\.String\);" + N + r"// Method getAreaById:" + N
+            + r"// Method zombie/scripting/objects/VehicleScript\$Area\.makeCopy:\(\)" + N + r"// Method java/util/ArrayList\.add:",
+            r"public void Loaded\(\);" + N + r"// Field zombie/scripting/objects/VehicleScript\$Area\.x:F" + N + r"fmul",
+            r"public float getModelScale\(\);",
+            r"public zombie\.scripting\.objects\.VehicleScript\$Area getAreaById\(java\.lang\.String\);",
+        ],
+    },
     {
         "name": "MDFX_MildewCure（缺陷：游標治白粉病，排的是治蠅害）",
         "file": "media/lua/client/Farming/ISUI/ISFarmingMenu.lua",
