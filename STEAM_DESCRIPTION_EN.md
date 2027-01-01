@@ -15,7 +15,7 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] The farming save gets wiped and crops stop growing
 [*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)
 [*] With no fertilizer left you can still try to fertilize: nothing happens, and your queued actions are cancelled
-[*] Milking gives nothing and the action hangs
+[*] Milking with "All" stops after one kind of container, or gives nothing at all
 [*] Butchering a big animal with a high meat gene gives several times too much meat
 [*] New windows can't go back on a north or south wall
 [*] A piece of furniture you have moved many times disappears
