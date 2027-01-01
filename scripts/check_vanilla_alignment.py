@@ -5809,6 +5809,24 @@ end
         "depends": [r"public void setCustomRemoteTimedActionSync\(boolean\);"],
     },
     {
+        "name": "MDFX_MildewCure（缺陷：游標治白粉病，排的是治蠅害）",
+        "file": "media/lua/client/Farming/ISUI/ISFarmingMenu.lua",
+        "crash": [LuaShape("""ISTimedActionQueue.add(ISCurePlantAction:new(cursor.character, ISFarmingMenu.GardeningSprayMilk,
+            cursor.uses, plant, 10 * (cursor.uses * 10), "Flies"))""")],
+        "depends": [
+            SameBody(r"\nISFarmingMenu\.onMildewCureSquareSelected = function\(\)", "b4e80dc29fa9"),
+            SameBody(r"\nISFarmingMenu\.onMildewCure = function\(worldobjects, uses, sq, playerObj\)", "44a9a8426917"),
+        ],
+    },
+    {
+        "name": "MDFX_MildewCure（依賴：治哪種病看動作的最後一個參數）",
+        "file": "media/lua/shared/Farming/TimedActions/ISCurePlantAction.lua",
+        "depends": [
+            LuaShape("function ISCurePlantAction:new(character, item, uses, plant, maxTimeInit, cure)"),
+            SameBody(r"\nfunction ISCurePlantAction:complete\(\)", "92f8fee41954"),
+        ],
+    },
+    {
         "name": "MDFX_WearNoLocation（缺陷：拿空的部位去穿）",
         "file": "media/lua/shared/TimedActions/ISWearClothing.lua",
         "crash": [SameBody(r"\nfunction ISWearClothing:complete\(\)", "3eee3c91ff0d")],
