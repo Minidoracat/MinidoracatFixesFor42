@@ -1705,7 +1705,7 @@ marker），某一個形狀變了只影響它自己。
 
 | 項目 | 內容 |
 |------|------|
-| 狀態 | **現役**（還沒發版） |
+| 狀態 | **現役**（`42.23.0-0.51.0` 起） |
 | 檔案 | `server/Fixes/MDFX_UsedUpIngredient.lua` |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人由伺服器做、單人由遊戲自己做；多人客戶端不安裝。伺服器更新並重新啟動後生效。 |
 | 症狀 | 有些食材用完後還留在物品欄，重量變成負的。[issue #10](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/10)。 |
