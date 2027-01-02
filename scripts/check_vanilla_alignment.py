@@ -5904,25 +5904,10 @@ end
         ],
     },
     {
-        "name": "MDFX_TrailerAnimalList（依賴：裝上車的動作最短 80，也就是 1.6 秒；比它短的間隔才當成晚到的封包）",
-        "file": "media/lua/shared/TimedActions/Animals/ISAddAnimalInTrailer.lua",
-        "depends": [LuaShape("""function ISAddAnimalInTrailer:getDuration()
-            if self.character:isTimedActionInstant() then
-                return 1
-            end
-            return 80
-        end""")],
-    },
-    {
-        "name": "MDFX_TrailerAnimalList（依賴：動作時間 1 ＝ 20 毫秒）",
-        "class": "zombie.core.NetTimedAction",
-        "depends": [r"float getDuration\(\);" + N + r"// float 20\.0f\s+\d+: fmul"],
-    },
-    {
-        "name": "MDFX_TrailerAnimalList（依賴：線上玩家清單）",
+        "name": "MDFX_TrailerAnimalList（依賴：照編號查玩家端現在登記的那個物件）",
         "class": "zombie.Lua.LuaManager$GlobalObject",
         "depends": [
-            r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);" + N + r"// Method zombie/network/GameClient\.getPlayers:",
+            r"public static zombie\.characters\.animals\.IsoAnimal getAnimal\(int\);" + N + r"// Method zombie/popman/animal/AnimalInstanceManager\.get:",
         ],
     },
     {
