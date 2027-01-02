@@ -11,10 +11,12 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] A recipe uses up a bag, and the items inside vanish with it
 [*] A bag you placed on the ground still shows on your back
 [*] You can't pick up heavy items like ore or anvils straight from the ground
+[*] Some ingredients don't disappear once they are used up, and their weight turns negative
 [*] Mod settings reset after a restart, or all vanish at once
 [*] The farming save gets wiped and crops stop growing
 [*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)
 [*] With no fertilizer left you can still try to fertilize: nothing happens, and your queued actions are cancelled
+[*] Mildew Spray only works on the first crop; on the next ones the spray is wasted
 [*] Milking gives nothing and the action hangs
 [*] Butchering a big animal with a high meat gene gives several times too much meat
 [*] New windows can't go back on a north or south wall

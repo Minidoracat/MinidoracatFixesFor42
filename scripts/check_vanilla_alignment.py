@@ -138,6 +138,25 @@ _Y.search('\nfunction g()\n\treturn "y"\nend')
 assert _X.got != _Y.got, "SameBody: 只改字串內容也要不一樣"
 
 
+class SameClass(LuaShape):
+    """整個 Java 類別的指紋：javap 輸出去掉常數池編號後取 SHA-1 前 12 碼。"""
+
+    def __init__(self, digest):
+        self.digest, self.got = digest, "還沒比對"
+
+    def search(self, content):
+        self.got = hashlib.sha1(re.sub(r"#\d+", "#", content).encode()).hexdigest()[:12]
+        return re.search("", content) if self.got == self.digest else None
+
+    def __str__(self):
+        return f"SameClass 登記 {self.digest}，現在 {self.got}"
+
+
+_CLASS = SameClass(hashlib.sha1(b"ldc #\nadd").hexdigest()[:12])
+assert _CLASS.search("ldc #7\nadd") and not _CLASS.search("ldc #7\nsub"), "SameClass: 只有常數池編號可以不同"
+assert isinstance(_CLASS, LuaShape), "SameClass: main() 靠 LuaShape 判斷要不要呼叫 search"
+
+
 # MDFX_ServerCommandGuard（強化伺服器端驗證）：每條原版指令一個本體指紋。轉紅＝官方改了那一條，重審那條規則的退場條件
 def commands(pattern, digests):
     return [SameBody(pattern % re.escape(name), digest) for name, digest in digests.items()]
@@ -5841,6 +5860,24 @@ end
         "depends": [r"public void setCustomRemoteTimedActionSync\(boolean\);"],
     },
     {
+        "name": "MDFX_MildewCure（缺陷：游標治白粉病，排的是治蠅害）",
+        "file": "media/lua/client/Farming/ISUI/ISFarmingMenu.lua",
+        "crash": [LuaShape("""ISTimedActionQueue.add(ISCurePlantAction:new(cursor.character, ISFarmingMenu.GardeningSprayMilk,
+            cursor.uses, plant, 10 * (cursor.uses * 10), "Flies"))""")],
+        "depends": [
+            SameBody(r"\nISFarmingMenu\.onMildewCureSquareSelected = function\(\)", "b4e80dc29fa9"),
+            SameBody(r"\nISFarmingMenu\.onMildewCure = function\(worldobjects, uses, sq, playerObj\)", "44a9a8426917"),
+        ],
+    },
+    {
+        "name": "MDFX_MildewCure（依賴：治哪種病看動作的最後一個參數）",
+        "file": "media/lua/shared/Farming/TimedActions/ISCurePlantAction.lua",
+        "depends": [
+            LuaShape("function ISCurePlantAction:new(character, item, uses, plant, maxTimeInit, cure)"),
+            SameBody(r"\nfunction ISCurePlantAction:complete\(\)", "92f8fee41954"),
+        ],
+    },
+    {
         "name": "MDFX_WearNoLocation（缺陷：拿空的部位去穿）",
         "file": "media/lua/shared/TimedActions/ISWearClothing.lua",
         "crash": [SameBody(r"\nfunction ISWearClothing:complete\(\)", "3eee3c91ff0d")],
@@ -5860,6 +5897,49 @@ end
             r"public static final zombie\.scripting\.objects\.ItemTag FERTILIZER;",
             r"public static final zombie\.scripting\.objects\.ItemTag COMPOST;",
             r"public static final zombie\.scripting\.objects\.ItemTag WEARABLE;",
+        ],
+    },
+    # ── MDFX_UsedUpIngredient：食材用完後還留著 ─────────────
+    {
+        "name": "MDFX_UsedUpIngredient（缺陷：用完的食材不一定會移除）",
+        "class": "zombie.scripting.objects.EvolvedRecipe",
+        # 只登記整個類別的指紋，不寫是哪一段。轉紅＝官方動過這個類別，照 docs/fixes.md 的「退場」重新核對
+        "crash": [SameClass("c8ca6ee58d77")],
+    },
+    {
+        "name": "MDFX_UsedUpIngredient（依賴：加料的完成端，做完回 true）",
+        "file": "media/lua/shared/TimedActions/ISAddItemInRecipe.lua",
+        "depends": [SameBody(r"\nfunction ISAddItemInRecipe:complete\(\)", "85a3661819e0")],
+    },
+    {
+        "name": "MDFX_UsedUpIngredient（依賴：原版移除用完的物品；空罐在這之前就給了；設定成留著的不移除）",
+        "class": "zombie.inventory.InventoryItem",
+        "depends": [
+            r"public void Use\(boolean, boolean, boolean\);" + N + r"// Field replaceOnUse:" + N + r"// Method zombie/inventory/ItemContainer\.AddItem:" + N
+            + r"// Method getCurrentUses:\(\)I\n[^\n]*ifgt[^\n]*\n[^\n]*aload_0\n[^\n]*// Method isKeepOnDeplete:\(\)Z" + N
+            + r"// Method zombie/network/GameServer\.sendRemoveItemFromContainer:",
+            r"public boolean isKeepOnDeplete\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_UsedUpIngredient（依賴：飢餓值與原始飢餓值）",
+        "class": "zombie.inventory.types.Food",
+        "depends": [r"public float getHungChange\(\);", r"public float getBaseHunger\(\);"],
+    },
+    {
+        "name": "MDFX_UsedUpIngredient（依賴：移除時先從手上放下、清掉容器）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [
+            r"public void Remove\(zombie\.inventory\.InventoryItem\);" + N + r"// Method zombie/characters/IsoGameCharacter\.removeFromHands:" + N
+            + r"aconst_null\n[^\n]*// Field zombie/inventory/InventoryItem\.container:",
+        ],
+    },
+    {
+        "name": "MDFX_UsedUpIngredient（依賴：移除物品的通知只有伺服器會送）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static void sendRemoveItemFromContainer\(zombie\.inventory\.ItemContainer, zombie\.inventory\.InventoryItem\);\n    Code:\n"
+            r"[^\n]*// Field zombie/network/GameServer\.server:Z\n[^\n]*ifeq",
         ],
     },
 ]

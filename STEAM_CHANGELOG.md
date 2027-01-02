@@ -1,19 +1,19 @@
-[h1]Minidoracat Fixes for B42 42.23.0-0.50.0[/h1]
-[i]2026-12-31[/i]
+[h1]Minidoracat Fixes for B42 42.23.0-0.52.0[/h1]
+[i]2027-01-02[/i]
 
 [b]English summary[/b]
 [list]
-[*] Most crates and shelves in Rosewood's leather workshop are no longer empty, and you can now find Large Leather (Crude) there. It never spawned there before.
-[*] The chance of Medium Leather (Crude) and the loot in other places are unchanged.
-[*] If you have already been to that workshop in a save, its empty containers won't refill by themselves. Wait for loot to respawn, or start a new save.
-[*] This is a vanilla bug in singleplayer and multiplayer. In multiplayer, the fix works once the server has updated and restarted.
+[*] When you treated mildew on one crop after another, only the first crop got better and the spray used on the rest was wasted. Now every crop you click is treated.
+[*] With a controller, even the first crop wasn't treated. That works now too.
+[*] How much each spray helps, how much spray it uses and how long it takes are unchanged. Flies, slugs and aphids always worked and were not touched.
+[*] This is a vanilla bug in singleplayer and multiplayer. In singleplayer, the fix works right after the update. In multiplayer, it works the next time you join, once the server has updated and restarted.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]羅斯伍德的皮革作坊，箱子和架子大半是空的[/b]：這是原版的問題，單人、多人都一樣。現在大部分都有皮革，也找得到以前永遠不會出現的大型原始皮。單人更新後就生效；多人遊戲在伺服器更新並重新啟動後生效。
+[*] [b]連續治白粉病只有第一株有效，後面幾株的噴霧都白用[/b]：這是原版的問題，單人、多人都一樣。現在接著點的每一株都會治到。單人更新後就生效；多人遊戲在伺服器更新並重新啟動後，玩家下次連線就生效。
 [list]
-[*] 走過那間作坊的存檔，空箱子不會自動補。要等補貨，或開新的存檔。
-[*] 中型原始皮出現的機率不變，其他地方的箱子也不變。
+[*] 用手把的話，以前連第一株都沒治到，現在也會。
+[*] 每次治多少、噴霧用掉多少、動作多久都不變。蠅害、蛞蝓、蚜蟲本來就治得到，沒有改。
 [/list]
 [/list]

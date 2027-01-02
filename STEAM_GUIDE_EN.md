@@ -121,6 +121,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]When it isn't taken[/b]: through a wall, from too far away, or in a safehouse where you may not loot. Nothing is moved.
 [*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
+[h3]Some ingredients don't disappear once they are used up, and their weight turns negative[/h3]
+[list]
+[*] [b]Symptom[/b]: some ingredients stay in your inventory after they are used up, with a negative weight. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: they are used up as they should be. Ingredients with some left are unchanged, and you get empty jars back as in vanilla.
+[*] [b]Ones you already have[/b]: they don't go away by themselves. The next time you add one to a dish, it is removed.
+[/list]
 [h3]Steel rods come back almost broken when you take them off a door or window[/h3]
 [list]
 [*] [b]Symptom[/b]: when you Unbarricade a door or window with steel rods on it, all three rods come back with 1 condition, however new they were. Nearly destroyed ones come back broken. Happens in singleplayer and multiplayer.
@@ -167,6 +173,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]A difference in singleplayer[/b]: the empty bag in your hand used to fertilize the remaining queued crops for free. They are now skipped, as in multiplayer.
 [*] [b]To use compost[/b]: choose Add Compost in the menu, as before.
 [*] [b]Unchanged[/b]: how much each crop takes, how much it helps, and that too much kills the crop.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
+[/list]
+[h3]Mildew Spray only works on the first crop[/h3]
+[list]
+[*] [b]Symptom[/b]: after you right-click > Treat Problem > Mildew and treat the first crop, the mildew on the crops you click next with the cursor doesn't go down, but the Mildew Spray is still used up. With a controller even the first crop isn't treated. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: each spray reduces the mildew on the crop you click. Badly infected crops take several sprays, the same as the first crop in vanilla.
+[*] [b]Unchanged[/b]: how much each spray helps, how much spray it takes and how long it takes. Flies, slugs and aphids were always treated correctly.
 [*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
 [h3]The server keeps re-sending unchanged crop data near farmland[/h3]
@@ -557,10 +570,12 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Placing furniture[/td][td]Server[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
 [tr][td]Placed bag still worn[/td][td]Server, SP[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]Heavy items from the ground[/td][td]Server, SP[/td][td]MDFX_HeavyFromGround[/td][/tr]
+[tr][td]Used-up ingredients[/td][td]Server, SP[/td][td]MDFX_UsedUpIngredient[/td][/tr]
 [tr][td]Wearing several items at once[/td][td]Server, SP[/td][td]MDFX_WearNoLocation[/td][/tr]
 [tr][td]Bag used up by a recipe[/td][td]Server, SP[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
 [tr][td]Farming save[/td][td]Server, SP[/td][td]MDFX_FarmingGosPrune, MDFX_FarmingClockBackup, MDFX_FarmingStallHeal[/td][/tr]
 [tr][td]Fertilizing with nothing left[/td][td]Server, players, SP[/td][td]MDFX_FertilizeGuard[/td][/tr]
+[tr][td]Curing mildew[/td][td]Players, SP[/td][td]MDFX_MildewCure[/td][/tr]
 [tr][td]Re-sent crop data[/td][td]Server[/td][td]MDFX_FarmingSyncDedupe[/td][/tr]
 [tr][td]Stall every 10 in-game minutes[/td][td]Server, SP[/td][td]MDFX_FarmingCheckPlantOnce[/td][/tr]
 [tr][td]Crop errors on joining[/td][td]Players, SP[/td][td]MDFX_GosDuplicateNewGuard[/td][/tr]
@@ -645,6 +660,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_HeavyFromGround: did not equip …[/b]: nothing was moved this time. The line gives the reason: someone else took it first, it is gone, another player carries it, or the player may not take it from there.
 [*] [b]MDFX_FertilizeGuard: skipped a crop …[/b]: the fix acted for the first time. There was no fertilizer left for that crop, so it was skipped.
 [*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]: another mod rewrote the fertilize menu, so the cursor is up to that mod. The server still checks. No need to report it.
+[*] [b]MDFX_UsedUpIngredient: removed a used-up ingredient …[/b]: the fix acted for the first time. It removed an ingredient that was already used up.
+[*] [b]MDFX_UsedUpIngredient: could not check the used ingredient[/b]: checking the ingredient failed, so vanilla handling was used this time.
+[*] [b]MDFX_MildewCure NOT installed[/b]: another mod rewrote the mildew treatment menu, so it is up to that mod. No need to report it. If you have no such mod, please report this line.
 [*] [b]MDFX_WearNoLocation: skipped …[/b]: this type of item can't be worn and was skipped. If it should be wearable, tell the author of the mod that adds it.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.
 [*] [b]Unable to resolve container location[/b]: a vanilla message. It doesn't affect the result of the used-up-bag fix.

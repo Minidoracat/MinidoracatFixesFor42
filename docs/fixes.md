@@ -1673,6 +1673,38 @@ marker），某一個形狀變了只影響它自己。
 
 ---
 
+## MDFX_MildewCure — 連續治白粉病只有第一株有效，後面幾株的噴霧都白用
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（`42.23.0-0.52.0` 起） |
+| 檔案 | `client/Fixes/MDFX_MildewCure.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。玩家端與單人；單人更新後生效；多人在伺服器更新並重新啟動後，玩家下次連線生效。伺服器不用做事：治哪種病由玩家端寫進動作，伺服器照做。 |
+| 症狀 | 右鍵「治療作物」→「白粉病」治了第一株後，用游標接著點的作物白粉病沒有減，除霉噴霧照樣一次少一份。用手把時從第一株起就這樣。沒有錯誤訊息。那株剛好有蠅害時，減的是蠅害。 |
+| 根因 | 選單治的第一株排的是 `ISCurePlantAction:new(…, "Mildew")`（`client/Farming/ISUI/ISFarmingMenu.lua:738`），游標點下去呼叫的 `onMildewCureSquareSelected` 排的卻是 `"Flies"`（`:729`）。手把沒有選單直接治的那一株（`:736`），全部走游標。`ISCurePlantAction:complete` 只照這個字串決定呼叫 `cureMildew` 或 `cureFlies`，用掉噴霧的次數兩種都一樣。蠅害、蛞蝓、蚜蟲三支都寫對。 |
+| 修法 | 用 `setfenv` 讓原版 `onMildewCureSquareSelected` 這一個函式看到的 `ISCurePlantAction` 變成轉交用的表：它排 `"Flies"` 時改成 `"Mildew"`，其他參數原樣交給真的 `ISCurePlantAction`。 |
+| 和原版的差異 | 只有治到的病不同。走路、拿噴霧、動作時間、每次治多少（10＋種田等級）、用掉幾份都照原版。 |
+| 和其他 MOD | 函式本身沒有換掉：`MinidoracatSafehouseFor42` 用選單的 `onMildewCure` 認選項，照樣認得。別的 MOD 自己排的 `ISCurePlantAction` 不經過這裡（讀碼：Area Tasks 自己排，病名是對的）。游標那支被別的 MOD 換掉時讓開、印一行 `NOT installed`。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_mildew_cure.lua [--mutants]`（載入原版選單與動作本身，28 項、15 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 實機單人與多人專用伺服器（42.23.0）：每株先放白粉病 22、蠅害 35，種田 3 級＝每噴一次少 13；依序噴第 1、2、3、3 株，第 4 株不噴，讀四株剩下的數字（多人讀伺服器端）。噴霧每次都是 10 份剩 6 份，兩端沒有程式錯誤。單人修前 2 輪、修後 3 輪，多人修後 1 輪，都是下表的數字。多人修前 1 輪只量到滑鼠「等做完再點」「連點」兩種，和下表相同；其餘沒量到（測試的準備步驟逾時）。手把是模擬的，沒有用真手把測。
+
+  | 操作 | 修前白粉病 | 修後白粉病 | 修前蠅害 | 修後蠅害 |
+  |---|---|---|---|---|
+  | 滑鼠治白粉病（等做完再點、每 0.1 秒連點、噴霧先拿在手上，三種相同） | 9、22、22、22 | 9、9、0、22 | 35、22、9、35 | 35、35、35、35 |
+  | 模擬手把治白粉病（等做完再點、每 0.1 秒連點，兩種相同） | 22、22、22、22 | 9、9、0、22 | 22、22、9、35 | 35、35、35、35 |
+  | 治蠅害（滑鼠、模擬手把相同） | 22、22、22、22 | 22、22、22、22 | 22、22、9、35 | 22、22、9、35 |
+- 實機同裝 `MinidoracatSafehouseFor42` 0.23.0（專用伺服器、兩個帳號，修前修後各 1 輪）：成員沒有種田權限時看不到治療選項，拿到權限後看得到，修前修後相同。成員與屋主各依序噴第 1、2、3 株，第 4 株不噴，起始數字同上：白粉病修前 9、22、22、22，修後 9、9、9、22；蠅害修前 35、22、22、35，修後 35、35、35、35；噴霧 10 份剩 7 份。
+- 退場：官方把 `:729` 的 `"Flies"` 改成 `"Mildew"`。改了之後本修復原樣轉交，等於沒作用。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_MildewCure NOT installed: ISFarmingMenu.onMildewCureSquareSelected is missing or replaced by another mod. …`——別的 MOD 換掉了那支，照它的；沒有這種 MOD 卻出現，就要回頭對版。
+
+---
+
 ## MDFX_WearNoLocation — 衣服和不能穿的包一起按「穿戴」，伺服器出錯
 
 | 項目 | 內容 |
@@ -1698,6 +1730,36 @@ marker），某一個形狀變了只影響它自己。
 
 - `[MinidoracatFixes] MDFX_WearNoLocation: skipped <類型>, it has no body location so it cannot be worn. …`——每種物品每次開機一行，最多 8 種，第 8 種附 `Reached LOG_LIMIT=8 item types`。
 - `wearNoLocation NOT installed: vanilla ISWearClothing shape changed. …`——要回頭對版。
+
+---
+
+## MDFX_UsedUpIngredient — 有些食材用完後沒有消失，重量變成負的
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（`42.23.0-0.51.0` 起） |
+| 檔案 | `server/Fixes/MDFX_UsedUpIngredient.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人由伺服器做、單人由遊戲自己做；多人客戶端不安裝。伺服器更新並重新啟動後生效。 |
+| 症狀 | 有些食材用完後還留在物品欄，重量變成負的。[issue #10](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/10)。 |
+| 根因 | 食材用完時遊戲應該把它收掉，有些情況沒有收。 |
+| 修法 | 包 `ISAddItemInRecipe:complete`（`shared/TimedActions/ISAddItemInRecipe.lua:66-89`，把食材加進料理的完成端）：原函式照做，做完後剛加進去的那一份如果已經用完、卻還在容器裡，就移除它，多人用原版移除物品的同一個封包通知玩家。 |
+| 什麼時候不動 | 還有剩的；原版自己已經移除的；物品設定成用完也留著的（`DisappearOnUse = false`）；本來就不用飢餓值計量的；不是食物的材料；加料沒有成功的（原函式沒有回 true）。 |
+| 和原版的差異 | 用完的那份會消失，這是原版本來要做的事。還有剩的食材，每一項數值都和原版相同。空罐這類用完換成的東西由原版給，這裡不多給也不少給。 |
+| 限制 | 更新前就留在身上的不會自己消失，拿去加一次料才會移除。別的 MOD 不走原版的加料動作、自己扣食材的，管不到。 |
+| 和其他 MOD | 讀碼（2027-01-01，本機訂閱的 739 個 Workshop 項目全文搜尋）：Project Cook 在玩家端包同一支函式，做完還會自己收一次；它收之前先看東西還在不在，兩邊同時裝也只移除一次。CleanUI 的加料選單走同一個動作。Vanilla Foods Expanded 的食材適用同一條規則。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_used_up_ingredient.lua [--mutants]`（照載原版 `ISAddItemInRecipe.lua`，52 項、23 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機單人（2027-01-01，42.23.0，走真的右鍵選單，9 種情況，兩組各 1 輪）：只有原版 54 項核對全過，重現得出來；裝修正 50 項全過，用完的 6 種都移除，還有剩的 3 種和原版那輪數值相同。
+- 實機多人（2027-01-01，42.23.0，獨立伺服器加 1 個玩家端，同樣 9 種情況，兩組各 1 輪）：只裝本 MOD 50 項全過；同裝 Project Cook 1.4.16 與 NeatUI Framework 也是 50 項全過。用完的 6 種，伺服器與玩家端都不見；還有剩的 3 種，兩端數值相同。診斷行各印一次，都在伺服器。多人沒有跑只有原版的那一組。
+- 退場：官方讓用完的食材一律移除。那時沒有東西可收，自動不介入（診斷行不再出現），就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_UsedUpIngredient: removed a used-up ingredient that vanilla left in the inventory after cooking. …`——每次開機第一次移除時一行，屬於正常。多人印在伺服器，單人印在本機。
+- `… could not check the used ingredient; vanilla behavior kept: <錯誤>. …`——檢查那段自己出錯，加料照原版完成；每次開機一行。
+- `… NOT installed: vanilla ISAddItemInRecipe shape changed; …`——包裝目標不在，要回頭對版。
 
 ---
 
