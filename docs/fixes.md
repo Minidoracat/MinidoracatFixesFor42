@@ -5113,16 +5113,16 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | 狀態 | 未發布 |
 | 檔案 | `server/Fixes/MDFX_FixPartContent.lua` |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人與多人伺服器；多人玩家端不做事。 |
-| 症狀 | 在維修視窗修理裝液體的零件（油罐、水罐），鐵片與噴燈用掉了，多人遊戲裡玩家看到的車況沒變。伺服器（單人是自己）每修一次多一筆錯誤。 |
-| 根因 | `ISFixVehiclePartAction:complete`（`shared/Vehicles/TimedActions/ISFixVehiclePartAction.lua:45-58`）先修物品、扣材料、寫入車況，再把內容量壓到新的上限。這一行（`:52`）把 `self.vehiclePart` 寫成沒有定義的 `part`，拋錯；後面的性能更新、送給玩家、回報成功（`:54-57`）都沒做。多人遊戲的動作被當成失敗，後面排著的跟著取消。 |
+| 症狀 | 在車輛資訊視窗修理裝液體的零件（油罐、水罐），鐵片與噴燈用掉了，多人遊戲裡玩家看到的車況沒變。伺服器（單人是自己）每修一次多一筆錯誤。 |
+| 根因 | `ISFixVehiclePartAction:complete`（`shared/Vehicles/TimedActions/ISFixVehiclePartAction.lua:45-58`）先修物品、扣材料、寫入車況，再把內容量寫一次（不超過物品的額定容量）。這一行（`:52`）把 `self.vehiclePart` 寫成沒有定義的 `part`，拋錯；後面的性能更新、送給玩家、回報成功（`:54-57`）都沒做。多人遊戲的動作被當成失敗，後面排著的跟著取消。 |
 | 誰遇得到 | 要同時是「裝液體的零件」「可以在車上修」「有修理配方」。原版的車沒有這種零件，遇得到的是 MOD 車，例如 W900 的油罐、水罐拖車，M967 油罐拖車。特斯拉電池由 `MinidoracatTeslaFor42` 自己處理，不經過這一段。 |
 | 修法 | 包 `complete`（`MDFX_Guard.wrap`，`solo`）。只在零件裝液體時，讓原函式執行期間讀得到全域的 `part`（＝正在修的零件），做完放回原來的值。原函式只跑一次；它丟出別的錯，放回之後原樣再丟。 |
 | 為什麼用全域變數 | 原版那一行讀的就是全域。只換原版函式的環境（`setfenv`）比較乾淨，但別的 MOD 先包了 `complete` 時（例：VehicleManager、Quest、Tesla），換到的是他的函式，原版那支照樣出錯。 |
-| 和原版的差異 | 修多少、用多少材料、內容量怎麼壓都由原函式算。只是原本停在半路的動作現在做完。依 `complete` 回傳值記錄的 MOD（例：Quest 的修理任務）會開始計到這種零件。 |
+| 和原版的差異 | 修多少、用多少材料都由原函式算，內容量不變。只是原本停在半路的動作現在做完。依 `complete` 回傳值記錄的 MOD（例：Quest 的修理任務）會開始計到這種零件。 |
 
 ### 驗證與退場
 
-- 離線：`lua scripts/test_fix_part_content.lua [--mutants]`（載入原版動作本身，22 項、13 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 離線：`lua scripts/test_fix_part_content.lua [--mutants]`（載入原版動作本身，23 項、13 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
 - 退場：官方把 `:52` 的 `part` 改成 `self.vehiclePart`。改了之後多放的變數沒有人讀，不影響結果。
 
 ### Log
