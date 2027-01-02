@@ -42,6 +42,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: in multiplayer the animation plays, the bucket stays empty and the action hangs until it times out. Rare, but it comes in bursts.
 [*] [b]After the fix[/b]: the action ends normally. Milk again with another bucket. The animal isn't spooked by it.
 [/list]
+[h3]Milking with "All" stops after one kind of container[/h3]
+[list]
+[*] [b]Symptom[/b]: with empty jars, a pot and a bucket on you, milking fills the jars and stops, and the pot and bucket stay empty. If the first container is already full, you get nothing at all. If one of the jars holds water, the milk goes into the water. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: when one is full, the next one is used, same kind first, then the others, until everything is full or the animal is dry. Containers holding water or anything else are skipped.
+[*] [b]Containers you don't want to use[/b]: put them in your bag. As before, containers inside bags are not used.
+[*] [b]Right-clicking a single container[/b]: as before, only the same kind is used next.
+[*] [b]Long milking makes the animal nervous[/b]: that is vanilla. Above 40 stress, with Husbandry 7 or lower, it bolts and the container being filled spills. Full ones are safe. This is more likely when you fill many containers in one go.
+[/list]
 [h3]Watering never ends when the server can't find the animal or the water container[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, watering hangs at the end of its bar and the server logs an error every 0.4 seconds until the player cancels, does something else, leaves or the server restarts (up to 30 minutes).
@@ -126,6 +134,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: some ingredients stay in your inventory after they are used up, with a negative weight. Happens in singleplayer and multiplayer.
 [*] [b]After the fix[/b]: they are used up as they should be. Ingredients with some left are unchanged, and you get empty jars back as in vanilla.
 [*] [b]Ones you already have[/b]: they don't go away by themselves. The next time you add one to a dish, it is removed.
+[/list]
+[h3]Steel rods come back almost broken when you take them off a door or window[/h3]
+[list]
+[*] [b]Symptom[/b]: when you Unbarricade a door or window with steel rods on it, all three rods come back with 1 condition, however new they were. Nearly destroyed ones come back broken. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: what you get back depends on how much damage the barricade took. If it was never hit, three rods of the same condition come back in that condition. It is never below 1, so no more broken rods.
+[*] [b]Example[/b]: at Welding 3, three rods at full condition (8) come back at 8 if never hit, and at 4 if half the barricade's health is gone.
+[*] [b]Rods the map came with[/b]: they are weaker than the ones you put up, so untouched ones give 4.
+[*] [b]Same as before[/b]: the game looks at only one of the rods when you put them up, so all three come back the same. Higher Welding makes the barricade stronger, so from level 4 up worn rods may come back a few points better, like planks and metal sheets.
+[*] [b]Who has to update[/b]: in singleplayer it works after the update. In multiplayer, once the server has updated and restarted.
+[*] [b]Can't be restored[/b]: rods that came back with 1 condition before the update.
 [/list]
 [h3]Server error when clothes and a bag that can't be worn are put on together[/h3]
 [list]
@@ -562,7 +580,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Animal corpses[/td][td]Server, SP[/td][td]MDFX_ButcherMeatRatio[/td][/tr]
 [tr][td]Extra meat, stillborn young[/td][td]Server, SP[/td][td]MDFX_ButcherYieldCap[/td][/tr]
 [tr][td]Petting[/td][td]Server[/td][td]MDFX_PetAnimalGuard[/td][/tr]
-[tr][td]Milking[/td][td]Server[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
+[tr][td]Milking[/td][td]Server, SP[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
 [tr][td]Watering[/td][td]Server[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
 [tr][td]Leashing, tying, trailer, hand-feeding[/td][td]Server[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
@@ -611,6 +629,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Hanging sheets in a row[/td][td]Players[/td][td]MDFX_AddSheetQueue[/td][/tr]
 [tr][td]Removing sheets in a row[/td][td]Players, server[/td][td]MDFX_RemoveSheetQueue[/td][/tr]
 [tr][td]Objects with missing pieces[/td][td]Server, SP[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
+[tr][td]Steel rods taken down[/td][td]Server, SP[/td][td]MDFX_MetalBarCondition[/td][/tr]
 [tr][td]Outside the basement walls[/td][td]Players, SP[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]Black floors[/td][td]Players, SP[/td][td]MDFX_MissingFloorTexture[/td][/tr]
 [tr][td]Roof stays on[/td][td]Players[/td][td]MDFX_BuildingRenumber[/td][/tr]
@@ -644,6 +663,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]A NOT installed line that says not vanilla[/b]: another mod rewrote butchering, crop sync, the regular crop check or the repeat trampling reports, so this one fix steps aside. No need to report it.
 [*] [b]MDFX_ButcherYieldCap: a meat quality chance of …[/b]: the fix acted for the first time. This butchering gave only the pieces it rolled, with no extras.
 [*] [b]MDFX_ButcherYieldCap: a … died at … times its full pregnancy[/b]: the fix acted for the first time. The mother died past her due date, and the stillborn young got the full-term size.
+[*] [b]MDFX_MilkAnimalGuard: picked the next container[/b]: the fix kicked in for the first time. One container was full and the next one was used, which vanilla wouldn't do.
+[*] [b]MDFX_MilkAnimalGuard: no suitable container left[/b]: nothing left could take milk (one holds water, for example), so milking stopped without pouring into it.
+[*] [b]MDFX_MilkAnimalGuard: NOT choosing containers[/b]: until the next start, containers are picked the vanilla way. With "another mod", a different mod changed milking, no need to report it. With "does something new", the game was updated, please report it.
 [*] [b]far-future nextGrowing check disabled[/b]: most likely another mod changed the growing schedule. Stuck crops are then found only by their last watering time.
 [*] [b]MDFX_SleepThermoGuard disabled: something else …[/b]: another mod also adjusts the body temperature calculation, so this fix stays off until the next start.
 [*] [b]MDFX_VehicleRadioReception disabled[/b]: vanilla's own refresh schedule is used for this connection.
@@ -698,6 +720,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_RemoveSheetQueue: a curtain was already down …[/b]: in the server's log. Two players finished removing the same sheet at the same moment, and only one sheet was given.
 [*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue / MDFX_RemoveSheetQueue is turned off by …[/b]: you turned this fix off, so it works as in vanilla.
 [*] [b]MDFX_DoorSheetView / MDFX_AddSheetQueue / MDFX_RemoveSheetQueue turned itself off after an error[/b]: this part works as in vanilla again. Restarting the game tries once more. Please send me the log file.
+[*] [b]MDFX_MetalBarCondition: gave back metal bars at condition …[/b]: the fix acted for the first time. Someone took steel rods down and got them back by the health that was left.
+[*] [b]MDFX_MetalBarCondition could not work out the condition[/b]: the condition couldn't be worked out, so vanilla handling was used this time.
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]: the fix worked, one line each time you join a multiplayer server that has two or more map folders. It gives the number of map folders and the milliseconds it took.
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]: the fix acted for the first time. The server now uses the new Loot Rarity.
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]: another mod may have replaced this step or written an invalid value. Until the next start it works as in vanilla, so Loot Rarity changes need a restart.
@@ -734,7 +758,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]What gets trimmed from the save[/b]: only areas loaded and unloaded since this start. Plots trampled before sowing never move out.
 [*] [b]Crop sync[/b]: traps and campfires aren't covered.
 [*] [b]Vehicle parked on crops[/b]: right after a crop is hit, before the server's state reaches your game, it is reported as in vanilla (usually for a frame or two).
-[*] [b]Milking and doors[/b]: they can error in singleplayer too, but only multiplayer servers are handled for now.
+[*] [b]Vehicle doors[/b]: they can error in singleplayer too, but only multiplayer servers are handled for now.
 [/list]
 [h3]Multiplayer[/h3]
 [list]

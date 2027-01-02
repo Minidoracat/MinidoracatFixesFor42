@@ -377,17 +377,68 @@ FIXES = [
             r"if not self\.bucket or self\.bucket:getFluidContainer\(\):isFull\(\)",
             # :41 stress 倒奶，同形狀的第二個爆點（本補丁攔在原函式之前一併蓋掉）
             r"self\.bucket:getFluidContainer\(\):removeFluid\(\);",
+            # :76-91 裝滿之後找下一個：第一步不看滿不滿，第二步不看裡面裝什麼
+            LuaShape("""if self.all then
+                self.bucket = self.character:getInventory():getFirstAvailableFluidContainer(self.animal:getData():getBreed():getMilkType())
+            end
+            if self.bucket then
+                local list = self.character:getInventory():getItemsFromFullType(self.bucket:getFullType());
+                for i=0,list:size()-1 do
+                    local newBucket = list:get(i);
+                    if not newBucket:getFluidContainer():isFull() then self.bucket = newBucket; break; end
+                end
+            end"""),
         ],
         "depends": [
-            r"function\s+ISMilkAnimal:milk\s*\(",
-            r"function\s+ISMilkAnimal:stress\s*\(",
-            # 補丁走的 vanilla 結束路徑
+            # 整支本體：第一件事是 stress()、換桶之後才擠、只在這裡呼叫 milkAnimal 與 sendSyncEntity（試挑與換桶都靠這個順序）
+            SameBody(r"\nfunction ISMilkAnimal:milk\(\)", "eb3aceda5b29"),
+            # 受驚：灑的、掉到地上的都是 self.bucket
+            SameBody(r"\nfunction ISMilkAnimal:stress\(\)", "049e0cd110b5"),
+            # 結束方式（伺服器 netAction:forceComplete、單人 forceStop）
             r"self\.netAction:forceComplete\(\)",
+            SameBody(r"\nfunction ISMilkAnimal:forceStop\(\)", "7d025d0ebf8d"),
         ],
         "exithint": [
             # 官方若把判準改成「桶子存在且有流體容器」
             r"if not self\.bucket or not self\.bucket:getFluidContainer\(\)",
         ],
+    },
+    {
+        "name": "MDFX_MilkAnimalGuard（缺陷：找「可用的」容器不看滿不滿）",
+        "class": "zombie.inventory.InventoryItem",
+        "crash": [
+            # InventoryItem.java:5490-5501：沒有流體容器 false；空的 true；主要裝這種奶的 true。中間沒有 isFull
+            r"public boolean isAvailableFluidContainer\(java\.lang\.String\);(?!" + N + r"FluidContainer\.isFull:)" + N + r"ifnonnull[^\n]*" + OP + "iconst_0" + OP + "ireturn" + OP + "aload_2" + OP
+            + r"invokevirtual[^\n]*FluidContainer\.isEmpty:\(\)Z" + OP + r"ifeq[^\n]*" + OP + "iconst_1" + OP + "ireturn" + OP + "aload_1" + OP
+            + r"invokestatic[^\n]*StringUtils\.isNullOrEmpty:" + N + r"getPrimaryFluid:" + N + r"getFluidTypeString:" + N + r"equalsIgnoreCase:\(Ljava/lang/String;\)Z" + OP
+            + r"ifeq[^\n]*" + OP + "iconst_1" + OP + "ireturn" + OP + "iconst_0" + OP + r"ireturn\n",
+        ],
+    },
+    {
+        "name": "MDFX_MilkAnimalGuard（依賴：只掃主物品欄的清單）",
+        "class": "zombie.inventory.ItemContainer",
+        "depends": [
+            r"public java\.util\.ArrayList<zombie\.inventory\.InventoryItem> getAvailableFluidContainer\(java\.lang\.String\);" + N
+            + r"// Method getAll:\(Ljava/util/function/Predicate;\)Ljava/util/ArrayList;",
+        ],
+    },
+    {
+        "name": "MDFX_MilkAnimalGuard（依賴：裝不裝得進去的判準）",
+        "class": "zombie.entity.components.fluids.FluidContainer",
+        "depends": [
+            # canAddFluid（FluidContainer.java:898-910）：鎖住、沒開封、可否混合、黑白名單；不看滿不滿，也准許奶和水混
+            r"public boolean canAddFluid\(zombie\.entity\.components\.fluids\.Fluid\);" + N + r"// Field inputLocked:Z" + N + r"// Field canPlayerEmpty:Z" + N
+            + r"canBlendWith:" + N + r"// Field whitelist:" + N + r"FluidFilter\.allows:" + N + r"// Field blacklist:" + N + r"FluidFilter\.allows:",
+            r"public boolean canPlayerEmpty\(\);" + N + r"// Method isMultiTileMoveable:\(\)Z" + N + r"// Field canPlayerEmpty:Z",
+            r"public boolean isPureFluid\(zombie\.entity\.components\.fluids\.Fluid\);" + N + r"ArrayList\.size:\(\)I" + OP + "iconst_1" + OP + r"if_icmpne" + N + r"FluidInstance\.getFluid:" + N + "aload_1" + OP + "if_acmpne",
+            r"public boolean isFull\(\);" + N + r"// float 1\.0E-4f",
+            r"public boolean isEmpty\(\);",
+        ],
+    },
+    {
+        "name": "MDFX_MilkAnimalGuard（依賴：用名稱查流體）",
+        "class": "zombie.entity.components.fluids.Fluid",
+        "depends": [r"public static zombie\.entity\.components\.fluids\.Fluid Get\(java\.lang\.String\);"],
     },
     {
         "name": "MDFX_ConsolidateDrainableGuard",
@@ -4072,6 +4123,57 @@ end
                     r"// Method zombie/SandboxOptions\.load:\(\)V", r"// Method zombie/inventory/ItemPickerJava\.Parse:\(\)V",
                     r"// Method zombie/inventory/ItemPickerJava\.InitSandboxLootSettings:\(\)V"]),
         ],
+    },
+    # ── MDFX_MetalBarCondition：拆下釘好的鐵棒，拿回來只剩 1 點耐久 ─────────────
+    {
+        "name": "MDFX_MetalBarCondition",
+        "class": "zombie.iso.objects.IsoBarricade",
+        "crash": [
+            # removeMetalBar（IsoBarricade.java:173-191）：血量 ÷ 3,000、最多 1 → 清成 0 → 生鐵棒 → 滿耐久 × 比例，再取 Math.min(…, 1)。
+            # 轉紅＝官方可能改成 Math.max 了：除數也改成 5,000 就退場，還是 3,000 時耐久 5 的釘上再拆會變 8，見 docs/fixes.md
+            r"InventoryItem removeMetalBar\([^\n]*\);" + N + r"// Field metalBarHealth:I" + OP + "i2f" + OP + r"ldc(?:_w)?\s+#\d+\s+// float 3000\.0f"
+            + OP + "fdiv" + OP + "fconst_1" + OP + r"invokestatic[^\n]*Math\.min:\(FF\)F" + N + r"iconst_0" + OP + r"putfield[^\n]*metalBarHealth:I" + N
+            + r"// String Base\.MetalBar" + N + r"getConditionMax:\(\)I" + OP + "i2f" + OP + r"fload_2" + OP + "fmul" + OP + "fconst_1" + OP
+            + r"invokestatic[^\n]*Math\.min:\(FF\)F" + OP + "f2i" + OP + r"invokevirtual[^\n]*InventoryItem\.setCondition:\(I\)V",
+        ],
+        "formula": [
+            # addMetalBar（:153-171）：沒帶物品是 3,000，帶了是 耐久 ÷ 滿耐久 × 5,000，再乘技能。FULL 照這個 5,000
+            r"void addMetalBar\([^\n]*\);" + N + r"sipush\s+3000" + OP + r"putfield[^\n]*metalBarHealth:I" + N + r"getCondition:\(\)I" + N
+            + r"getConditionMax:\(\)I" + OP + "i2f" + OP + "fdiv" + OP + r"ldc(?:_w)?\s+#\d+\s+// float 5000\.0f" + OP + "fmul" + OP + "f2i" + OP
+            + r"putfield[^\n]*metalBarHealth:I" + N + r"getMetalBarricadeStrengthMod:\(\)F",
+            # 對照：金屬片（:215-233）用的是 5,000 和 Math.max，本修復照它算
+            r"InventoryItem removeMetal\([^\n]*\);" + N + r"// Field metalHealth:I" + OP + "i2f" + OP + r"ldc(?:_w)?\s+#\d+\s+// float 5000\.0f"
+            + N + r"getConditionMax:\(\)I" + OP + "i2f" + OP + r"fload_2" + OP + "fmul" + OP + "fconst_1" + OP + r"invokestatic[^\n]*Math\.max:\(FF\)F",
+        ],
+        "depends": [
+            # getHealth（:567）：先看金屬片，再看鐵棒
+            r"public int getHealth\(\);" + N + r"// Field metalHealth:I" + N + "ireturn" + OP + "aload_0" + OP + r"getfield[^\n]*metalBarHealth:I" + OP
+            + r"ifle[^\n]*" + OP + "aload_0" + OP + r"getfield[^\n]*metalBarHealth:I" + OP + "ireturn",
+        ],
+    },
+    {
+        "name": "MDFX_MetalBarCondition（依賴：第二、三根照抄第一根，封包在回傳之後才送）",
+        "file": "media/lua/shared/TimedActions/ISUnbarricadeAction.lua",
+        "depends": [
+            # :107-132；金屬片先判斷，所以鐵棒這一支讀到的血量一定是鐵棒的
+            LuaShape("""if barricade:isMetal() then
+                local metal = barricade:removeMetal(nil)
+                if metal then player:getInventory():AddItem(metal); sendAddItemToContainer(player:getInventory(), metal); end
+            elseif barricade:isMetalBar() then
+                local bar = barricade:removeMetalBar(nil)
+                if bar then
+                    player:getInventory():AddItem(bar); sendAddItemToContainer(player:getInventory(), bar);
+                    local bar2 = instanceItem('Base.MetalBar') bar2:setCondition(bar:getCondition())
+                    player:getInventory():AddItem(bar2); sendAddItemToContainer(player:getInventory(), bar2);
+                    local bar3 = instanceItem('Base.MetalBar') bar3:setCondition(bar:getCondition())
+                    player:getInventory():AddItem(bar3); sendAddItemToContainer(player:getInventory(), bar3);
+                end"""),
+        ],
+    },
+    {
+        "name": "MDFX_MetalBarCondition（依賴：IsoBarricade 曝露給 Lua）",
+        "class": "zombie.Lua.LuaManager$Exposer",
+        "depends": [r"// class zombie/iso/objects/IsoBarricade\s+\d+: invokevirtual #\d+\s+// Method setExposed:"],
     },
     # ── MDFX_TakeEnginePartsGuard：強化伺服器端驗證，拿取引擎零件照原版機械選單的條件檢查 ─────────────
     {

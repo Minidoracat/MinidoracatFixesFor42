@@ -42,6 +42,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]症狀[/b]：多人遊戲擠奶，動畫演完桶子裡沒有奶，動作卡著等逾時。平常不會發生，一旦踩到就集中爆發。
 [*] [b]修正後[/b]：動作正常結束，換個好桶子重新擠就可以。動物不會因此受驚逃跑。
 [/list]
+[h3]擠奶選「全部」，裝滿一種容器就停[/h3]
+[list]
+[*] [b]症狀[/b]：身上有空罐、空鍋和空桶，擠奶只裝滿罐子就停，鍋和桶一滴都沒有。排第一的容器已經滿了時，完全擠不出來。有一罐裝著水時，奶會倒進水裡。單人、多人都會。
+[*] [b]修正後[/b]：裝滿一個就接著裝下一個，先同一種、再別種，裝到都滿或動物沒奶為止。裝了水或別種東西的會跳過。
+[*] [b]不想裝的容器[/b]：先放進背包。背包裡的和以前一樣不會拿來裝。
+[*] [b]右鍵只選一個容器[/b]：和以前一樣，只接著裝同一種。
+[*] [b]擠得越久動物越緊張[/b]：原版就是這樣。壓力超過 40、畜牧 7 級以下時牠會受驚跑掉，正在裝的那一個會灑掉，已經裝滿的不受影響。一次裝很多容器時比較容易遇到。
+[/list]
 [h3]餵水時伺服器找不到動物或水容器，動作停不下來[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲餵水卡在進度條尾端，伺服器每 0.4 秒出錯一次，直到玩家取消、改做別的事、離線或伺服器重啟（最久 30 分鐘）。
@@ -126,6 +134,16 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]症狀[/b]：有些食材用完後還留在物品欄，重量是負的。單人和多人都會。
 [*] [b]修正後[/b]：會正常用完。還有剩的食材和以前一樣，空罐也照原版給。
 [*] [b]已經留在身上的[/b]：不會自己消失，下次拿去加料時才會收掉。
+[/list]
+[h3]拆下釘在門窗上的鐵棒，拿回來每根都快壞了[/h3]
+[list]
+[*] [b]症狀[/b]：用「拆除加固」把鐵棒從門窗拆下來，不管釘的時候多新，三根都只剩 1 點耐久；被打得快垮的拿回來直接是壞的。單人和多人都會。
+[*] [b]修正後[/b]：看釘在上面時被打掉多少。沒被打過的，三根同樣新的拿回來還是一樣新。最少 1 點，不會拿到壞掉的。
+[*] [b]例子[/b]：金工 3 級用三根滿耐久 8 點的釘，沒被打過拿回 8 點，打掉一半拿回 4 點。
+[*] [b]地圖上本來就釘好的[/b]：比自己釘的不牢，沒被打過的拆下來是 4 點。
+[*] [b]照舊的情況[/b]：釘的時候遊戲只看其中一根的耐久，拆下來三根都一樣。金工等級越高釘得越牢，從 4 級起，舊鐵棒拆下來可能比原本好幾點，木板和金屬片本來也這樣。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動。
+[*] [b]補不回來的[/b]：更新前拆下來、已經只剩 1 點的鐵棒。
 [/list]
 [h3]衣服和不能穿的包一起按「穿戴」，伺服器出錯[/h3]
 [list]
@@ -562,7 +580,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]動物屍體[/td][td]伺服器、單人[/td][td]MDFX_ButcherMeatRatio[/td][/tr]
 [tr][td]屠宰多給的肉、死胎[/td][td]伺服器、單人[/td][td]MDFX_ButcherYieldCap[/td][/tr]
 [tr][td]撫摸[/td][td]伺服器[/td][td]MDFX_PetAnimalGuard[/td][/tr]
-[tr][td]擠奶[/td][td]伺服器[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
+[tr][td]擠奶[/td][td]伺服器、單人[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
 [tr][td]餵水[/td][td]伺服器[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
 [tr][td]牽繩、拴樹、裝拖車、手餵[/td][td]伺服器[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]撿蛋[/td][td]伺服器[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
@@ -611,6 +629,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]連續掛床單[/td][td]玩家[/td][td]MDFX_AddSheetQueue[/td][/tr]
 [tr][td]連續拆床單[/td][td]玩家、伺服器[/td][td]MDFX_RemoveSheetQueue[/td][/tr]
 [tr][td]缺片的大型物件[/td][td]伺服器、單人[/td][td]MDFX_SledgehammerGuard vanilla left[/td][/tr]
+[tr][td]拆下的鐵棒[/td][td]伺服器、單人[/td][td]MDFX_MetalBarCondition[/td][/tr]
 [tr][td]地下室牆外[/td][td]玩家、單人[/td][td]MDFX_BasementVoidGuard[/td][/tr]
 [tr][td]黑地板[/td][td]玩家、單人[/td][td]MDFX_MissingFloorTexture[/td][/tr]
 [tr][td]屋頂不消失[/td][td]玩家[/td][td]MDFX_BuildingRenumber[/td][/tr]
@@ -644,6 +663,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]NOT installed 那一行有 not vanilla[/b]：其他 MOD 已改寫屠宰、作物同步、作物定期檢查或重複踩爛的通知，這一項讓給對方，不用回報。
 [*] [b]MDFX_ButcherYieldCap: a meat quality chance of …[/b]：修正第一次生效。這次屠宰只給抽到的件數，沒有多給。
 [*] [b]MDFX_ButcherYieldCap: a … died at … times its full pregnancy[/b]：修正第一次生效。母畜過了產期才死，死胎照足月的大小。
+[*] [b]MDFX_MilkAnimalGuard: picked the next container[/b]：修正第一次生效。裝滿一個之後，換了原版不會換的下一個。
+[*] [b]MDFX_MilkAnimalGuard: no suitable container left[/b]：剩下的容器都不能裝奶（例如裝了水），擠奶停下，沒有倒進去。
+[*] [b]MDFX_MilkAnimalGuard: NOT choosing containers[/b]：這次開機不再替你挑容器，照原版。有 another mod 的是其他 MOD 改了擠奶，不用回報；有 does something new 的是原版更新了，請回報。
 [*] [b]far-future nextGrowing check disabled[/b]：多半是其他 MOD 改了作物的生長排程。恢復停住的作物時，只依最後澆水時間判斷。
 [*] [b]MDFX_SleepThermoGuard disabled: something else …[/b]：別的 MOD 也在調整體溫計算，這次開機不再介入。
 [*] [b]MDFX_VehicleRadioReception disabled[/b]：這次連線改回原版的更新方式。
@@ -698,6 +720,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_RemoveSheetQueue: a curtain was already down …[/b]：在伺服器的記錄檔。兩個人同時拆完同一片，只給了一張床單。
 [*] [b]MDFX_DoorSheetView／MDFX_AddSheetQueue／MDFX_RemoveSheetQueue is turned off by …[/b]：你放了停用檔，這一項照原版。
 [*] [b]MDFX_DoorSheetView／MDFX_AddSheetQueue／MDFX_RemoveSheetQueue turned itself off after an error[/b]：出錯停用，這一項變回原版，重開遊戲會再試。請把記錄檔回報給我。
+[*] [b]MDFX_MetalBarCondition: gave back metal bars at condition …[/b]：修正第一次生效。有人拆下鐵棒，照剩下的血量還了耐久。
+[*] [b]MDFX_MetalBarCondition could not work out the condition[/b]：算不出來，那一次照原版還。
 [*] [b]MDFX_BuildingRenumber renumbered the buildings of …[/b]：修正生效，每次進入有兩個以上地圖資料夾的多人伺服器時一行。後面是地圖資料夾的數量和花掉的毫秒數。
 [*] [b]MDFX_LootSettingsSync loot settings changed while the server was running[/b]：修正第一次生效。伺服器改用新的物資稀有率。
 [*] [b]MDFX_LootSettingsSync disabled: …[/b]：可能有其他 MOD 換掉了這一步，或寫了無效的值。這次開機改回原版，改物資稀有率要重開才生效。
@@ -734,7 +758,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]存檔瘦身的範圍[/b]：只及於這次開機後載入又卸載過的區域。還沒播種就被踩爛的翻土格不會移出。
 [*] [b]作物同步[/b]：陷阱與營火不在範圍。
 [*] [b]車停在作物上[/b]：剛踩到、伺服器的狀態還沒寄到你的遊戲時，和原版一樣會通知（通常只有一兩個畫面）。
-[*] [b]擠奶與車門[/b]：單人遊戲也可能出錯，目前只處理多人伺服器。
+[*] [b]車門[/b]：單人遊戲也可能出錯，目前只處理多人伺服器。
 [/list]
 [h3]多人遊戲[/h3]
 [list]

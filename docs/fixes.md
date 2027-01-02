@@ -514,7 +514,7 @@ exithint）。
 | 修復 | 檔案（`server/Fixes/`） | 爆點 | 頻率 | 玩家可見後果 | 退場條件 | 測試 |
 |------|------|------|------|------|------|------|
 | MDFX_WorldObjectCheckWeapon | `MDFX_WorldObjectCheckWeapon.lua` | 全域 `ISWorldObjectContextMenu` 在 server 上是 nil；`ISDestroyStuffAction.lua:312`、`ISPickUpGroundCoverItem.lua:35`、`ISRemoveBush.lua:79` 無條件呼叫 `checkWeapon` | 20–140 次/天（最大單項） | 工具最後一擊用壞時動作沒收尾、壞工具不卸裝 | **42.21 已退場**：官方把 `checkWeapon` 搬成 `shared/Items/ItemUtils.lua` 的 `ItemUtils.checkWeapon`，三個呼叫點改呼叫它；偵測到就不安裝 | `test_world_object_check_weapon.lua`（37 項） |
-| MDFX_MilkAnimalGuard | `MDFX_MilkAnimalGuard.lua` | `ISMilkAnimal.lua:70`（同形狀另有 `:92`、`stress():41`） | 爆發日 50–320 次 | 擠奶動畫演完、桶子沒有奶 | 判準改成「桶子存在**且**有流體容器」並修掉 `:41` | `test_milk_animal_guard.lua`（43 項） |
+| MDFX_MilkAnimalGuard | `MDFX_MilkAnimalGuard.lua` | `ISMilkAnimal.lua:70`（同形狀另有 `:92`、`stress():41`） | 爆發日 50–320 次 | 擠奶動畫演完、桶子沒有奶 | 判準改成「桶子存在**且**有流體容器」並修掉 `:41` | `test_milk_animal_guard.lua`（342 項）。同一支也修「選『全部』時挑錯下一個容器」，見下方 `## MDFX_MilkAnimalGuard` |
 | MDFX_ConsolidateDrainableGuard | `MDFX_ConsolidateDrainableGuard.lua` | `ISConsolidateDrainable.lua:33` 扣來源、`:35` 目的物缺 `setUsedDelta` | 12 次/3 天 | **部分更新**：液體憑空消失、client 與 server 量不一致（本批唯一資產風險） | `:33` 之前驗兩邊型別，或 `setUsedDelta` 提到 `InventoryItem` 基類 | `test_consolidate_drainable_guard.lua`（58 項；`--mutants` 14 個） |
 | MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | **42.23.0 已退場**：官方讓 `complete()` 先呼叫 `isValid()`（`:139-140`），`createItemNew` 也先判 nil（`:83`）；衣物不在時補丁回同樣的 false，保留為 regression 保險 | `test_clothing_extra_guard.lua`（26 項） |
 | MDFX_MoveablesActionGuard | `MDFX_MoveablesActionGuard.lua` | `ISMoveablesAction.lua:308`（`place` 模式 `item` 為 nil） | 16 次/3 天 | 無——引擎本來就當「動作被拒」（`NetTimedAction.java:159-163`），只有 log 噪音 | `:308` 之前檢查 `item` | `test_moveables_action_guard.lua`（28 項） |
@@ -554,9 +554,7 @@ exithint）。
 | WorldObjectCheckWeapon | 「不覆蓋既有版本」的檢查拆掉 | 2 項後中斷（蓋掉別人的實作） |
 | WorldObjectCheckWeapon | 耐久 gate `<= 0` 反轉成 `>= 0` | 3 項（正常路徑不再空轉） |
 | WorldObjectCheckWeapon | 診斷節流拆掉 | 1 項 |
-| MilkAnimalGuard | 形狀判準永真（吞掉一切） | 15 項 |
-| MilkAnimalGuard | 形狀判準永假（守衛失效） | 12 項 |
-| MilkAnimalGuard | 診斷節流拆掉 | 1 項 |
+| MilkAnimalGuard | `--mutants` 40 個：見 `## MDFX_MilkAnimalGuard` | 全部抓到 |
 | ConsolidateDrainableGuard | `--mutants` 14 個：不載入、只看目的物、`update` 不結束動作、`complete` 回 true 或不記、取類型不先判物品、不寫類別、來源與目的對調、同組合不節流、沒有組合上限或上限說明、取類型不包 `pcall`、`MDFX_Guard` 閘門與 marker | 全部抓到 |
 | ClothingExtraGuard | nil 判準拆掉 | 7 項 |
 | ClothingExtraGuard | 回傳值改成 true（不走 Reject） | 2 項 |
@@ -1597,6 +1595,49 @@ marker），某一個形狀變了只影響它自己。
 - `… could not check the hen house for a free place; vanilla behavior kept: <錯誤>. …`——看空位時出錯，那次照原版做；每次開機一行。
 - `… could not show that the hen house is full: <錯誤>. …`——提示沒顯示出來，雞照樣留在手上；每次開機一行。
 - `… NOT installed: vanilla ISPutAnimalInHutch shape changed. …`——要回頭對版。
+
+---
+
+## MDFX_MilkAnimalGuard — 擠奶選「全部」，裝滿一種容器就停，還會把奶倒進水裡
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**。桶子不是流體容器那一項從 `42.20.4-0.6.0` 起就有；這一節的「接著裝下一個容器」從 `42.23.0-0.53.0` 起（issue #12）。 |
+| 檔案 | `server/Fixes/MDFX_MilkAnimalGuard.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人伺服器與單人；多人客戶端不安裝。單人更新後生效；多人在伺服器更新並重新啟動後生效。 |
+| 症狀 | 1. 身上照順序有空罐、空罐、空鍋、空桶，從圓形選單、動物面板或右鍵「全部」擠奶：兩罐滿了就停，鍋和桶一滴都沒有。<br>2. 排第一的容器已經滿了：擠奶動作馬上結束，一滴都沒擠。<br>3. 同一種容器裡有一個裝著水：奶倒進那一罐水裡。<br>4. 右鍵「全部」的第一下動物剛好受驚：出錯，動作掛著。 |
+| 根因 | `ISMilkAnimal:milk`（`shared/TimedActions/Animals/ISMilkAnimal.lua:57-118`）裝滿之後找下一個容器有兩步。`:78` 用 `getFirstAvailableFluidContainer` 找「空的，或主要裝這種奶的」，沒看滿不滿（`InventoryItem.java:5490-5501`），找到的往往就是剛裝滿的那一個。`:81-91` 再找和它同一種、沒滿的第一個，沒看裡面裝什麼。同一種都滿了就停，水罐則照倒。第 4 點是 `stress()` 的 `:41` 對還沒挑好的桶子取值。 |
+| 修法 | 包 `stress`（`milk()` 每一下的第一件事）。先讓原版用手上那個判斷受不受驚；沒受驚、手上那個又滿了，才挑下一個放上去，原版看到沒滿的桶子就直接擠。挑法：原版自己會挑的那個能用就用它的；不能用才找沒滿、可以倒進倒出、裝得進這種奶、空的或只有這種奶的，同一種優先，選「全部」時才換別種。都沒有就停。桶子不是流體容器時照舊直接結束，單人也一樣。 |
+| 和原版的差異 | 選「全部」會一直裝到別種空容器也滿，以前只裝一種；裝了水的同款容器跳過。每一下擠多少、多久、給多少經驗都不變，手上那個還沒滿之前完全照原版。 |
+| 不變的 | 找的範圍是主物品欄，背包裡的不算，不想裝的容器可以先放進背包。右鍵指定單一容器時只接著裝同一種。右鍵選單照舊列出已經滿的容器。 |
+| 限制 | 擠得越久，動物的壓力越高（原版）。壓力超過 40、畜牧 7 級以下時牠會受驚跑掉，正在裝的那一個灑掉、掉到地上，已經裝滿的不受影響。一次裝很多容器時比以前容易遇到：實機量畜牧 0 級、從壓力 0 開始擠滿罐、罐、鍋、桶（共 13.5 公升），20 次有 11 次中途受驚，那時已經擠了 7.4～12.9 公升，灑掉的都是正在裝的桶。多人遊戲換容器之後，進度條還是顯示在第一個容器上（原版）。 |
+| 和其他 MOD | 讀碼（本機訂閱的 Workshop 項目全文搜尋，2027-01-01）：沒有 MOD 換掉 `milk` 或 `stress`。Minidoracat Quest 在進場後才包住 `milk` 數奶量，照樣適用；FasterActions 只改每公升的時間；Livestock Panel Plus 與 Area Tasks 直接排這個動作，照樣適用。別的 MOD 比本 MOD 先改掉 `milk` 時不替它挑，印一行。 |
+
+### 驗證與退場
+
+- 實機（42.23.0，2027-01-01～02；荷斯坦母牛 1 頭、奶 30 公升、壓力 0、畜牧 0 級；空罐 1.0、空鍋 1.5、空桶 10 公升）。修正後單人 2 輪、多人（專用伺服器＋1 個客戶端）1 輪，原版單人、多人各 1 輪，同一格的單人與多人數字都相同：
+
+  | 身上順序 | 怎麼按 | 原版（公升） | 修正後（公升） |
+  |---|---|---|---|
+  | 罐、罐、鍋、桶 | 圓形選單、動物面板、右鍵「全部」 | 1、1、0、0 | 1、1、1.5、10（沒受驚的那幾次） |
+  | 鍋、罐、罐 | 圓形選單 | 1.5、0、0 | 1.5、1、1 |
+  | 滿罐、空鍋 | 同上三個入口 | 1、0（一下都沒擠） | 1、1.5 |
+  | 罐（0.8 奶）、罐（0.5 水）、空鍋 | 圓形選單 | 1、0.5 水加 0.5 奶、0 | 1、0.5 水、1.5 |
+  | 罐、罐、鍋 | 右鍵指定第一罐 | 1、1、0 | 1、1、0 |
+  | 全部都滿 | 同上三個入口 | 停下，奶不變 | 停下，奶不變 |
+
+  沒受驚時牛少的奶等於容器多的奶，玩家背包和伺服器的數字相同，每一下的經驗在原版範圍內，兩端沒有 Lua 錯誤。受驚時灑掉、掉到地上的都是正在裝的那一個，包括剛好裝滿要換下一個的那一刻。右鍵選單是直接呼叫處理函式，沒有真的點滑鼠；沒有和其他 MOD 同裝實測。
+- 離線：`lua scripts/test_milk_animal_guard.lua [--mutants]`（載入原版 `ISMilkAnimal.lua` 本身，342 項、40 個突變全部抓到）；對版：`python scripts/check_vanilla_alignment.py`。
+- 退場：官方挑得對時，本修復每次都用官方挑的，不再印「picked the next container」。官方換了寫法時試挑跑不完，印一行「NOT choosing containers」並整個交回原版。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_MilkAnimalGuard: picked the next container (<類型>) for milking; …`——第一次替原版換容器時一行，每次開機一次。
+- `… no suitable container left, milking stopped; vanilla would have used one that is not suitable (<類型>). …`——剩下的都不能裝奶，停下；每次開機一行。
+- `… NOT choosing containers any more this session, vanilla ISMilkAnimal.milk does something new: <錯誤>. …`——官方換了寫法，這次開機改回原版；要回頭對版。同時會有一段原本的錯誤堆疊。
+- `… NOT choosing containers, another mod replaced or wrapped ISMilkAnimal.milk before this one. …`——別的 MOD 先改了擠奶，讓給它。
+- `[MinidoracatFixes] ISMilkAnimal.milk: bucket has no fluid container; …`——桶子不是流體容器，動作正常結束；每次開機一行。
+- `milkAnimalGuard NOT installed: vanilla ISMilkAnimal shape changed. …`——要回頭對版。
 
 ---
 
@@ -3873,6 +3914,42 @@ java.lang.ArrayIndexOutOfBoundsException: Array index out of range: 0
 - `[MinidoracatFixes] MDFX_LeatherDistribution renamed <n> loot entries from CrateLeather_Large (no such list) to CrateLeatherLarge; leather workshop crates and shelves can hold large leather again.`——每次進世界一行，原版是 4 處（回主選單會重建整個 Lua 環境，再進世界時重新改、重新印，`LuaManager.java:1071-1094`）。單人、伺服器和多人玩家自己的遊戲都會印，多人的生成結果以伺服器那一行為準。
 - `… NOT installed: there is no CrateLeatherLarge loot list …`——兩張清單都不在（官方或別的 MOD 改過），沒有動。
 - `… NOT installed: …`（其他）——掛點或戰利品表不在、或不是認得的樣子，要回頭對版。
+
+---
+
+## MDFX_MetalBarCondition — 拆下釘在門窗上的鐵棒，拿回來每根只剩 1 點耐久
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（`42.23.0-0.53.0` 起） |
+| 檔案 | `server/Fixes/MDFX_MetalBarCondition.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人與多人伺服器都作用；多人客戶端不安裝（它不跑 `complete`，拿到的是伺服器送來的物品）。伺服器更新並重新啟動後生效。 |
+| 症狀 | 把三根鐵棒（`Base.MetalBar`，滿耐久 8）釘在門窗上再拆下來，不管原本多新，三根都只剩 1 點耐久；血量不到 375 時是 0 點，也就是壞的。沒有錯誤訊息。來源：做 Cover Any 的木板時量到（[issue #11](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/11)），沒有玩家回報。 |
+| 根因 | `IsoBarricade.removeMetalBar`（`IsoBarricade.java:173-181`）算完要還的耐久後寫 `Math.min(滿耐久 × 比例, 1.0F)`；同一個檔的木板（`:114`）、金屬片（`:222`）是 `Math.max`。比例的除數也不對：釘上去的血量是 耐久 ÷ 滿耐久 × 5,000 × 技能加成（`:159`、`:163`），拆的時候除以 3,000（`:177`）。`ISUnbarricadeAction:complete`（`ISUnbarricadeAction.lua:120-131`）再把第一根的耐久抄給第二、三根。 |
+| 修法 | 包住引擎方法表（`__classmetatables`）的 `removeMetalBar`。拆之前先讀 `getHealth()`；原版回傳的耐久不超過 1 才設成 `floor(max(滿耐久 × min(血量 ÷ 5,000, 1), 1))`。第一根在 `complete` 放進背包之前就改好，第二、三根由原版照抄，三個封包送出的都是改好的數字。 |
+| 為什麼是 5,000 | 只把 `min` 改成 `max`、照舊除以 3,000 的話，耐久 5 的鐵棒釘上去是 3,125 血，馬上拆就變回 8 點，等於免費修好。用釘的時候的 5,000，沒有技能加成時釘多少拆多少，和木板、金屬片一樣。 |
+| 什麼時候不動 | 原版回傳超過 1 點（官方修好了，或別的 MOD 已經改好）；算出來和原版一樣（滿耐久 8、血量 375～1,249 時兩邊都是 1 點；不到 375 時原版是 0 點，會改成 1 點）；沒有鐵棒可拆。木板與金屬片走別的方法，碰不到。 |
+| 和原版的差異 | 鐵棒照拆之前的血量還耐久。拿回幾根、經驗、動作時間、工具、釘上去的血量都不變。 |
+| 地圖自己放的鐵棒 | 沒有帶物品，血量是 3,000（`addMetalBar(null, null)`、`MOBarricade.lua:45`），沒被打過的拆下來是 4 點（8 × 0.6＝4.8，捨去小數）。這是照同一條算的預期結果。 |
+| 限制 | 一、釘的時候引擎只看第一根的耐久，另外兩根不管；拆下來三根都是同一個數字，所以耐久 8、1、1 的三根混著釘（金工 3 級、沒被打過），引擎拿到 8 點那根就還三根 8 點，拿到 1 點那根就還三根 1 點。0 點（壞掉）的配方不收。釘的那一段不在本修復範圍。二、金工等級的加成照樣算進血量：釘鐵棒的最低等級 3 級（1.14）捨去小數後剛好釘多少拆多少；4 級（1.18）耐久 5 拆回來還是 5、6 變 7、7 變 8；10 級（1.5）5 變 7、6 以上變 8。滿血比 5,000 多，「打掉一半」還幾點也跟著等級走：滿耐久的鐵棒 3 級還 4 點（剩 2,850 血），10 級還 6 點（剩 3,750 血）。原版的木板和金屬片也這樣。三、多人看伺服器那一份血量。四、已經變成 1 點的補不回來。 |
+| 和其他 MOD | Cover Any 從 `42.23.0-0.5.0` 起用同一個算法包同一個方法。一起裝時三根都和只裝一個時一樣（離線 4 種組合、實機單人兩種載入順序與多人一輪，讀數在下面）。Cover Any 先載入時由它先改好，本修復的那一行 log 不會出現。 |
+| 怎麼關掉 | 本 MOD 沒有逐項開關；移除 `MDFX_MetalBarCondition.lua` 就回到原版行為，不影響存檔。 |
+| 官方回報 | [#104567](https://theindiestone.com/forums/topic/104567-x/)（2027-01-02 開串）；舊串 [#39523](https://theindiestone.com/forums/topic/39523-x/?do=findComment&comment=501593) 留言連過去 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_metal_bar_condition.lua [--mutants]`（照載本機原版 `ISUnbarricadeAction.lua`，引擎公式照反編譯重寫）。對版：`python scripts/check_vanilla_alignment.py`。
+- 實機（42.23.0，情境 `metal-bar`，每輪 15 案，三根各自讀）：
+  - 單人（2027-01-01，原版 2 輪、修正版 3 輪，都 PASS；除了混著釘那案，各輪數字相同）。三根都一樣，寫成「拆之前的血量：原版 → 修正」。直接釘、沒有技能加成：耐久 8 沒打過 5,000：1 → 8；剩 2,500：1 → 4；剩 100：0（壞的）→ 1；耐久 5 沒打過 3,125：1 → 5；地圖自己放的 3,000：1 → 4。玩家自己釘：金工 3 級耐久 8（5,700）1 → 8、耐久 5（3,562）1 → 5；金工 10 級耐久 8（7,500）1 → 8、耐久 5（4,687）1 → 7；金工 3 級 8、1、1 混著釘，修正版兩輪引擎拿到 1 點那根（712 血），還 1 點；一輪拿到 8 點那根（5,700 血），還 8 點。原版兩輪都還 1 點。木板（1,000／500 血）10／5、金屬片（5,000／2,500 血）10／5、金工 10 級釘 6 點金屬片（4,500 血）9，兩輪相同。
+  - 和 Cover Any `42.23.0-0.5.0` 一起裝（2027-01-01，`MinidoracatCoverAnyFor42` 的情境 `board-sp`、`board-mp`，`sets=bars`，都 PASS）：單人兩輪（本 MOD 先載入、Cover Any 先載入），多人一輪（本 MOD 先載入）。三根都一樣：金工 3 級耐久 8 沒打過 8、剩 2,500 血 4、剩 100 血 1、耐久 5 沒打過 5；地圖自己放的 4；金工 10 級耐久 8 是 8、耐久 5 是 7。木板與金屬片打到剩一半都是 5。三輪這九案的數字相同，多人那輪伺服器與玩家背包也相同。本修復的 log 在本 MOD 先載入的兩輪出現，Cover Any 先載入的那輪沒有。
+  - 多人只裝本 MOD（2027-01-02，專用伺服器、1 個玩家，原版與修正版各 1 輪，都 PASS）：15 案的血量與耐久和單人相同，伺服器與玩家背包的數字也相同；混著釘那案兩輪都拿到 1 點那根（712 血），還 1 點。修正版拆完只重開玩家端再進伺服器，直接釘的五組（8、4、1、5、4 點，各三根）在伺服器與玩家背包都和重開前相同。
+- 退場：官方把 `removeMetalBar` 的 `Math.min` 改成 `Math.max`，而且除以 5,000。Lua 看不到方法內容，靠 `check_vanilla_alignment.py` 的 Java 指紋發現。官方修好後本修復自動不動（滿耐久 8 時，血量至少 1,250 原版回傳就超過 1；低於 1,250 兩邊都是 1），就可以移出本檔。官方只改 `Math.max`、除數還是 3,000 時，本修復也會讓開，舊鐵棒釘拆會變新：到時再決定要不要改寫。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_MetalBarCondition: gave back metal bars at condition <n> instead of <0 或 1> (the barricade had <血量> health); logged once per session.`——第一次真的改到時一行。
+- `… could not work out the condition; using vanilla: …`——算的時候出錯，那一次照原版還。
+- `… NOT installed: engine API shape changed`——引擎類別或方法不見了，要回頭對版。
 
 ---
 
