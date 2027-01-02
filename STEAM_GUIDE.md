@@ -79,6 +79,13 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]怎麼卸[/b]：把車開到車尾在陸地上的地方再卸。其他位置照原版。
 [*] [b]誰要更新[/b]：多人遊戲在伺服器更新並重新啟動後生效。玩家也更新的話，一開始動作就會擋下。
 [/list]
+[h3]多人遊戲從拖車卸下動物後，車上還顯示牠在[/h3]
+[list]
+[*] [b]症狀[/b]：卸下或抓取一頭後，自己的電腦上拖車的動物名單有時還有牠，空間也少一份。伺服器的紀錄是對的，重新登入就正常。
+[*] [b]修正後[/b]：多出來的那一筆幾秒內會自己消失，空間也照剩下的算。
+[*] [b]不變的[/b]：卸下、抓取的條件和時間照原版。單人遊戲沒有這個問題。
+[*] [b]誰要更新[/b]：伺服器更新並重新啟動後，玩家下次連線就生效。
+[/list]
 === 🧰 物品：抱重物、合併耗材、擺家具、背包與配方
 [h3]抱著發電機時清血跡、上魚餌、改裝武器，只放下發電機[/h3]
 [list]
@@ -334,6 +341,20 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]四邊都被擋住時[/b]：旁邊停滿別的車，人物會走到最近走得到的地方，介面照樣打開。被木箱這類東西圍住、沒有路走到車旁，人物會停在原地，清出一條路就能維修。兩種都不會再出錯。
 [*] [b]不變的[/b]：有引擎蓋的車本來就不會遇到，照原版。
 [/list]
+[h3]撞毀的郵務車打不開維修介面和貨廂[/h3]
+[list]
+[*] [b]症狀[/b]：對撞毀的郵務車選「車輛資訊」，人物不動，介面也沒開，零件都拆不了。貨廂也打不開。其他撞毀的車打得開介面，照原版。
+[*] [b]修正後[/b]：人物會走到車頭打開引擎蓋，介面正常打開，零件可以拆，貨廂也能翻。
+[*] [b]已經在地圖上的[/b]：一樣有效，不用開新的存檔。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
+[/list]
+[h3]修 MOD 車的油罐或水罐時出錯[/h3]
+[list]
+[*] [b]症狀[/b]：在維修介面修理裝油或裝水的大罐子，做到最後出錯。多人遊戲裡材料用掉了，看到的車況卻沒變。
+[*] [b]哪些車[/b]：原版的車沒有這種可以修的罐子，遇得到的是 MOD 車，例如 W900 的油罐、水罐拖車，M967 油罐拖車。
+[*] [b]修正後[/b]：修好就看得到，不再出錯。修多少、用多少材料都不變。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人遊戲在伺服器更新並重新啟動後生效。
+[/list]
 [h3]車門只鎖到一半[/h3]
 [list]
 [*] [b]症狀[/b]：多人遊戲對某些車（包含加裝連動門的改裝車）上鎖或解鎖，只有前面幾扇門有反應。
@@ -555,6 +576,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]放雞進滿的雞舍[/td][td]伺服器、單人[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]抱著動物時拿雞舍裡的雞[/td][td]玩家、單人[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]從拖車卸下動物[/td][td]伺服器、玩家、單人[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
+[tr][td]卸下後車上還顯示的動物[/td][td]玩家[/td][td]MDFX_TrailerAnimalList[/td][/tr]
+[tr][td]撞毀的郵務車[/td][td]伺服器、玩家、單人[/td][td]MDFX_WreckAreas[/td][/tr]
+[tr][td]修 MOD 車的油罐、水罐[/td][td]伺服器、單人[/td][td]MDFX_FixPartContent[/td][/tr]
 [tr][td]抱著重物清血跡、上魚餌、改裝武器[/td][td]玩家、單人[/td][td]MDFX_EquipDropOnce[/td][/tr]
 [tr][td]合併耗材[/td][td]伺服器[/td][td]MDFX_ConsolidateDrainableGuard[/td][/tr]
 [tr][td]擺家具[/td][td]伺服器[/td][td]MDFX_MoveablesActionGuard[/td][/tr]
@@ -689,6 +713,9 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_LeatherDistribution renamed 4 loot entries[/b]：修正生效，進世界時一行。多人遊戲看伺服器那一行。
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]：修正第一次生效。車尾在水上，動物留在車上。
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]：查看車尾那一格時出錯，這次照原版處理。
+[*] [b]MDFX_TrailerAnimalList: an unloaded animal was still listed …[/b]：在玩家的記錄檔。修正第一次生效，移除了一筆已經卸下的動物。
+[*] [b]MDFX_WreckAreas: added the missing part positions to 4 …[/b]：修正生效，進世界時一行。
+[*] [b]MDFX_WreckAreas NOT installed on …[/b]：其他 MOD 換掉了那台車，那一台照原版，不用回報。沒裝這種 MOD 卻出現時，請把這一行回報給我。
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]：修正第一次生效。人物照車子的樓層找位置站。後面有 no free side 表示車子四邊都被擋住。
 [*] [b]MDFX_VehicleWalkFloorGuard could not work out the spots[/b]：算不出車子旁邊的位置，這次照原版處理。
 [*] [b]MDFX_DeathSync processed a death the server missed[/b]：伺服器補處理了一次死亡。

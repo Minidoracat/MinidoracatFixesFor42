@@ -36,11 +36,14 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] Your car drops below the ground while driving and the screen goes black
 [*] Driving over a pile of corpses tips the car far over or flips it, and higher FPS makes it worse
 [*] After you've been upstairs, the mechanics window won't open on trailers and burnt cars, and your character walks away backwards
+[*] The mechanics window and the cargo bed won't open on wrecked mail vans
+[*] Repairing the fuel or water tank on a modded trailer throws an error, and in multiplayer it uses your materials but looks unrepaired
 [*] After zombies drag you down and you die, the screen stays black, you can't respawn and your body is gone
 [*] Dying while sprinting in multiplayer leaves no body, and all your gear is gone
 [*] On servers with very long days, everyone is woken by cold while sleeping
 [*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
 [*] Animals stay in the trailer while its back is over water, instead of being unloaded there
+[*] In multiplayer, an animal you unloaded still shows as being in the trailer
 [*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
 [*] Putting a chicken into a hen house with no free place makes the chicken in your hands disappear
 [*] Grabbing a chicken from a hen house while you carry an animal only drops the one in your hands
