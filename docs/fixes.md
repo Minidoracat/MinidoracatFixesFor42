@@ -514,7 +514,7 @@ exithint）。
 | 修復 | 檔案（`server/Fixes/`） | 爆點 | 頻率 | 玩家可見後果 | 退場條件 | 測試 |
 |------|------|------|------|------|------|------|
 | MDFX_WorldObjectCheckWeapon | `MDFX_WorldObjectCheckWeapon.lua` | 全域 `ISWorldObjectContextMenu` 在 server 上是 nil；`ISDestroyStuffAction.lua:312`、`ISPickUpGroundCoverItem.lua:35`、`ISRemoveBush.lua:79` 無條件呼叫 `checkWeapon` | 20–140 次/天（最大單項） | 工具最後一擊用壞時動作沒收尾、壞工具不卸裝 | **42.21 已退場**：官方把 `checkWeapon` 搬成 `shared/Items/ItemUtils.lua` 的 `ItemUtils.checkWeapon`，三個呼叫點改呼叫它；偵測到就不安裝 | `test_world_object_check_weapon.lua`（37 項） |
-| MDFX_MilkAnimalGuard | `MDFX_MilkAnimalGuard.lua` | `ISMilkAnimal.lua:70`（同形狀另有 `:92`、`stress():41`） | 爆發日 50–320 次 | 擠奶動畫演完、桶子沒有奶 | 判準改成「桶子存在**且**有流體容器」並修掉 `:41` | `test_milk_animal_guard.lua`（43 項） |
+| MDFX_MilkAnimalGuard | `MDFX_MilkAnimalGuard.lua` | `ISMilkAnimal.lua:70`（同形狀另有 `:92`、`stress():41`） | 爆發日 50–320 次 | 擠奶動畫演完、桶子沒有奶 | 判準改成「桶子存在**且**有流體容器」並修掉 `:41` | `test_milk_animal_guard.lua`（342 項）。同一支也修「選『全部』時挑錯下一個容器」，見下方 `## MDFX_MilkAnimalGuard` |
 | MDFX_ConsolidateDrainableGuard | `MDFX_ConsolidateDrainableGuard.lua` | `ISConsolidateDrainable.lua:33` 扣來源、`:35` 目的物缺 `setUsedDelta` | 12 次/3 天 | **部分更新**：液體憑空消失、client 與 server 量不一致（本批唯一資產風險） | `:33` 之前驗兩邊型別，或 `setUsedDelta` 提到 `InventoryItem` 基類 | `test_consolidate_drainable_guard.lua`（58 項；`--mutants` 14 個） |
 | MDFX_ClothingExtraGuard | `MDFX_ClothingExtraGuard.lua` | `ISClothingExtraAction.lua:67`（`complete:125` 缺 `isValid:6` 那道 nil guard） | 9 次/3 天 | 換裝失敗＋髒堆疊（衣物本來也不在了） | **42.23.0 已退場**：官方讓 `complete()` 先呼叫 `isValid()`（`:139-140`），`createItemNew` 也先判 nil（`:83`）；衣物不在時補丁回同樣的 false，保留為 regression 保險 | `test_clothing_extra_guard.lua`（26 項） |
 | MDFX_MoveablesActionGuard | `MDFX_MoveablesActionGuard.lua` | `ISMoveablesAction.lua:308`（`place` 模式 `item` 為 nil） | 16 次/3 天 | 無——引擎本來就當「動作被拒」（`NetTimedAction.java:159-163`），只有 log 噪音 | `:308` 之前檢查 `item` | `test_moveables_action_guard.lua`（28 項） |
@@ -554,9 +554,7 @@ exithint）。
 | WorldObjectCheckWeapon | 「不覆蓋既有版本」的檢查拆掉 | 2 項後中斷（蓋掉別人的實作） |
 | WorldObjectCheckWeapon | 耐久 gate `<= 0` 反轉成 `>= 0` | 3 項（正常路徑不再空轉） |
 | WorldObjectCheckWeapon | 診斷節流拆掉 | 1 項 |
-| MilkAnimalGuard | 形狀判準永真（吞掉一切） | 15 項 |
-| MilkAnimalGuard | 形狀判準永假（守衛失效） | 12 項 |
-| MilkAnimalGuard | 診斷節流拆掉 | 1 項 |
+| MilkAnimalGuard | `--mutants` 40 個：見 `## MDFX_MilkAnimalGuard` | 全部抓到 |
 | ConsolidateDrainableGuard | `--mutants` 14 個：不載入、只看目的物、`update` 不結束動作、`complete` 回 true 或不記、取類型不先判物品、不寫類別、來源與目的對調、同組合不節流、沒有組合上限或上限說明、取類型不包 `pcall`、`MDFX_Guard` 閘門與 marker | 全部抓到 |
 | ClothingExtraGuard | nil 判準拆掉 | 7 項 |
 | ClothingExtraGuard | 回傳值改成 true（不走 Reject） | 2 項 |
@@ -1597,6 +1595,49 @@ marker），某一個形狀變了只影響它自己。
 - `… could not check the hen house for a free place; vanilla behavior kept: <錯誤>. …`——看空位時出錯，那次照原版做；每次開機一行。
 - `… could not show that the hen house is full: <錯誤>. …`——提示沒顯示出來，雞照樣留在手上；每次開機一行。
 - `… NOT installed: vanilla ISPutAnimalInHutch shape changed. …`——要回頭對版。
+
+---
+
+## MDFX_MilkAnimalGuard — 擠奶選「全部」，裝滿一種容器就停，還會把奶倒進水裡
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**。桶子不是流體容器那一項從 `42.20.4-0.6.0` 起就有；這一節的「接著裝下一個容器」未發布（issue #12）。 |
+| 檔案 | `server/Fixes/MDFX_MilkAnimalGuard.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人伺服器與單人；多人客戶端不安裝。單人更新後生效；多人在伺服器更新並重新啟動後生效。 |
+| 症狀 | 1. 身上照順序有空罐、空罐、空鍋、空桶，從圓形選單、動物面板或右鍵「全部」擠奶：兩罐滿了就停，鍋和桶一滴都沒有。<br>2. 排第一的容器已經滿了：擠奶動作馬上結束，一滴都沒擠。<br>3. 同一種容器裡有一個裝著水：奶倒進那一罐水裡。<br>4. 右鍵「全部」的第一下動物剛好受驚：出錯，動作掛著。 |
+| 根因 | `ISMilkAnimal:milk`（`shared/TimedActions/Animals/ISMilkAnimal.lua:57-118`）裝滿之後找下一個容器有兩步。`:78` 用 `getFirstAvailableFluidContainer` 找「空的，或主要裝這種奶的」，沒看滿不滿（`InventoryItem.java:5490-5501`），找到的往往就是剛裝滿的那一個。`:81-91` 再找和它同一種、沒滿的第一個，沒看裡面裝什麼。同一種都滿了就停，水罐則照倒。第 4 點是 `stress()` 的 `:41` 對還沒挑好的桶子取值。 |
+| 修法 | 包 `stress`（`milk()` 每一下的第一件事）。先讓原版用手上那個判斷受不受驚；沒受驚、手上那個又滿了，才挑下一個放上去，原版看到沒滿的桶子就直接擠。挑法：原版自己會挑的那個能用就用它的；不能用才找沒滿、可以倒進倒出、裝得進這種奶、空的或只有這種奶的，同一種優先，選「全部」時才換別種。都沒有就停。桶子不是流體容器時照舊直接結束，單人也一樣。 |
+| 和原版的差異 | 選「全部」會一直裝到別種空容器也滿，以前只裝一種；裝了水的同款容器跳過。每一下擠多少、多久、給多少經驗都不變，手上那個還沒滿之前完全照原版。 |
+| 不變的 | 找的範圍是主物品欄，背包裡的不算，不想裝的容器可以先放進背包。右鍵指定單一容器時只接著裝同一種。右鍵選單照舊列出已經滿的容器。 |
+| 限制 | 擠得越久，動物的壓力越高（原版）。壓力超過 40、畜牧 7 級以下時牠會受驚跑掉，正在裝的那一個灑掉、掉到地上，已經裝滿的不受影響。一次裝很多容器時比以前容易遇到：實機量畜牧 0 級、從壓力 0 開始擠滿罐、罐、鍋、桶（共 13.5 公升），20 次有 11 次中途受驚，那時已經擠了 7.4～12.9 公升，灑掉的都是正在裝的桶。多人遊戲換容器之後，進度條還是顯示在第一個容器上（原版）。 |
+| 和其他 MOD | 讀碼（本機訂閱的 Workshop 項目全文搜尋，2027-01-01）：沒有 MOD 換掉 `milk` 或 `stress`。Minidoracat Quest 在進場後才包住 `milk` 數奶量，照樣適用；FasterActions 只改每公升的時間；Livestock Panel Plus 與 Area Tasks 直接排這個動作，照樣適用。別的 MOD 比本 MOD 先改掉 `milk` 時不替它挑，印一行。 |
+
+### 驗證與退場
+
+- 實機（42.23.0，2027-01-01～02；荷斯坦母牛 1 頭、奶 30 公升、壓力 0、畜牧 0 級；空罐 1.0、空鍋 1.5、空桶 10 公升）。修正後單人 2 輪、多人（專用伺服器＋1 個客戶端）1 輪，原版單人、多人各 1 輪，同一格的單人與多人數字都相同：
+
+  | 身上順序 | 怎麼按 | 原版（公升） | 修正後（公升） |
+  |---|---|---|---|
+  | 罐、罐、鍋、桶 | 圓形選單、動物面板、右鍵「全部」 | 1、1、0、0 | 1、1、1.5、10（沒受驚的那幾次） |
+  | 鍋、罐、罐 | 圓形選單 | 1.5、0、0 | 1.5、1、1 |
+  | 滿罐、空鍋 | 同上三個入口 | 1、0（一下都沒擠） | 1、1.5 |
+  | 罐（0.8 奶）、罐（0.5 水）、空鍋 | 圓形選單 | 1、0.5 水加 0.5 奶、0 | 1、0.5 水、1.5 |
+  | 罐、罐、鍋 | 右鍵指定第一罐 | 1、1、0 | 1、1、0 |
+  | 全部都滿 | 同上三個入口 | 停下，奶不變 | 停下，奶不變 |
+
+  沒受驚時牛少的奶等於容器多的奶，玩家背包和伺服器的數字相同，每一下的經驗在原版範圍內，兩端沒有 Lua 錯誤。受驚時灑掉、掉到地上的都是正在裝的那一個，包括剛好裝滿要換下一個的那一刻。右鍵選單是直接呼叫處理函式，沒有真的點滑鼠；沒有和其他 MOD 同裝實測。
+- 離線：`lua scripts/test_milk_animal_guard.lua [--mutants]`（載入原版 `ISMilkAnimal.lua` 本身，342 項、40 個突變全部抓到）；對版：`python scripts/check_vanilla_alignment.py`。
+- 退場：官方挑得對時，本修復每次都用官方挑的，不再印「picked the next container」。官方換了寫法時試挑跑不完，印一行「NOT choosing containers」並整個交回原版。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_MilkAnimalGuard: picked the next container (<類型>) for milking; …`——第一次替原版換容器時一行，每次開機一次。
+- `… no suitable container left, milking stopped; vanilla would have used one that is not suitable (<類型>). …`——剩下的都不能裝奶，停下；每次開機一行。
+- `… NOT choosing containers any more this session, vanilla ISMilkAnimal.milk does something new: <錯誤>. …`——官方換了寫法，這次開機改回原版；要回頭對版。同時會有一段原本的錯誤堆疊。
+- `… NOT choosing containers, another mod replaced or wrapped ISMilkAnimal.milk before this one. …`——別的 MOD 先改了擠奶，讓給它。
+- `[MinidoracatFixes] ISMilkAnimal.milk: bucket has no fluid container; …`——桶子不是流體容器，動作正常結束；每次開機一行。
+- `milkAnimalGuard NOT installed: vanilla ISMilkAnimal shape changed. …`——要回頭對版。
 
 ---
 

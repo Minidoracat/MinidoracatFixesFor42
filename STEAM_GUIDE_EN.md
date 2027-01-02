@@ -42,6 +42,14 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Symptom[/b]: in multiplayer the animation plays, the bucket stays empty and the action hangs until it times out. Rare, but it comes in bursts.
 [*] [b]After the fix[/b]: the action ends normally. Milk again with another bucket. The animal isn't spooked by it.
 [/list]
+[h3]Milking with "All" stops after one kind of container[/h3]
+[list]
+[*] [b]Symptom[/b]: with empty jars, a pot and a bucket on you, milking fills the jars and stops, and the pot and bucket stay empty. If the first container is already full, you get nothing at all. If one of the jars holds water, the milk goes into the water. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: when one is full, the next one is used, same kind first, then the others, until everything is full or the animal is dry. Containers holding water or anything else are skipped.
+[*] [b]Containers you don't want to use[/b]: put them in your bag. As before, containers inside bags are not used.
+[*] [b]Right-clicking a single container[/b]: as before, only the same kind is used next.
+[*] [b]Long milking makes the animal nervous[/b]: that is vanilla. Above 40 stress, with Husbandry 7 or lower, it bolts and the container being filled spills. Full ones are safe. This is more likely when you fill many containers in one go.
+[/list]
 [h3]Watering never ends when the server can't find the animal or the water container[/h3]
 [list]
 [*] [b]Symptom[/b]: in multiplayer, watering hangs at the end of its bar and the server logs an error every 0.4 seconds until the player cancels, does something else, leaves or the server restarts (up to 30 minutes).
@@ -558,7 +566,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Animal corpses[/td][td]Server, SP[/td][td]MDFX_ButcherMeatRatio[/td][/tr]
 [tr][td]Extra meat, stillborn young[/td][td]Server, SP[/td][td]MDFX_ButcherYieldCap[/td][/tr]
 [tr][td]Petting[/td][td]Server[/td][td]MDFX_PetAnimalGuard[/td][/tr]
-[tr][td]Milking[/td][td]Server[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
+[tr][td]Milking[/td][td]Server, SP[/td][td]MDFX_MilkAnimalGuard[/td][/tr]
 [tr][td]Watering[/td][td]Server[/td][td]MDFX_GiveWaterAnimalGuard[/td][/tr]
 [tr][td]Leashing, tying, trailer, hand-feeding[/td][td]Server[/td][td]MDFX_AnimalCompleteGuard[/td][/tr]
 [tr][td]Eggs[/td][td]Server[/td][td]MDFX_HutchGrabEggGuard[/td][/tr]
@@ -639,6 +647,9 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]A NOT installed line that says not vanilla[/b]: another mod rewrote butchering, crop sync, the regular crop check or the repeat trampling reports, so this one fix steps aside. No need to report it.
 [*] [b]MDFX_ButcherYieldCap: a meat quality chance of …[/b]: the fix acted for the first time. This butchering gave only the pieces it rolled, with no extras.
 [*] [b]MDFX_ButcherYieldCap: a … died at … times its full pregnancy[/b]: the fix acted for the first time. The mother died past her due date, and the stillborn young got the full-term size.
+[*] [b]MDFX_MilkAnimalGuard: picked the next container[/b]: the fix kicked in for the first time. One container was full and the next one was used, which vanilla wouldn't do.
+[*] [b]MDFX_MilkAnimalGuard: no suitable container left[/b]: nothing left could take milk (one holds water, for example), so milking stopped without pouring into it.
+[*] [b]MDFX_MilkAnimalGuard: NOT choosing containers[/b]: until the next start, containers are picked the vanilla way. With "another mod", a different mod changed milking, no need to report it. With "does something new", the game was updated, please report it.
 [*] [b]far-future nextGrowing check disabled[/b]: most likely another mod changed the growing schedule. Stuck crops are then found only by their last watering time.
 [*] [b]MDFX_SleepThermoGuard disabled: something else …[/b]: another mod also adjusts the body temperature calculation, so this fix stays off until the next start.
 [*] [b]MDFX_VehicleRadioReception disabled[/b]: vanilla's own refresh schedule is used for this connection.
@@ -729,7 +740,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]What gets trimmed from the save[/b]: only areas loaded and unloaded since this start. Plots trampled before sowing never move out.
 [*] [b]Crop sync[/b]: traps and campfires aren't covered.
 [*] [b]Vehicle parked on crops[/b]: right after a crop is hit, before the server's state reaches your game, it is reported as in vanilla (usually for a frame or two).
-[*] [b]Milking and doors[/b]: they can error in singleplayer too, but only multiplayer servers are handled for now.
+[*] [b]Vehicle doors[/b]: they can error in singleplayer too, but only multiplayer servers are handled for now.
 [/list]
 [h3]Multiplayer[/h3]
 [list]
