@@ -43,7 +43,6 @@ Requires: no other mod | Singleplayer and multiplayer | Can be added mid-save
 [*] On servers with very long days, everyone is woken by cold while sleeping
 [*] The game freezes as you hop the railing on a sheet rope, and you get hurt on the platform
 [*] Animals stay in the trailer while its back is over water, instead of being unloaded there
-[*] In multiplayer, an animal you unloaded still shows as being in the trailer
 [*] In multiplayer, a hen house shows as full when it isn't, and the animal zone counts too many chickens
 [*] Putting a chicken into a hen house with no free place makes the chicken in your hands disappear
 [*] Grabbing a chicken from a hen house while you carry an animal only drops the one in your hands

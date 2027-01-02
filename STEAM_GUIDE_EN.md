@@ -79,13 +79,6 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]To unload[/b]: drive until the back of the trailer is over land. Everywhere else works as in vanilla.
 [*] [b]Who needs to update[/b]: in multiplayer it takes effect once the server has updated and restarted. If players update too, it is blocked as soon as the action starts.
 [/list]
-[h3]In multiplayer, an animal you unloaded still shows as being in the trailer[/h3]
-[list]
-[*] [b]Symptom[/b]: after you unload or grab an animal, the trailer on your own screen sometimes still lists it and has less free space. The server has it right, and it clears up when you rejoin.
-[*] [b]After the fix[/b]: the extra entry goes away by itself within a few seconds and the free space is worked out again.
-[*] [b]Unchanged[/b]: when and how fast you can unload or grab is vanilla. Singleplayer never had this problem.
-[*] [b]Who needs to update[/b]: it works the next time you join, once the server has updated and restarted.
-[/list]
 === 🧰 Items: heavy items, combining, furniture, bags and recipes
 [h3]Cleaning blood, adding a lure or upgrading a weapon while you carry a generator only puts the generator down[/h3]
 [list]
@@ -576,7 +569,6 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Chicken into a full hen house[/td][td]Server, SP[/td][td]MDFX_HutchFullGuard[/td][/tr]
 [tr][td]Grabbing a chicken while carrying an animal[/td][td]Players, SP[/td][td]MDFX_HutchGrabOnce[/td][/tr]
 [tr][td]Unloading animals from a trailer[/td][td]Server, players, SP[/td][td]MDFX_TrailerAnimalWaterGuard[/td][/tr]
-[tr][td]Unloaded animals still shown in the trailer[/td][td]Players[/td][td]MDFX_TrailerAnimalList[/td][/tr]
 [tr][td]Wrecked mail vans[/td][td]Server, players, SP[/td][td]MDFX_WreckAreas[/td][/tr]
 [tr][td]Repairing tanks on modded trailers[/td][td]Server, SP[/td][td]MDFX_FixPartContent[/td][/tr]
 [tr][td]Two-item jobs while carrying a heavy item[/td][td]Players, SP[/td][td]MDFX_EquipDropOnce[/td][/tr]
@@ -713,7 +705,6 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_LeatherDistribution renamed 4 loot entries[/b]: the fix worked; one line when a world loads. In multiplayer, go by the server's line.
 [*] [b]MDFX_TrailerAnimalWaterGuard: the square behind … is water[/b]: the fix acted for the first time. The back of the trailer was over water, so the animal stayed in it.
 [*] [b]MDFX_TrailerAnimalWaterGuard could not check the square[/b]: checking the square behind the trailer failed, so vanilla handling was used this time.
-[*] [b]MDFX_TrailerAnimalList: an unloaded animal was still listed …[/b]: in the player's log. The fix acted for the first time and removed an animal that was already unloaded.
 [*] [b]MDFX_WreckAreas: added the missing part positions to 4 …[/b]: the fix is active, one line each time you enter a world.
 [*] [b]MDFX_WreckAreas NOT installed on …[/b]: another mod replaced that van, so it follows vanilla. No need to report it. If you have no such mod, please report this line to me.
 [*] [b]MDFX_VehicleWalkFloorGuard sent the player to …[/b]: the fix acted for the first time. The character looked for a spot on the vehicle's floor. "no free side" at the end means all four sides of the vehicle were blocked.

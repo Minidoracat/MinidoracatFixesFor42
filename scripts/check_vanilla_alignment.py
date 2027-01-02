@@ -47,9 +47,6 @@ DEFAULT_PZ_HOME = r"D:/SteamLibrary/steamapps/common/ProjectZomboid"
 # 停在同一個方法區塊內的任意內容（javap -c 的方法之間隔一個空行、方法宣告縮兩格）
 N = r"(?:(?!\n  \S)[\s\S])*?"
 
-# 同 N，但也不跨過 goto：停在 switch 的同一個 case 裡，不會拿後面別的 case 來湊
-CASE = r"(?:(?!\n  \S|: goto )[\s\S])*?"
-
 # 全檔恰好一次 Events.OnClientCommand.Add（MDFX_Guard.screenCommands 要求恰好一支）
 ONE_DISPATCHER = (r"\A(?:(?!Events\.OnClientCommand\.Add)[\s\S])*Events\.OnClientCommand\.Add\([\w.]+\)"
                   r"(?:(?!Events\.OnClientCommand\.Add)[\s\S])*\Z")
@@ -5865,50 +5862,6 @@ end
             end"""),
         ],
         "exithint": [r"setContainerContentAmount\(self\.vehiclePart:getContainerContentAmount"],
-    },
-    # ── MDFX_TrailerAnimalList：卸下後才到的「在車上」把動物加回玩家端的車內名單 ─────────────
-    {
-        "name": "MDFX_TrailerAnimalList（缺陷：玩家端收到「在車上」、牠不在任何車上就加進名單；「在地上」不移出）",
-        "class": "zombie.characters.NetworkPlayerAI",
-        "crash": [
-            # NetworkPlayerAI.java:492-494；後面的 location 3、0 兩段不能出現 setVehicle 或從名單移除
-            r"AnimalPacket\.location:B\s+\d+: iconst_2\s+\d+: if_icmpne\s+(\d+)\s+\d+: aload_2\s+\d+: invokevirtual #\d+\s+"
-            r"// Method zombie/characters/animals/IsoAnimal\.getVehicle:[^\n]+\s+\d+: ifnonnull\s+\1" + N
-            + r"// Method zombie/vehicles/BaseVehicle\.addAnimalInTrailer:(?:(?!\n  \S|\.setVehicle:|java/util/ArrayList\.remove:)[\s\S])*?"
-            r"// Method tryAddAnimalToWorld:(?:(?!\n  \S|\.setVehicle:|java/util/ArrayList\.remove:)[\s\S])*?\n  \S",
-        ],
-    },
-    {
-        "name": "MDFX_TrailerAnimalList（依賴：玩家端卸下是移出名單、放一隻新的到地上；抓取是移出名單、改成手上那隻；編號都交給新的）",
-        "class": "zombie.network.packets.character.AnimalCommandPacket",
-        "depends": [
-            r"public void processClient\([^)]*\);" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + CASE
-            + r"// Method zombie/characters/animals/IsoAnimal\.copyFrom:" + CASE + r"// Method zombie/popman/animal/AnimalInstanceManager\.add:" + CASE
-            + r"// Method zombie/characters/animals/IsoAnimal\.addToWorld:" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + CASE
-            + r"// Method zombie/characters/IsoPlayer\.setPrimaryHandItem:" + CASE
-            + r"// Method zombie/inventory/types/AnimalInventoryItem\.getAnimal:[^\n]+\s+\d+: aload_0\s+\d+: getfield [^\n]+// Field animalId:[^\n]+"
-            r"\s+\d+: invokevirtual #\d+\s+// Method zombie/network/fields/character/AnimalID\.getID:\(\)S"
-            r"\s+\d+: invokevirtual #\d+\s+// Method zombie/popman/animal/AnimalInstanceManager\.add:",
-        ],
-    },
-    {
-        "name": "MDFX_TrailerAnimalList（依賴：裝上車會移出世界；玩家端每幀把名單裡的動物拉回車上；空間照名單加總）",
-        "class": "zombie.vehicles.BaseVehicle",
-        "depends": [
-            r"public java\.util\.ArrayList<zombie\.characters\.animals\.IsoAnimal> getAnimals\(\);",
-            r"public void setCurrentTotalAnimalSize\(float\);",
-            r"private void recalcAnimalSize\(\);" + N + r"// Method zombie/characters/animals/IsoAnimal\.getAnimalTrailerSize:\(\)F\s+\d+: fadd",
-            r"public void addAnimalInTrailer\(zombie\.characters\.animals\.IsoAnimal\);" + N + r"// Method zombie/characters/animals/IsoAnimal\.setVehicle:" + N
-            + r"// Method zombie/characters/animals/IsoAnimal\.removeFromWorld:" + N + r"// Method zombie/characters/animals/IsoAnimal\.removeFromSquare:",
-            r"// Method zombie/characters/animals/IsoAnimal\.setX:(?:(?!\n  \S|goto)[\s\S])*?// Method zombie/popman/animal/AnimalInstanceManager\.update:",
-        ],
-    },
-    {
-        "name": "MDFX_TrailerAnimalList（依賴：照編號查玩家端現在登記的那個物件）",
-        "class": "zombie.Lua.LuaManager$GlobalObject",
-        "depends": [
-            r"public static zombie\.characters\.animals\.IsoAnimal getAnimal\(int\);" + N + r"// Method zombie/popman/animal/AnimalInstanceManager\.get:",
-        ],
     },
     {
         "name": "MDFX_MildewCure（缺陷：游標治白粉病，排的是治蠅害）",
