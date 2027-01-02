@@ -124,12 +124,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [h3]Steel rods come back almost broken when you take them off a door or window[/h3]
 [list]
 [*] [b]Symptom[/b]: when you Unbarricade a door or window with steel rods on it, all three rods come back with 1 condition, however new they were. Nearly destroyed ones come back broken. Happens in singleplayer and multiplayer.
-[*] [b]After the fix[/b]: what you get back depends on how much damage the barricade took. If it was never hit, three rods of the same condition come back in that condition. It is never below 1, so you no longer get broken rods.
+[*] [b]After the fix[/b]: what you get back depends on how much damage the barricade took. If it was never hit, three rods of the same condition come back in that condition. It is never below 1, so no more broken rods.
 [*] [b]Example[/b]: at Welding 3, three rods at full condition (8) come back at 8 if never hit, and at 4 if half the barricade's health is gone.
 [*] [b]Rods the map came with[/b]: they are weaker than the ones you put up, so untouched ones give 4.
-[*] [b]Same as before[/b]: the game looks at only one of the rods when you put them up, so all three come back the same. Higher Welding makes the barricade stronger, so from level 4 up worn rods may come back a few points better; planks and metal sheets already work that way.
+[*] [b]Same as before[/b]: the game looks at only one of the rods when you put them up, so all three come back the same. Higher Welding makes the barricade stronger, so from level 4 up worn rods may come back a few points better, like planks and metal sheets.
 [*] [b]Who has to update[/b]: in singleplayer it works after the update. In multiplayer, once the server has updated and restarted.
-[*] [b]Can't be restored[/b]: rods that already came back with 1 condition before the update.
+[*] [b]Can't be restored[/b]: rods that came back with 1 condition before the update.
 [/list]
 [h3]Server error when clothes and a bag that can't be worn are put on together[/h3]
 [list]
