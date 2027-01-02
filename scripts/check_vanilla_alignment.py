@@ -5876,20 +5876,34 @@ end
         ],
     },
     {
-        "name": "MDFX_TrailerAnimalList（依賴：卸下那一則在玩家端照編號找到牠、移出名單）",
+        "name": "MDFX_TrailerAnimalList（依賴：玩家端卸下是移出名單、放一隻新的到地上；抓取是移出名單、改成手上那隻；編號都交給新的）",
         "class": "zombie.network.packets.character.AnimalCommandPacket",
         "depends": [
-            r"public void processClient\([^)]*\);" + N + r"// Field zombie/vehicles/BaseVehicle\.animals:Ljava/util/ArrayList;" + N
-            + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z",
+            r"public void processClient\([^)]*\);" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + N
+            + r"// Method zombie/characters/animals/IsoAnimal\.copyFrom:" + N + r"// Method zombie/popman/animal/AnimalInstanceManager\.add:" + N
+            + r"// Method zombie/characters/animals/IsoAnimal\.addToWorld:" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + N
+            + r"// Method zombie/popman/animal/AnimalInstanceManager\.remove:" + N + r"// Method zombie/characters/IsoPlayer\.setPrimaryHandItem:" + N
+            + r"// Method zombie/popman/animal/AnimalInstanceManager\.add:",
         ],
     },
     {
-        "name": "MDFX_TrailerAnimalList（依賴：名單、空間的讀寫；玩家端每幀把名單裡的動物拉回車上）",
+        "name": "MDFX_TrailerAnimalList（依賴：裝上車會移出世界；玩家端每幀把名單裡的動物拉回車上；空間照名單加總）",
         "class": "zombie.vehicles.BaseVehicle",
         "depends": [
             r"public java\.util\.ArrayList<zombie\.characters\.animals\.IsoAnimal> getAnimals\(\);",
             r"public void setCurrentTotalAnimalSize\(float\);",
             r"private void recalcAnimalSize\(\);" + N + r"// Method zombie/characters/animals/IsoAnimal\.getAnimalTrailerSize:\(\)F\s+\d+: fadd",
+            r"public void addAnimalInTrailer\(zombie\.characters\.animals\.IsoAnimal\);" + N + r"// Method zombie/characters/animals/IsoAnimal\.setVehicle:" + N
+            + r"// Method zombie/characters/animals/IsoAnimal\.removeFromWorld:" + N + r"// Method zombie/characters/animals/IsoAnimal\.removeFromSquare:",
+            r"// Method zombie/characters/animals/IsoAnimal\.setX:(?:(?!\n  \S|goto)[\s\S])*?// Method zombie/popman/animal/AnimalInstanceManager\.update:",
+        ],
+    },
+    {
+        "name": "MDFX_TrailerAnimalList（依賴：照編號查動物、線上玩家清單）",
+        "class": "zombie.Lua.LuaManager$GlobalObject",
+        "depends": [
+            r"public static zombie\.characters\.animals\.IsoAnimal getAnimal\(int\);" + N + r"// Method zombie/popman/animal/AnimalInstanceManager\.get:",
+            r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);" + N + r"// Method zombie/network/GameClient\.getPlayers:",
         ],
     },
     {

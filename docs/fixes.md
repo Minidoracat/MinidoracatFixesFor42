@@ -5136,24 +5136,25 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 | 項目 | 內容 |
 |------|------|
 | 狀態 | 未發布 |
-| 檔案 | `server/Fixes/MDFX_TrailerAnimalList.lua` |
-| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。多人：伺服器判斷，玩家端改自己的名單，兩邊都要更新。單人沒有這個問題，不做事。 |
+| 檔案 | `client/Fixes/MDFX_TrailerAnimalList.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只在多人遊戲的玩家端做事，不送任何東西。單人沒有這個問題。 |
 | 症狀 | 從動物拖車卸下或抓取一頭後，有時車上的動物名單還有牠，拖車空間也少一份。伺服器的名單是對的，重新登入就正常。 |
 | 根因 | 伺服器固定替車上的動物送「在這台車上」（`BaseVehicle.java:3256-3272`）。卸下那一則走另一條通道、優先較高（`AnimalCommandPacket.java:40-46`），可能比先送的「在車上」早到。玩家的電腦照卸下那則移出名單、放到地上（`:303-325`），再收到晚到的「在車上」，看牠不在任何車上就加回名單（`NetworkPlayerAI.java:492-494`）。之後的「在地上」只把牠放回世界（`:502-514`），不清名單；名單裡的動物每幀被拉到車的位置（`BaseVehicle.java:3276-3283`）。 |
-| 修法 | 伺服器包 `ISRemoveAnimalFromTrailer.complete`，做完記下這台車和這頭動物，2 秒後（晚到的都到了）再看一次自己的名單，牠不在這台車上才通知玩家端。玩家端的名單裡還有同編號的才移除，空間照剩下的重算。世界裡的動物不碰。 |
-| 不通知的情況 | 2 秒內又裝回同一台、沒卸成（例：被 `MDFX_TrailerAnimalWaterGuard` 擋下）、車已經卸載或編號換成別台。牠已經在另一台車上時，只從這台的名單拿掉。 |
-| 和原版的差異 | 只有玩家端多出來的那一筆會消失。卸下、抓取的條件、時間、位置都不變。每卸一頭多一則很小的通知。 |
+| 修法 | 玩家端每秒看一次附近車輛的名單。名單裡的動物同時又在別處，就是多出來的：牠站在地上、拿在玩家手上，或這個編號已經換成另一個物件（放到地上會換新的，`AnimalCommandPacket.java:311-320`）。連續兩次都這樣才移除，空間照剩下的重算。世界裡的動物不碰。 |
+| 為什麼不會移錯 | 真的在車上的動物不會同時在別處：裝上車時原版把牠移出世界（`BaseVehicle.java:10742-10755`），玩家手上也清掉。萬一移錯（例：晚到的「在地上」把剛裝上車的動物又放到地上），牠的車清成空的，伺服器下一則「在車上」會照原版加回，多出來的那份一起收掉。 |
+| 為什麼不由伺服器通知 | 伺服器送的「牠已經不在這台車上」也可能早到或晚到：早到會把抓取那一則還要用的動物先移走，晚到會把剛裝回車上的移走。玩家端看自己的名單和世界就分得出來，不必多送。 |
+| 和原版的差異 | 只有玩家端多出來的那一筆會消失，最慢約 2 秒。卸下、抓取的條件、時間、位置都不變。 |
 | 不在這裡修的 | 車尾出口在水邊時能不能卸，照 `MDFX_TrailerAnimalWaterGuard` 原本的判斷。 |
 
 ### 驗證與退場
 
-- 離線：`lua scripts/test_trailer_animal_list.lua [--mutants]`（載入原版動作本身與水邊守衛，28 項、25 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 離線：`lua scripts/test_trailer_animal_list.lua [--mutants]`（照原版收封包的順序擺，24 項、27 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
 - 退場：官方讓玩家端收到「在地上」時把牠移出車內名單，或卸下之後不再收舊的「在車上」。
 
 ### Log
 
 - `[MinidoracatFixes] MDFX_TrailerAnimalList: an unloaded animal was still listed in the trailer on this client; removed it. …`——玩家端，每次開遊戲最多一行：真的遇到、已經移除。
-- `[MinidoracatFixes] trailerAnimalList NOT installed: vanilla ISRemoveAnimalFromTrailer shape changed; …`——伺服器端，要回頭對版。
+- `[MinidoracatFixes] MDFX_TrailerAnimalList turned itself off after an error …`——讀名單時出錯（官方改版），這次開遊戲之後照原版，要回頭對版。
 
 ---
 

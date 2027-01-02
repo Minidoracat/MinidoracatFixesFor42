@@ -1,318 +1,235 @@
 -- MDFX_TrailerAnimalList 離線自我檢查
 -- 用法（repo 根目錄）： lua scripts/test_trailer_animal_list.lua [--mutants]
 --
--- 照載本機遊戲的原版 shared/TimedActions/Animals/ISRemoveAnimalFromTrailer.lua（PZ_HOME 可改安裝目錄）；伺服器與玩家端各一份車與動物，
--- 玩家端「先照卸下移出、又被晚到的『在車上』加回」照 AnimalCommandPacket.java:303-325、NetworkPlayerAI.java:492-494 的順序擺出來。
--- 驗證：沒有修正時多一頭；修正後 2 秒到了才通知、玩家端名單與空間和伺服器相同、世界裡的動物不動；裝回同一台、換一台、沒卸成、車卸載、
--- 抓取、死掉的、同一頭連續卸兩次、沒收到過這台車的玩家；安裝端別與重包。--mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
+-- 玩家端的車、動物、編號登記與手上物品照 Java 的形狀模擬，收封包的順序照原版擺：卸下（AnimalCommandPacket.java:303-325）、
+-- 抓取（:330-347）、晚到的「在車上」（NetworkPlayerAI.java:492-494）、「在地上」（:502-514）、裝上車（BaseVehicle.java:10742-10770）。
+-- 驗證：沒有修正時多一頭；修正後兩次檢查內移除、空間對、地上的不動；抓在手上、換成別的物件、同一頭重複、別台車；
+-- 正常在車上的不動；萬一移錯會由下一則「在車上」加回；卸下通知比「在車上」晚到時不搶先；單人、還沒進世界、出錯。
+-- --mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 
 local S = dofile("scripts/_stub.lua")
-local realPrint = S.realPrint
-local PZ_HOME = os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"
+local SOURCES = { fix = S.readFile((S.SERVER_FIXES:gsub("server", "client")) .. "MDFX_TrailerAnimalList.lua") }
 
-local function readFile(path)
-    local f = assert(io.open(path, "rb"))
-    local s = f:read("*a")
-    f:close()
-    return s
-end
-local SOURCES = {
-    vanilla = readFile(PZ_HOME .. "/media/lua/shared/TimedActions/Animals/ISRemoveAnimalFromTrailer.lua"),
-    fix = readFile(S.SERVER_FIXES .. "MDFX_TrailerAnimalList.lua"),
-    water = readFile((S.GUARD:gsub("MDFX_Guard", "MDFX_TrailerAnimalWaterGuard"))),
-}
-
-local function arrayList()
-    local l = { n = {} }
+local function arrayList(n)
+    local l = { n = n or {} }
     function l:size() return #self.n end
     function l:get(i) return assert(self.n[i + 1], "index out of bounds") end
+    function l:addAll(o) for _, v in ipairs(o.n) do table.insert(self.n, v) end end
+    function l:clear() self.n = {} end
     function l:remove(o)
         for i, v in ipairs(self.n) do if v == o then table.remove(self.n, i) return true end end
         return false
     end
     return l
 end
-local function newAnimal(id, size)
-    local a = { _class = "IsoAnimal", id = id, size = size, world = false }
-    function a:getOnlineID() return self.id end
-    function a:getVehicle() return self.vehicle end
-    function a:setVehicle(v) self.vehicle = v end
-    function a:getAnimalTrailerSize() return self.size end
-    function a:addToWorld() self.world = true end
-    function a:removeFromWorld() self.world = false end
-    function a:removeFromSquare() end
-    function a:setSquare() end
-    return a
-end
-local function newCar(id)
-    local v = { id = id, animals = arrayList(), total = 0 }
-    function v:getId() return self.id end
-    function v:getAnimals() return self.animals end
-    function v:setCurrentTotalAnimalSize(n) self.total = n end
-    function v:add(a) table.insert(self.animals.n, a) a.vehicle = self self:recalc() end
-    function v:recalc() self.total = 0 for _, a in ipairs(self.animals.n) do self.total = self.total + a.size end end
-    function v:getSquareForArea() return self.water and { isWaterSquare = function() return true end } or nil end
-    function v:getScriptName() return "Base.Trailer_Livestock" end
-    function v:getX() return 1 end
-    function v:getY() return 2 end
-    function v:getZ() return 0 end
-    function v:removeAnimalFromTrailer(a)
-        local new
-        if self.animals:remove(a) then
-            new = newAnimal(a.id, a.size)
-            if a.dead then new._class = "IsoDeadBody" new.getItem = function() return "corpse" end
-                new.getSquare = function() return { removeCorpse = function() end } end new.invalidateCorpse = function() end end
-        end
-        self:recalc()
-        return new
-    end
-    return v
-end
 
-local function runSuite(srcs, quiet)
-    local checks, failures = 0, 0
-    local function check(label, cond, detail)
-        checks = checks + 1
-        if not cond then failures = failures + 1 end
-        if not quiet then
-            realPrint((cond and "  PASS  " or "  FAIL  ") .. label .. (not cond and detail ~= nil and ("  — " .. tostring(detail)) or ""))
+local function runSuite(srcs, check)
+    local now, registry, cars, players, ticks, client, cell, cleared
+
+    local function newAnimal(id, size)
+        local a = { id = id, size = size, world = false }
+        function a:getOnlineID() return self.id end
+        function a:getVehicle() return self.vehicle end
+        function a:setVehicle(v) self.vehicle = v cleared = cleared + 1 end
+        function a:getAnimalTrailerSize() return self.size end
+        function a:isExistInTheWorld() return self.world end
+        registry[id] = a
+        return a
+    end
+    local function newCar()
+        local v = { animals = arrayList(), total = 0 }
+        function v:getAnimals() return self.animals end
+        function v:setCurrentTotalAnimalSize(n) self.total = n end
+        function v:add(a) -- 收到「在車上」而牠不在任何車上，或裝上車
+            table.insert(self.animals.n, a)
+            a.vehicle, a.world = self, false
+            self.total = 0
+            for _, o in ipairs(self.animals.n) do self.total = self.total + o.size end
         end
+        cars[#cars + 1] = v
+        return v
+    end
+    local function inTrailer(v, id) local a = registry[id] if not a.vehicle then v:add(a) end end
+    local function unload(v, id, grab) -- 卸下或抓取的通知：名單裡有才做
+        local a = registry[id]
+        if not v.animals:remove(a) then return false end
+        v.total = v.total - a.size
+        local new = newAnimal(id, a.size)
+        new.world = not grab
+        return true, new
+    end
+    local function hold(a) return { _class = "AnimalInventoryItem", getAnimal = function() return a end } end
+    local function newPlayer(item)
+        local p = { item = item, getPrimaryHandItem = function(self) return self.item end }
+        players[#players + 1] = p
+        return p
     end
 
-    local now, sent, cars, ticks, onCommand, clientCars
-    local player = { getInventory = function() return { AddItem = function() end } end, setPrimaryHandItem = function() end,
-        setSecondaryHandItem = function() end, isTimedActionInstant = function() return false end }
-    local function resetEnv(side, water)
-        S.reset({ server = side == "server" })
-        isClient = function() return side == "client" end
-        ticks, onCommand = {}, {}
+    local function start()
+        now, registry, cars, players, ticks, client, cleared = 1000000, {}, {}, {}, {}, true, 0
+        cell = { getVehicles = function() return arrayList(cars) end }
+        S.reset({ server = false })
+        isClient = function() return client end
         Events.OnTick = { Add = function(fn) ticks[#ticks + 1] = fn end }
-        Events.OnServerCommand = { Add = function(fn) onCommand[#onCommand + 1] = fn end }
         getTimestampMs = function() return now end
-        getVehicleById = function(id) return (side == "client" and clientCars or cars)[id] end
-        sendServerCommand = function(...) sent[#sent + 1] = { ... } end
-        sendRemoveAnimalFromTrailer = function() end
-        sendRemoveAndGrabAnimalFromTrailer = function() end
-        instanceItem = function() return { setAnimal = function() end } end
-        forceDropHeavyItems = function() end
-        getText = function(k) return k end
-        HaloTextHelper = { addBadText = function() end }
-        require = function() end
-        ISBaseTimedAction = { stop = function() end, perform = function() end,
-            new = function(cls, chr) return setmetatable({ character = chr }, cls) end }
-        function ISBaseTimedAction:derive() local c = {} c.__index = c return c end
-        assert(load(srcs.vanilla, "=ISRemoveAnimalFromTrailer.lua"))()
-        if water then assert(load(srcs.water, "=MDFX_TrailerAnimalWaterGuard.lua"))() end
+        getCell = function() return cell end
+        getOnlinePlayers = function() return arrayList(players) end
+        getAnimal = function(id) return registry[id] end
+        ArrayList = { new = function() return arrayList() end }
         assert(load(srcs.fix, "=MDFX_TrailerAnimalList.lua"))()
-    end
-    local function server(water)
-        now, sent, cars = 1000000, {}, {}
-        resetEnv("server", water)
-        local v = newCar(7)
-        cars[7] = v
+        newPlayer(nil)
+        local v = newCar()
         for i = 1, 3 do v:add(newAnimal(100 + i, i * 10)) end
         return v
     end
-    local function unload(v, i, grab) return ISRemoveAnimalFromTrailer:new(player, v, v.animals.n[i], grab or false):complete() end
-    local function wait(ms)
+    local function step(ms)
         now = now + ms
-        for _, fn in ipairs(ticks) do fn() end
+        local ok, why = true, nil
+        for _, fn in ipairs(ticks) do
+            local good, err = pcall(fn)
+            if not good then ok, why = false, err end
+        end
+        return ok, why
     end
-    -- 玩家端：三頭，第 2 頭照卸下移出、換成新物件，又被晚到的同步包加回
-    local function client()
-        clientCars = {}
-        local v = newCar(7)
-        clientCars[7] = v
-        for i = 1, 3 do v:add(newAnimal(100 + i, i * 10)) end
-        v.animals:remove(v.animals.n[2])
-        local back = newAnimal(102, 20)
-        v:add(back)
-        back.world = true -- 之後的「在地上」只放回世界
-        return v, back
-    end
-    local function deliver()
-        for _, s in ipairs(sent) do for _, fn in ipairs(onCommand) do fn(s[1], s[2], s[3]) end end
-    end
+    local function seconds(n) local ok = true for _ = 1, n do ok = step(1000) and ok end return ok end
+    local function ids(v) local t = {} for _, a in ipairs(v.animals.n) do t[#t + 1] = a.id end return table.concat(t, " ") end
     local function dump() return table.concat(S.prints, " | ") end
 
-    -- 1 伺服器什麼時候通知
-    local v = server()
-    local id = v.animals.n[2].id
-    check("1 原函式照做、回 true、當下不通知", unload(v, 2) == true and v.animals:size() == 2 and #sent == 0)
-    wait(0)
-    wait(1999)
-    check("1 1,999 毫秒還沒通知", #sent == 0)
-    wait(1)
-    check("1 2,000 毫秒通知一次：這台車、這頭", #sent == 1 and sent[1][1] == "MDFX_TrailerAnimalList" and sent[1][2] == "gone"
-        and sent[1][3].vehicle == 7 and sent[1][3].animal == id)
-    wait(5000)
-    check("1 之後不再通知", #sent == 1)
-    v = server()
-    check("1 抓取、死掉的也通知", unload(v, 1, true) == true and (function() v.animals.n[1].dead = true return unload(v, 1) end)())
-    wait(2000)
-    check("1 兩頭各一次", #sent == 2 and sent[1][3].animal == 101 and sent[2][3].animal == 102)
-    v = server()
-    unload(v, 1)
-    wait(1500)
-    unload(v, 1)
-    wait(500)
-    check("1 先後卸兩頭：到時間的先通知，另一頭還在等", #sent == 1 and sent[1][3].animal == 101)
-    wait(1500)
-    check("1 另一頭到時間再通知", #sent == 2 and sent[2][3].animal == 102)
+    -- 1 卸下後「在車上」晚到，之後「在地上」放回世界
+    local function ghost()
+        local v = start()
+        unload(v, 102)
+        inTrailer(v, 102)
+        registry[102].world = true
+        return v, registry[102]
+    end
+    local v, a = ghost()
+    check("1 原版：多一頭、空間少一份", ids(v) == "101 103 102" and v.total == 60)
+    step(1000)
+    check("1 第一次看到先不動", ids(v) == "101 103 102" and v.total == 60)
+    step(999)
+    check("1 還沒滿 1 秒不再看", ids(v) == "101 103 102")
+    step(1)
+    check("1 第二次還在才移除，空間照剩下的算", ids(v) == "101 103" and v.total == 40, ids(v) .. " " .. v.total)
+    check("1 牠不再算在車上、還站在地上", a.vehicle == nil and a.world == true)
+    check("1 印一行", #S.prints == 1 and S.printed("removed it"), dump())
+    unload(v, 103)
+    inTrailer(v, 103)
+    registry[103].world = true
+    seconds(2)
+    check("1 下一頭照樣移除，不再印", ids(v) == "101" and v.total == 10 and #S.prints == 1, dump())
 
-    -- 2 不該通知
-    v = server()
-    unload(v, 2)
-    v:add(newAnimal(102, 20))
-    wait(3000)
-    check("2 2 秒內裝回同一台：不通知", #sent == 0)
-    v = server()
-    unload(v, 2)
-    wait(1500)
-    v:add(newAnimal(102, 20))
-    unload(v, 3)
-    wait(600)
-    check("2 裝回又卸下：從最後一次重新算 2 秒", #sent == 0)
-    wait(1400)
-    check("2 時間到只通知一次", #sent == 1)
-    v = server()
-    unload(v, 2)
-    cars[7] = nil
-    wait(3000)
-    check("2 車已經卸載：不通知、不再記著", #sent == 0)
-    cars[7] = v
-    wait(3000)
-    check("2 車回來也不補通知", #sent == 0)
-    v = server()
-    unload(v, 2)
-    cars[7] = newCar(7)
-    wait(3000)
-    check("2 編號換成別台車：不通知", #sent == 0)
-    v = server(true)
-    v.water = true
-    check("2 出口是水、被水邊守衛擋下：動物還在、不通知", unload(v, 2) == false and v.animals:size() == 3 and (wait(3000) or true) and #sent == 0)
+    -- 2 其他「同時在別處」的樣子
+    v = start()
+    unload(v, 102, true)
+    players[2] = nil
+    newPlayer(hold(registry[102]))
+    inTrailer(v, 102)
+    seconds(2)
+    check("2 抓在別的玩家手上", ids(v) == "101 103" and v.total == 40, ids(v))
+    v = start()
+    newAnimal(102, 20)
+    seconds(2)
+    check("2 編號已經換成另一個物件", ids(v) == "101 103" and v.total == 40, ids(v))
+    v, a = ghost()
+    table.insert(v.animals.n, a)
+    seconds(2)
+    check("2 同一頭在名單裡兩次：一起清掉", ids(v) == "101 103" and v.total == 40, ids(v))
+    v, a = ghost()
+    local other = newCar()
+    a.vehicle = other
+    seconds(2)
+    check("2 牠算在另一台車上：只從這台的名單拿掉", ids(v) == "101 103" and a.vehicle == other)
+    v = start()
+    local second = newCar()
+    second:add(newAnimal(201, 5))
+    second.animals.n[1].world = true
+    v.animals.n[1].world = true
+    seconds(2)
+    check("2 兩台車各一頭：都處理", ids(v) == "102 103" and ids(second) == "" and second.total == 0)
 
-    -- 3 和水邊守衛一起、開機復查
-    v = server(true)
-    S.fireBoot()
-    S.fireBoot()
-    check("3 兩支互相多包一層：只卸一頭、只通知一次", unload(v, 2) == true and v.animals:size() == 2 and (wait(2000) or true) and #sent == 1, #sent)
+    -- 3 不該動
+    v = start()
+    newPlayer({ _class = "HandWeapon" })
+    newPlayer(hold(newAnimal(301, 5)))
+    registry[103] = nil
+    seconds(5)
+    check("3 正常在車上、別人拿別的、編號查不到：不動、不印", ids(v) == "101 102 103" and v.total == 60 and #S.prints == 0 and cleared == 0, dump())
+    v = ghost()
+    step(1000)
+    registry[102].world = false
+    step(1000)
+    registry[102].world = true
+    step(1000)
+    check("3 中間正常過一次：重新算", ids(v) == "101 103 102")
+    step(1000)
+    check("3 之後連續兩次才移除", ids(v) == "101 103")
+    v = start()
+    registry[102].world = true -- 裝上車之後才晚到的「在地上」
+    seconds(2)
+    inTrailer(v, 102)
+    check("3 萬一移錯：下一則「在車上」加回，地上那份一起收掉", ids(v) == "101 103 102" and v.total == 60 and registry[102].world == false)
+    seconds(3)
+    check("3 加回後不再動", ids(v) == "101 103 102" and v.total == 60)
+    v = start()
+    seconds(3)
+    local done = unload(v, 102, true)
+    check("3 卸下通知還沒到：牠還在名單裡，通知照原版處理", done == true and ids(v) == "101 103")
 
-    -- 4 玩家端
-    sent = { { "MDFX_TrailerAnimalList", "gone", { vehicle = 7, animal = 102 } } }
-    local back
-    v, back = client()
-    check("4 沒有修正：多一頭、空間少一份", v.animals:size() == 3 and v.total == 60)
-    resetEnv("client")
-    deliver()
-    check("4 移除多的那頭、空間照剩下的算", v.animals:size() == 2 and v.animals.n[1].id == 101 and v.animals.n[2].id == 103 and v.total == 40, v.total)
-    check("4 牠不再算在車上、世界裡的不動", back.vehicle == nil and back.world == true)
-    check("4 印一行", #S.prints == 1 and S.printed("removed it"), dump())
-    deliver()
-    check("4 重複通知不再扣", v.animals:size() == 2 and v.total == 40 and #S.prints == 1)
-    v = client()
-    table.remove(v.animals.n, 3)
-    v:recalc()
-    resetEnv("client")
-    deliver()
-    check("4 名單本來就對：不動、不印", v.animals:size() == 2 and v.total == 40 and #S.prints == 0)
-    v, back = client()
-    local other = newCar(8)
-    back.vehicle = other
-    resetEnv("client")
-    deliver()
-    check("4 牠已經在另一台車上：只從這台的名單拿掉", v.animals:size() == 2 and back.vehicle == other)
-    clientCars = {}
-    resetEnv("client")
-    local ok = pcall(deliver)
-    check("4 這位玩家沒有這台車：不炸", ok and #S.prints == 0)
-    v = client()
-    resetEnv("client")
-    sent = { { "Other", "gone", { vehicle = 7, animal = 102 } }, { "MDFX_TrailerAnimalList", "other", { vehicle = 7, animal = 102 } } }
-    deliver()
-    check("4 別人的指令不理", v.animals:size() == 3)
+    v = ghost()
+    step(1000)
+    cars = {}
+    seconds(2)
+    check("3 車已經不在附近：不再看牠", ids(v) == "101 103 102")
 
-    -- 5 安裝端別
-    resetEnv("client")
-    local complete = ISRemoveAnimalFromTrailer.complete
-    resetEnv("client")
-    check("5 玩家端不包 complete、不掛每 tick", ISRemoveAnimalFromTrailer.MDFX_trailerAnimalList == nil and #ticks == 0 and #onCommand == 1 and complete ~= nil)
-    resetEnv("single")
-    check("5 單人什麼都不掛", ISRemoveAnimalFromTrailer.MDFX_trailerAnimalList == nil and #ticks == 0 and #onCommand == 0)
-    v = server()
-    local a = ISRemoveAnimalFromTrailer:new(player, v, nil, true)
-    local fine, ret = pcall(a.complete, a)
-    wait(3000)
-    check("5 沒有動物：交給原函式、不記", fine and ret == false and #sent == 0, ret)
-    return checks, failures
+    -- 4 什麼時候不做
+    v = ghost()
+    client = false
+    check("4 單人：不做", seconds(3) and ids(v) == "101 103 102")
+    v = ghost()
+    local world = cell
+    cell = nil
+    check("4 還沒進世界：不炸、不做", seconds(3) and ids(v) == "101 103 102" and #S.prints == 0, dump())
+    cell = world
+    seconds(2)
+    check("4 進世界後照常", ids(v) == "101 103")
+    v = ghost()
+    local real = getOnlinePlayers
+    getOnlinePlayers = function() error("boom") end
+    check("4 出錯：不外洩、印原因", step(1000) and S.printed("turned itself off") and S.printed("boom"), dump())
+    getOnlinePlayers = real
+    seconds(3)
+    check("4 出錯後停用，照原版", ids(v) == "101 103 102" and #S.prints == 1, dump())
 end
 
 local MUTANTS = {
-    { "不載入修正", nil },
-    { "當下就通知", "local DELAY = 2000", "local DELAY = 0" },
-    { "多等一秒", "local DELAY = 2000", "local DELAY = 3000" },
-    { "不再看名單", " and not find(w.vehicle, w.id)", "" },
-    { "不看是不是同一台車", "getVehicleById(vid) == w.vehicle and ", "" },
-    { "重複記", "if w.vehicle == vehicle and w.id == id then", "if false then" },
-    { "不重新算時間", "            w.at = at\n", "" },
-    { "沒到時間的丟掉", "waiting[#waiting + 1] = w\n", "\n" },
-    { "通知完還記著", "    waiting = {}\n    for i = 1, #all do", "    waiting = all\n    for i = 1, #all do" },
-    { "不記", "if vehicle and id then watch(vehicle, id) end", "" },
-    { "沒有動物也取編號", "self.animal and self.animal:getOnlineID()", "self.animal:getOnlineID()" },
-    { "不傳回原函式的值", "return result\n", "return true\n" },
-    { "伺服器不掛每 tick", "if isServer() then Events.OnTick.Add(onTick) end", "" },
-    { "單人也掛每 tick", "if isServer() then Events.OnTick.Add(onTick) end", "Events.OnTick.Add(onTick)" },
-    { "不認指令來源", 'module ~= NAME or command ~= "gone"', 'command ~= "gone"' },
-    { "不認指令名稱", 'module ~= NAME or command ~= "gone"', "module ~= NAME" },
-    { "不查有沒有車", "vehicle and find(vehicle, args.animal)", "find(vehicle, args.animal)" },
-    { "不查有沒有那頭", "if not animal then return end", "" },
-    { "不移除", "        animals:remove(animal)\n", "" },
-    { "不清車", "if animal:getVehicle() == vehicle then animal:setVehicle(nil) end", "" },
-    { "在別台車上也清", "if animal:getVehicle() == vehicle then animal:setVehicle(nil) end", "animal:setVehicle(nil)" },
-    { "不重算空間", "        vehicle:setCurrentTotalAnimalSize(size)\n", "" },
-    { "空間少算一頭", "for i = 0, animals:size() - 1 do size", "for i = 1, animals:size() - 1 do size" },
-    { "不印", "MDFX_Guard.warnOnce(NAME, NAME", "local _ = (function() end)(NAME, NAME" },
-    { "找錯動物", "if animals:get(i):getOnlineID() == id then", "if true then" },
+    { name = "不載入修正", file = "fix", whole = true },
+    { name = "第一次就移除", file = "fix", from = "if suspects[animal] then", to = "if true then" },
+    { name = "永遠不移除", file = "fix", from = "if suspects[animal] then", to = "if false then" },
+    { name = "不記可疑的", file = "fix", from = "else found[animal] = true end", to = "end" },
+    { name = "可疑的一直記著", file = "fix", from = "suspects = found", to = "for k in pairs(found) do suspects[k] = true end" },
+    { name = "每一幀都看", file = "fix", from = "if now < nextAt or not cell then return end", to = "if not cell then return end" },
+    { name = "不查有沒有世界", file = "fix", from = "if now < nextAt or not cell then return end", to = "if now < nextAt then return end" },
+    { name = "不看在不在地上", file = "fix", from = "if animal:isExistInTheWorld() then return true end", to = "" },
+    { name = "不看手上", file = "fix", from = "held[id] or ", to = "" },
+    { name = "不看編號換人", file = "fix", from = " or current ~= nil and current ~= animal", to = "" },
+    { name = "編號查不到也算", file = "fix", from = "current ~= nil and ", to = "" },
+    { name = "不認手上是不是動物", file = "fix", from = ' and instanceof(item, "AnimalInventoryItem")', to = "" },
+    { name = "不查空手", file = "fix", from = "if item and instanceof(item", to = "if item._class and instanceof(item" },
+    { name = "只看第一位玩家", file = "fix", from = "for i = 0, players:size() - 1 do", to = "for i = 0, 0 do" },
+    { name = "不移除", file = "fix", from = "    animals:remove(animal)\n", to = "" },
+    { name = "不清車", file = "fix", from = "if animal:getVehicle() == vehicle then animal:setVehicle(nil) end", to = "" },
+    { name = "在別台車上也清", file = "fix", from = "if animal:getVehicle() == vehicle then animal:setVehicle(nil) end", to = "animal:setVehicle(nil)" },
+    { name = "不重算空間", file = "fix", from = "    vehicle:setCurrentTotalAnimalSize(size)\n", to = "" },
+    { name = "空間少算一頭", file = "fix", from = "for i = 0, animals:size() - 1 do size", to = "for i = 1, animals:size() - 1 do size" },
+    { name = "由前往後清", file = "fix", from = "for j = animals:size() - 1, 0, -1 do", to = "for j = 0, animals:size() - 1 do" },
+    { name = "只看第一台車", file = "fix", from = "for i = 0, list:size() - 1 do", to = "for i = 0, 0 do" },
+    { name = "車的清單不清空", file = "fix", from = "    list:clear()\n", to = "" },
+    { name = "單人也做", file = "fix", from = "if disabled or not isClient() then return end", to = "if disabled then return end" },
+    { name = "出錯後不停用", file = "fix", from = "        disabled = true\n", to = "" },
+    { name = "不包 pcall", file = "fix", from = "local ok, why = pcall(scan, cell)", to = "local ok, why = true, scan(cell)" },
+    { name = "出錯不印", file = "fix", from = 'MDFX_Guard.warnOnce(NAME .. ":error"', to = 'local _ = (function() end)(NAME .. ":error"' },
+    { name = "移除不印", file = "fix", from = "MDFX_Guard.warnOnce(NAME, NAME", to = "local _ = (function() end)(NAME, NAME" },
 }
 
-local function mutate(m)
-    local out = {}
-    for k, s in pairs(SOURCES) do out[k] = s end
-    if m[2] == nil then out.fix = "" return out end
-    local s, e = SOURCES.fix:find(m[2], 1, true)
-    if not s then return nil, "pattern not found: " .. m[2] end
-    if SOURCES.fix:find(m[2], e + 1, true) then return nil, "pattern not unique: " .. m[2] end
-    out.fix = SOURCES.fix:sub(1, s - 1) .. m[3] .. SOURCES.fix:sub(e + 1)
-    if not load(out.fix) then return nil, "mutant does not compile" end
-    return out
-end
-
-if arg and arg[1] == "--mutants" then
-    local _, base = runSuite(SOURCES, true)
-    print = realPrint
-    if base > 0 then realPrint("baseline has " .. base .. " failed checks") os.exit(1) end
-    local survived, broken = 0, 0
-    for _, m in ipairs(MUTANTS) do
-        local srcs, why = mutate(m)
-        if not srcs then
-            broken = broken + 1
-            realPrint("  BROKEN    " .. m[1] .. " — " .. why)
-        else
-            local ok, checks, failures = pcall(runSuite, srcs, true)
-            print = realPrint
-            if ok and failures == 0 then
-                survived = survived + 1
-                realPrint(string.format("  SURVIVED  %s（%d 項全綠）", m[1], checks))
-            else
-                realPrint(string.format("  KILLED    %s（%s）", m[1], ok and (failures .. "/" .. checks .. " 項轉紅") or ("拋錯 " .. tostring(checks))))
-            end
-        end
-    end
-    realPrint(string.format("%d mutants, %d survived, %d broken", #MUTANTS, survived, broken))
-    os.exit((survived == 0 and broken == 0) and 0 or 1)
-end
-
-local checks, failures = runSuite(SOURCES, false)
-print = realPrint
-realPrint(string.format("%d checks, %d failed", checks, failures))
-os.exit(failures == 0 and 0 or 1)
+S.runMain(runSuite, SOURCES, MUTANTS)
