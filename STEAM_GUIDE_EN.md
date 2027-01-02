@@ -129,12 +129,6 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]When it isn't taken[/b]: through a wall, from too far away, or in a safehouse where you may not loot. Nothing is moved.
 [*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. In multiplayer it works the next time you join, once the server has updated and restarted.
 [/list]
-[h3]Some ingredients don't disappear once they are used up, and their weight turns negative[/h3]
-[list]
-[*] [b]Symptom[/b]: some ingredients stay in your inventory after they are used up, with a negative weight. Happens in singleplayer and multiplayer.
-[*] [b]After the fix[/b]: they are used up as they should be. Ingredients with some left are unchanged, and you get empty jars back as in vanilla.
-[*] [b]Ones you already have[/b]: they don't go away by themselves. The next time you add one to a dish, it is removed.
-[/list]
 [h3]Steel rods come back almost broken when you take them off a door or window[/h3]
 [list]
 [*] [b]Symptom[/b]: when you Unbarricade a door or window with steel rods on it, all three rods come back with 1 condition, however new they were. Nearly destroyed ones come back broken. Happens in singleplayer and multiplayer.
@@ -160,6 +154,22 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]Watch your carry weight[/b]: it isn't checked when items are put back, so your inventory may end up over the limit.
 [*] [b]Can't find your items[/b]: the first time each recipe is handled, the log says where they went. See "What the log messages mean".
 [*] [b]Items that already vanished[/b]: can't be brought back.
+[/list]
+=== 🧰 Food: Open and Eat, used-up ingredients
+[h3]In singleplayer, "Open and Eat" with 1/2 or 1/4 opens the can, but you don't eat any of it[/h3]
+[list]
+[*] [b]Symptom[/b]: you right-click a can, choose Open and Eat and pick 1/2 or 1/4. The can is opened and your character plays the eating action, but your hunger doesn't go down and the opened can is still full. Singleplayer only.
+[*] [b]After the fix[/b]: 1/2 eats half and 1/4 eats a quarter. The rest stays in the opened can.
+[*] [b]Example[/b]: a 250-calorie can of fruit cocktail has 125 calories left after 1/2, and 187.5 after 1/4.
+[*] [b]Unchanged[/b]: All, opening without eating, and eating food that is already open. You still can't eat when you are too full.
+[*] [b]Cans you opened but didn't get to eat[/b]: nothing was lost. Just eat them.
+[*] [b]Who needs to update[/b]: singleplayer works as soon as you have the new version. Multiplayer was never affected.
+[/list]
+[h3]Some ingredients don't disappear once they are used up, and their weight turns negative[/h3]
+[list]
+[*] [b]Symptom[/b]: some ingredients stay in your inventory after they are used up, with a negative weight. Happens in singleplayer and multiplayer.
+[*] [b]After the fix[/b]: they are used up as they should be. Ingredients with some left are unchanged, and you get empty jars back as in vanilla.
+[*] [b]Ones you already have[/b]: they don't go away by themselves. The next time you add one to a dish, it is removed.
 [/list]
 === 🧰 Crops: the farming save, sync and stalls
 [h3]The farming save grows too large, gets wiped, and crops stop growing[/h3]
@@ -579,6 +589,7 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [tr][td]Placed bag still worn[/td][td]Server, SP[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]Heavy items from the ground[/td][td]Server, SP[/td][td]MDFX_HeavyFromGround[/td][/tr]
 [tr][td]Used-up ingredients[/td][td]Server, SP[/td][td]MDFX_UsedUpIngredient[/td][/tr]
+[tr][td]Open and Eat with 1/2 or 1/4[/td][td]SP[/td][td]MDFX_OpenAndEatPortion[/td][/tr]
 [tr][td]Wearing several items at once[/td][td]Server, SP[/td][td]MDFX_WearNoLocation[/td][/tr]
 [tr][td]Bag used up by a recipe[/td][td]Server, SP[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
 [tr][td]Farming save[/td][td]Server, SP[/td][td]MDFX_FarmingGosPrune, MDFX_FarmingClockBackup, MDFX_FarmingStallHeal[/td][/tr]
@@ -673,6 +684,8 @@ The server checks the vanilla rules once more and refuses an action that doesn't
 [*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]: another mod rewrote the fertilize menu, so the cursor is up to that mod. The server still checks. No need to report it.
 [*] [b]MDFX_UsedUpIngredient: removed a used-up ingredient …[/b]: the fix acted for the first time. It removed an ingredient that was already used up.
 [*] [b]MDFX_UsedUpIngredient: could not check the used ingredient[/b]: checking the ingredient failed, so vanilla handling was used this time.
+[*] [b]MDFX_OpenAndEatPortion: vanilla queued eating 0% …[/b]: the fix acted for the first time. You ate the portion you picked.
+[*] [b]MDFX_OpenAndEatPortion: could not set the chosen portion[/b]: setting the portion failed, so vanilla handling was used this time. The can is still full, just eat it again.
 [*] [b]MDFX_MildewCure NOT installed[/b]: another mod rewrote the mildew treatment menu, so it is up to that mod. No need to report it. If you have no such mod, please report this line.
 [*] [b]MDFX_WearNoLocation: skipped …[/b]: this type of item can't be worn and was skipped. If it should be wearable, tell the author of the mod that adds it.
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]: where the items from the bag went. in the container it was in is the container that held the bag, on its square is the ground where the bag was, in the player's main inventory is your main inventory.

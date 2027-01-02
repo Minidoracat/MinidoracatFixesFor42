@@ -129,12 +129,6 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]拿不到的情況[/b]：隔著牆、太遠，或在不准你拿東西的安全屋裡。什麼都不會動。
 [*] [b]誰要更新[/b]：單人更新後就生效。多人要等伺服器更新並重新啟動，玩家下次連線就生效。
 [/list]
-[h3]有些食材用完後沒有消失，重量變成負的[/h3]
-[list]
-[*] [b]症狀[/b]：有些食材用完後還留在物品欄，重量是負的。單人和多人都會。
-[*] [b]修正後[/b]：會正常用完。還有剩的食材和以前一樣，空罐也照原版給。
-[*] [b]已經留在身上的[/b]：不會自己消失，下次拿去加料時才會收掉。
-[/list]
 [h3]拆下釘在門窗上的鐵棒，拿回來每根都快壞了[/h3]
 [list]
 [*] [b]症狀[/b]：用「拆除加固」把鐵棒從門窗拆下來，不管釘的時候多新，三根都只剩 1 點耐久；被打得快垮的拿回來直接是壞的。單人和多人都會。
@@ -160,6 +154,22 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]注意負重[/b]：東西放回原處時不檢查負重，背包可能因此超重。
 [*] [b]找不到東西時[/b]：每種配方第一次處理時，記錄檔會寫放回哪裡，意思見〈記錄檔訊息的意思〉。
 [*] [b]已經消失的東西[/b]：補不回來。
+[/list]
+=== 🧰 食物：打開並食用、用完的食材
+[h3]單人「打開並食用」選 1/2 或 1/4，罐頭開了卻一口都沒吃到[/h3]
+[list]
+[*] [b]症狀[/b]：右鍵罐頭「打開並食用」選 1/2 或 1/4，罐頭打開了，角色也做了吃的動作，飢餓卻沒有減少，打開的罐頭還是滿的。只有單人會。
+[*] [b]修正後[/b]：選 1/2 吃一半，選 1/4 吃四分之一，剩下的留在打開的罐頭裡。
+[*] [b]例子[/b]：一罐 250 大卡的什錦水果，選 1/2 剩 125 大卡，選 1/4 剩 187.5 大卡。
+[*] [b]不變的[/b]：選「全部」、只打開不吃、吃本來就打開的食物，都和原版相同。已經吃很飽時照樣不能吃。
+[*] [b]之前沒吃到的[/b]：打開的罐頭沒有少，直接拿來吃就好。
+[*] [b]誰要更新[/b]：單人更新後就生效。多人遊戲本來就正常，沒有改。
+[/list]
+[h3]有些食材用完後沒有消失，重量變成負的[/h3]
+[list]
+[*] [b]症狀[/b]：有些食材用完後還留在物品欄，重量是負的。單人和多人都會。
+[*] [b]修正後[/b]：會正常用完。還有剩的食材和以前一樣，空罐也照原版給。
+[*] [b]已經留在身上的[/b]：不會自己消失，下次拿去加料時才會收掉。
 [/list]
 === 🧰 農作物：存檔、同步與卡頓
 [h3]農作物存檔過大被清空，作物停止生長[/h3]
@@ -579,6 +589,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [tr][td]放下穿著的背包[/td][td]伺服器、單人[/td][td]MDFX_StaleWornGuard[/td][/tr]
 [tr][td]從地上搬重物[/td][td]伺服器、單人[/td][td]MDFX_HeavyFromGround[/td][/tr]
 [tr][td]用完的食材[/td][td]伺服器、單人[/td][td]MDFX_UsedUpIngredient[/td][/tr]
+[tr][td]打開並食用選 1/2、1/4[/td][td]單人[/td][td]MDFX_OpenAndEatPortion[/td][/tr]
 [tr][td]一起穿戴[/td][td]伺服器、單人[/td][td]MDFX_WearNoLocation[/td][/tr]
 [tr][td]配方用掉的袋子[/td][td]伺服器、單人[/td][td]MDFX_ConsumedContainerGuard[/td][/tr]
 [tr][td]農作物存檔[/td][td]伺服器、單人[/td][td]MDFX_FarmingGosPrune、MDFX_FarmingClockBackup、MDFX_FarmingStallHeal[/td][/tr]
@@ -673,6 +684,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3790443858
 [*] [b]MDFX_FertilizeGuard NOT installed on the farming menu[/b]：其他 MOD 改寫了施肥選單，游標照它的。伺服器端照樣有擋，不用回報。
 [*] [b]MDFX_UsedUpIngredient: removed a used-up ingredient …[/b]：修正第一次生效。收掉一份已經用完的食材。
 [*] [b]MDFX_UsedUpIngredient: could not check the used ingredient[/b]：檢查食材時出錯，這次照原版處理。
+[*] [b]MDFX_OpenAndEatPortion: vanilla queued eating 0% …[/b]：修正第一次生效。這次照你選的份量吃。
+[*] [b]MDFX_OpenAndEatPortion: could not set the chosen portion[/b]：換份量時出錯，這次照原版。罐頭沒有少，再吃一次就好。
 [*] [b]MDFX_MildewCure NOT installed[/b]：其他 MOD 改寫了治白粉病的選單，照它的，不用回報。沒裝這種 MOD 卻出現時，請把這一行回報給我。
 [*] [b]MDFX_WearNoLocation: skipped …[/b]：一起穿戴時跳過這種不能穿的東西。如果它本來該能穿，請回報給加這件東西的 MOD。
 [*] [b]MDFX_ConsumedContainerGuard … put them back[/b]：袋裡的東西放回哪裡。in the container it was in 是原本裝袋子的容器，on its square 是原本那一格地上，in the player's main inventory 是主物品欄。

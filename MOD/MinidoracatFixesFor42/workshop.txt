@@ -15,6 +15,7 @@ description=[*] A recipe uses up a bag, and the items inside vanish with it
 description=[*] A bag you placed on the ground still shows on your back
 description=[*] You can't pick up heavy items like ore or anvils straight from the ground
 description=[*] Some ingredients don't disappear once they are used up, and their weight turns negative
+description=[*] In singleplayer, "Open and Eat" with 1/2 or 1/4 opens the can, but you don't eat any of it
 description=[*] Mod settings reset after a restart, or all vanish at once
 description=[*] The farming save gets wiped and crops stop growing
 description=[*] With many crops, the game stalls every 10 in-game minutes (shorter, not gone)

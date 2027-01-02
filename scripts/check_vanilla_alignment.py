@@ -5993,6 +5993,57 @@ end
             r"[^\n]*// Field zombie/network/GameServer\.server:Z\n[^\n]*ifeq",
         ],
     },
+    # ── MDFX_OpenAndEatPortion：單人「打開並食用」選一半、四分之一，一口都沒吃到 ─────────────
+    {
+        "name": "MDFX_OpenAndEatPortion（缺陷：單人用整數除法算份量，50、25 變成 0）",
+        "class": "zombie.scripting.logic.RecipeCodeOnCreate",
+        "crash": [
+            r"public static void openAndEat\(" + N + r"// String ISEatFoodAction\n" + N + r"// Method zombie/entity/components/crafting/recipe/CraftRecipeData\.getEatPercentage:\(\)I\n"
+            + r"[^\n]*bipush +100\n[^\n]*idiv\n[^\n]*// Method java/lang/Integer\.valueOf:",
+        ],
+    },
+    {
+        "name": "MDFX_OpenAndEatPortion（依賴：吃的是第一件產物，用 ISEatFoodAction.new 建、ISTimedActionQueue.add 排）",
+        "class": "zombie.scripting.logic.RecipeCodeOnCreate",
+        "depends": [
+            r"public static void openAndEat\(" + N + r"// String ISEatFoodAction\n" + N + r"// String new\n" + N + r"// Method zombie/entity/components/crafting/recipe/CraftRecipeData\.getAllCreatedItems:[^\n]*\n"
+            + r"[^\n]*// Method java/util/ArrayList\.getFirst:" + N + r"// String ISTimedActionQueue\n" + N + r"// String add\n",
+        ],
+    },
+    {
+        "name": "MDFX_OpenAndEatPortion（依賴：getFirstCreatedItem 就是 getAllCreatedItems 的第一件）",
+        "class": "zombie.entity.components.crafting.recipe.CraftRecipeData",
+        "depends": [
+            r"public zombie\.inventory\.InventoryItem getFirstCreatedItem\(\);" + N + r"// Method getAllCreatedItems:\(\)Ljava/util/ArrayList;\n[^\n]*// Method java/util/ArrayList\.getFirst:",
+        ],
+    },
+    {
+        "name": "MDFX_OpenAndEatPortion（依賴：單人在 perform 裡先設份量、再做配方，最後才換下一個動作）",
+        "file": "media/lua/shared/Entity/TimedActions/ISHandcraftAction.lua",
+        "depends": [
+            SameBody(r"\nfunction ISHandcraftAction:perform\(\)", "80a161645c87"),
+            SameBody(r"\nfunction ISHandcraftAction:performRecipe\(\)", "1e313dfbaa9e"),
+            r"o\.eatPercentage = eatPercentage or 0;",
+        ],
+    },
+    {
+        "name": "MDFX_OpenAndEatPortion（依賴：吃的動作的參數，時間在建的時候算）",
+        "file": "media/lua/shared/TimedActions/ISEatFoodAction.lua",
+        "depends": [SameBody(r"\nfunction ISEatFoodAction:new \(character, item, percentage\)", "519a7b7e1acb")],
+    },
+    {
+        "name": "MDFX_OpenAndEatPortion（依賴：佇列第一個才開始，後面的只是排著；ignoreAction 不收）",
+        "file": "media/lua/client/TimedActions/ISTimedActionQueue.lua",
+        "depends": [
+            SameBody(r"\nfunction ISTimedActionQueue:addToQueue \(action\)", "f3086633ed3f"),
+            SameBody(r"\nISTimedActionQueue\.add = function\(action\)", "ff34e22963d9"),
+        ],
+    },
+    {
+        "name": "MDFX_OpenAndEatPortion（依賴：兩個開罐配方做完都呼叫 openAndEat）",
+        "file": "media/scripts/generated/recipes/recipes_cannedFood.txt",
+        "depends": [r"craftRecipe OpenCannedFood\s*\{[^{}]*OnCreate = RecipeCodeOnCreate\.openAndEat,", r"craftRecipe OpenCannedFood2\s*\{[^{}]*OnCreate = RecipeCodeOnCreate\.openAndEat,"],
+    },
 ]
 
 

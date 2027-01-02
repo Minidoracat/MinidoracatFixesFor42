@@ -1804,6 +1804,33 @@ marker），某一個形狀變了只影響它自己。
 
 ---
 
+## MDFX_OpenAndEatPortion — 單人「打開並食用」選一半或四分之一，罐頭開了卻一口都沒吃到
+
+| 項目 | 內容 |
+|------|------|
+| 狀態 | **現役**（未發版） |
+| 檔案 | `client/Fixes/MDFX_OpenAndEatPortion.lua` |
+| 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。只有單人，更新後生效；多人的玩家端與伺服器都不安裝。 |
+| 症狀 | 單人右鍵罐頭「打開並食用」選 1/2 或 1/4：罐頭打開了，角色也做了吃的動作，飢餓卻沒有減少，打開的罐頭還是滿的。選「全部」正常。沒有錯誤訊息。[issue #14](https://github.com/Minidoracat/MinidoracatFixesFor42/issues/14)。 |
+| 根因 | 開罐配方 `OpenCannedFood`、`OpenCannedFood2`（`recipes_cannedFood.txt:150`、`:188`）做完後呼叫引擎的 `RecipeCodeOnCreate.openAndEat`，依選單給的 100、50、25 排一次吃的動作。多人那段除以 `100.0`（`RecipeCodeOnCreate.java:1362`），單人那段除以整數 `100`（`:1373`），50 和 25 都變成 0，只有 100 是對的。 |
+| 修法 | 包 `ISHandcraftAction:performRecipe`（`shared/Entity/TimedActions/ISHandcraftAction.lua:225-254`）：原函式照做，做完後在動作佇列找「吃剛做好的那一份、份量是 0、還沒開始」的動作，用選的份量照原版的 `ISEatFoodAction:new` 重建，放回同一個位置。 |
+| 什麼時候不動 | 選「全部」、只打開不吃、吃本來就打開的食物；已經很飽，引擎沒有排吃的動作；動作已經開始；同一份已經排了兩個以上吃的動作；重建的動作被別的 MOD 標成不准做。 |
+| 和原版的差異 | 選 1/2、1/4 時真的吃到那個份量。吃的時間和直接吃打開的罐頭選同樣份量時相同。 |
+| 和其他 MOD | 讀碼（2027-01-02，本機訂閱的 739 個 Workshop 項目全文搜尋）：沒有 MOD 的配方或程式用到 `openAndEat`。包同一支 `performRecipe` 的有 Project Cook、Pack & Throw、Quest，都照樣呼叫原函式，先包後包都一樣；本 MOD 的 `MDFX_ConsumedContainerGuard` 也是。CleanUI 的右鍵選單傳同樣的份量。Vanilla Foods Expanded 的罐頭用的是原版的開罐配方。沒有換掉任何原版函式的內容，`ISEatFoodAction.new` 也沒有動過；改過它的 MOD（例：TTRP Poses 改香菸的時間）照樣拿到正確的份量，只是同一次會被呼叫兩次。 |
+
+### 驗證與退場
+
+- 離線：`lua scripts/test_open_and_eat_portion.lua [--mutants]`（照載原版的製作、吃東西、動作佇列五個檔，52 項、20 個突變全部抓到）。對版：`python scripts/check_vanilla_alignment.py`。
+- 退場：官方把單人那段也改成除以 `100.0`。那時排好的份量不是 0，本修復找不到東西可換，等於沒作用，診斷行也不再出現，就可以移出本檔。
+
+### Log
+
+- `[MinidoracatFixes] MDFX_OpenAndEatPortion: vanilla queued eating 0% of a just opened item in single player; eating the chosen <50 或 25>% instead. …`——每次開遊戲第一次修到時一行，屬於正常。
+- `… could not set the chosen portion; vanilla behavior kept: <錯誤>. …`——換的時候自己出錯，照原版（罐頭開了沒吃到），食物沒有少；每次開遊戲一行。
+- `… NOT installed: vanilla ISHandcraftAction, ISEatFoodAction or ISTimedActionQueue shape changed; …`——包裝目標不在，要回頭對版。
+
+---
+
 ## MDFX_HutchGrabOnce — 雙手抱著動物時去拿雞舍裡的雞，只放下手上那隻
 
 | 項目 | 內容 |
