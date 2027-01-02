@@ -47,6 +47,9 @@ DEFAULT_PZ_HOME = r"D:/SteamLibrary/steamapps/common/ProjectZomboid"
 # 停在同一個方法區塊內的任意內容（javap -c 的方法之間隔一個空行、方法宣告縮兩格）
 N = r"(?:(?!\n  \S)[\s\S])*?"
 
+# 同 N，但也不跨過 goto：停在 switch 的同一個 case 裡，不會拿後面別的 case 來湊
+CASE = r"(?:(?!\n  \S|: goto )[\s\S])*?"
+
 # 全檔恰好一次 Events.OnClientCommand.Add（MDFX_Guard.screenCommands 要求恰好一支）
 ONE_DISPATCHER = (r"\A(?:(?!Events\.OnClientCommand\.Add)[\s\S])*Events\.OnClientCommand\.Add\([\w.]+\)"
                   r"(?:(?!Events\.OnClientCommand\.Add)[\s\S])*\Z")
@@ -5879,11 +5882,13 @@ end
         "name": "MDFX_TrailerAnimalList（依賴：玩家端卸下是移出名單、放一隻新的到地上；抓取是移出名單、改成手上那隻；編號都交給新的）",
         "class": "zombie.network.packets.character.AnimalCommandPacket",
         "depends": [
-            r"public void processClient\([^)]*\);" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + N
-            + r"// Method zombie/characters/animals/IsoAnimal\.copyFrom:" + N + r"// Method zombie/popman/animal/AnimalInstanceManager\.add:" + N
-            + r"// Method zombie/characters/animals/IsoAnimal\.addToWorld:" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + N
-            + r"// Method zombie/popman/animal/AnimalInstanceManager\.remove:" + N + r"// Method zombie/characters/IsoPlayer\.setPrimaryHandItem:" + N
-            + r"// Method zombie/popman/animal/AnimalInstanceManager\.add:",
+            r"public void processClient\([^)]*\);" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + CASE
+            + r"// Method zombie/characters/animals/IsoAnimal\.copyFrom:" + CASE + r"// Method zombie/popman/animal/AnimalInstanceManager\.add:" + CASE
+            + r"// Method zombie/characters/animals/IsoAnimal\.addToWorld:" + N + r"// Method java/util/ArrayList\.remove:\(Ljava/lang/Object;\)Z" + CASE
+            + r"// Method zombie/characters/IsoPlayer\.setPrimaryHandItem:" + CASE
+            + r"// Method zombie/inventory/types/AnimalInventoryItem\.getAnimal:[^\n]+\s+\d+: aload_0\s+\d+: getfield [^\n]+// Field animalId:[^\n]+"
+            r"\s+\d+: invokevirtual #\d+\s+// Method zombie/network/fields/character/AnimalID\.getID:\(\)S"
+            r"\s+\d+: invokevirtual #\d+\s+// Method zombie/popman/animal/AnimalInstanceManager\.add:",
         ],
     },
     {
@@ -5899,10 +5904,24 @@ end
         ],
     },
     {
-        "name": "MDFX_TrailerAnimalList（依賴：照編號查動物、線上玩家清單）",
+        "name": "MDFX_TrailerAnimalList（依賴：裝上車的動作最短 80，也就是 1.6 秒；比它短的間隔才當成晚到的封包）",
+        "file": "media/lua/shared/TimedActions/Animals/ISAddAnimalInTrailer.lua",
+        "depends": [LuaShape("""function ISAddAnimalInTrailer:getDuration()
+            if self.character:isTimedActionInstant() then
+                return 1
+            end
+            return 80
+        end""")],
+    },
+    {
+        "name": "MDFX_TrailerAnimalList（依賴：動作時間 1 ＝ 20 毫秒）",
+        "class": "zombie.core.NetTimedAction",
+        "depends": [r"float getDuration\(\);" + N + r"// float 20\.0f\s+\d+: fmul"],
+    },
+    {
+        "name": "MDFX_TrailerAnimalList（依賴：線上玩家清單）",
         "class": "zombie.Lua.LuaManager$GlobalObject",
         "depends": [
-            r"public static zombie\.characters\.animals\.IsoAnimal getAnimal\(int\);" + N + r"// Method zombie/popman/animal/AnimalInstanceManager\.get:",
             r"public static java\.util\.List<zombie\.characters\.IsoPlayer> getOnlinePlayers\(\);" + N + r"// Method zombie/network/GameClient\.getPlayers:",
         ],
     },
