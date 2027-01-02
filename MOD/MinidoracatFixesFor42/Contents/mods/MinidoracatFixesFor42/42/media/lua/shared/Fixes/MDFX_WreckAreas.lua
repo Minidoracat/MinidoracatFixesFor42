@@ -10,7 +10,8 @@ MDFX_WreckAreas — 撞毀的郵務車少了零件的位置，走不過去、拆
 動作取消、沒有任何提示。拆輪胎、座椅等零件也走不到；貨廂要人站在它的位置裡才打得開（Vehicles.lua:24-34），永遠打不開。
 【本補丁】
 進世界時替這四種各補上缺的八個位置，照抄完好的郵務車（VehicleScript.java:1237-1262 的 copyAreasFrom，原版範本就是這樣抄的）。
-這時所有 MOD 的車輛腳本都載完、也已套用模型倍率（:482-487），兩台倍率相同才抄；不再呼叫 Loaded()，它會重複縮放。
+這時所有 MOD 的車輛腳本都載完、也已套用模型倍率（:482-487）。倍率相同、缺的每一個完好的那台都有，才開始抄；有一項不符，那一台整台不動。
+不再呼叫 Loaded()，它會重複縮放。
 只補沒有的：官方或別的 MOD 已經寫了的位置不動，別的 MOD 改過完好的郵務車時抄到的是改過的數值。
 位置是每次用到才向共用的車輛腳本查（BaseVehicle.java:8404-8408），已經在地圖上的車同樣有效，不寫存檔。
 【和原版的差異】
@@ -26,34 +27,35 @@ local WRECKS = { "Base.StepVanMailSmashedFront", "Base.StepVanMailSmashedRear", 
 local AREAS = { "Engine", "TruckBed", "SeatFrontLeft", "SeatFrontRight", "TireFrontLeft", "TireFrontRight", "TireRearLeft", "TireRearRight" }
 
 local function warn(what)
-    MDFX_Guard.warnOnce(NAME .. ":shape", NAME .. " NOT installed on " .. what .. "; re-check docs/fixes.md")
+    MDFX_Guard.warnOnce(NAME .. ":" .. what, NAME .. " NOT installed on " .. what .. "; re-check docs/fixes.md")
 end
 
+-- 回傳補了幾個；有一項不符就整台不動、回 nil
 local function patch(wreck, donor)
-    local added = 0
+    local missing = {}
     for i = 1, #AREAS do
-        local id = AREAS[i]
-        if not wreck:getAreaById(id) then
-            if not donor:getAreaById(id) or wreck:getModelScale() ~= donor:getModelScale() then return added, false end
-            wreck:copyAreasFrom(donor, id)
-            added = added + 1
+        if not wreck:getAreaById(AREAS[i]) then
+            if not donor:getAreaById(AREAS[i]) then return nil end
+            missing[#missing + 1] = AREAS[i]
         end
     end
-    return added, true
+    if #missing > 0 and wreck:getModelScale() ~= donor:getModelScale() then return nil end
+    for i = 1, #missing do wreck:copyAreasFrom(donor, missing[i]) end
+    return #missing
 end
 
 local function install()
     local scripts = getScriptManager()
     local donor = scripts:getVehicle(DONOR)
+    if not donor then return warn(DONOR .. ": vehicle missing") end
     local vans = 0
     for i = 1, #WRECKS do
         local wreck = scripts:getVehicle(WRECKS[i])
-        if wreck and donor then
-            local added, whole = patch(wreck, donor)
-            if added > 0 then vans = vans + 1 end
-            if not whole then warn(WRECKS[i] .. ": vehicle shape changed") end
-        else
-            warn(WRECKS[i] .. ": vehicle missing")
+        local added = wreck and patch(wreck, donor)
+        if not added then
+            warn(WRECKS[i] .. ": vehicle missing or shape changed")
+        elseif added > 0 then
+            vans = vans + 1
         end
     end
     if vans > 0 then

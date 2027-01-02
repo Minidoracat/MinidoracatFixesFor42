@@ -5079,30 +5079,30 @@ log 上限與上限提示；每幀成本（站在地板上每幀只問一次 `Tr
 
 ---
 
-## MDFX_WreckAreas — 撞毀的郵務車拆不動：選「車輛維修」走不過去，貨廂也打不開
+## MDFX_WreckAreas — 撞毀的郵務車拆不動：選「車輛資訊」走不過去，貨廂也打不開
 
 | 項目 | 內容 |
 |------|------|
 | 狀態 | 未發布 |
 | 檔案 | `shared/Fixes/MDFX_WreckAreas.lua` |
 | 版本與端 | 42.23.0 Stable（`bda9fe80f6`）。單人、多人伺服器與玩家端都要有：走路看玩家端，拆裝與貨廂看伺服器。 |
-| 症狀 | 四種撞毀的郵務車（`StepVanMailSmashedFront`、`…Rear`、`…Left`、`…Right`）選「車輛維修」，角色不動，視窗沒開，沒有任何提示。貨廂也打不開。 |
+| 症狀 | 四種撞毀的郵務車（`StepVanMailSmashedFront`、`…Rear`、`…Left`、`…Right`）選「車輛資訊」，角色不動，視窗沒開，沒有任何提示。貨廂也打不開。 |
 | 根因 | 這四種（`burntAndSmashedVehicles/vehicle_stepvan_smashed.txt:128-221`）只套 `StepVanMail` 模板，自己只寫了油箱的位置。模板有引擎蓋、輪胎、電池、座椅、車門、貨廂，卻沒有任何位置；位置寫在完好的那台自己身上（`vehicle_stepvan_mail.txt:47-82`）。缺 `Engine`、`TruckBed`、左右前座、四個輪胎共八個，用到它們的零件有 33 個。 |
 | 觸發 | `ISVehicleMenu.onMechanic`（`ISVehicleMenu.lua:962-1006`）先走到引擎蓋的位置，再開引擎蓋、開視窗。找不到位置時引擎當作走不到（`PathFindBehavior2.java:546-559`），佇列清掉。拆下零件走的是同一種走法（`ISVehiclePartMenu.lua:201-232`）。貨廂要人站在它的位置裡（`Vehicles.lua:24-34`）。 |
-| 修法 | `OnInitGlobalModData`（所有車輛腳本載完、套用倍率之後）用引擎的 `VehicleScript:copyAreasFrom` 把缺的位置從完好的 `Base.StepVanMail` 抄過來，兩台倍率相同才抄。已經有的不動。不呼叫 `Loaded()`，不寫存檔；位置是每次用到才查共用的腳本（`BaseVehicle.java:8404-8408`），地圖上已經有的車也有效。 |
-| 和原版的差異 | 維修視窗開得起來，零件拆得下來，貨廂打得開（內容照原版 `VehicleDistributions.lua:11882-11885` 的物資表）。車門旁也有位置了：站在車門旁按互動鍵，車會先接走這一下，殘骸沒有座位所以沒事發生；近戰打到那一側會算在車門、車窗上，車窗可以敲。 |
+| 修法 | `OnInitGlobalModData`（所有車輛腳本載完、套用倍率之後）用引擎的 `VehicleScript:copyAreasFrom` 把缺的位置從完好的 `Base.StepVanMail` 抄過來，兩台倍率相同、缺的每一個完好的那台都有，才開始抄；有一項不符，那一台整台不動。已經有的不動。不呼叫 `Loaded()`，不寫存檔；位置是每次用到才查共用的腳本（`BaseVehicle.java:8404-8408`），地圖上已經有的車也有效。 |
+| 和原版的差異 | 車輛資訊視窗開得起來，零件拆得下來，貨廂打得開（內容照原版 `VehicleDistributions.lua:11882-11885` 的物資表）。車門旁也有位置了：站在車門旁按互動鍵，車會先接走這一下，殘骸沒有座位所以沒事發生；近戰打到那一側會算在車門、車窗上，車窗可以敲。 |
 | 其他殘骸 | 原版 64 種撞毀的車，另外 60 種都有引擎、輪胎與貨廂的位置，只缺座位旁的（28 種缺兩個、32 種缺四個），本補丁不動。 |
 | 和其他 MOD | 補的是記憶體裡的腳本，不加同名腳本檔，不會蓋掉改車 MOD 的數值。別的 MOD 已經替殘骸寫了位置就用它的；改過完好的郵務車時抄到的是改過的。 |
 
 ### 驗證與退場
 
-- 離線：`lua scripts/test_wreck_areas.lua [--mutants]`（位置與倍率從本機原版腳本讀，30 項、21 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
+- 離線：`lua scripts/test_wreck_areas.lua [--mutants]`（位置與倍率從本機原版腳本讀，32 項、24 個突變）；對版：`python scripts/check_vanilla_alignment.py`。
 - 退場：官方替四種郵務車殘骸補上位置。補了之後沒有東西可抄，本修復自動不做事。
 
 ### Log
 
 - `[MinidoracatFixes] MDFX_WreckAreas: added the missing part positions to 4 wrecked mail van scripts. …`——正常，每次開遊戲一行。
-- `[MinidoracatFixes] MDFX_WreckAreas NOT installed on …`——少了車、少了位置或倍率不同（官方改版，或 MOD 換掉了這幾台），那一台照原版。
+- `[MinidoracatFixes] MDFX_WreckAreas NOT installed on …`——少了車、少了位置或倍率不同（官方改版，或 MOD 換掉了這幾台），那一台照原版；完好的郵務車不見時只印它一行，四台都照原版。
 
 ---
 

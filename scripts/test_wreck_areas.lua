@@ -7,19 +7,11 @@
 -- 換世界再補；官方補好之後不印、不動。--mutants：逐一抽掉每道防線，確認至少一項檢查轉紅。
 
 local S = dofile("scripts/_stub.lua")
-local realPrint = S.realPrint
 local PZ_HOME = os.getenv("PZ_HOME") or "D:/SteamLibrary/steamapps/common/ProjectZomboid"
 local VEHICLES = PZ_HOME .. "/media/scripts/generated/vehicles/"
 
-local function readFile(path)
-    local f = assert(io.open(path, "rb"))
-    local s = f:read("*a")
-    f:close()
-    return s
-end
-
-local SOURCES = { fix = readFile((S.GUARD:gsub("MDFX_Guard", "MDFX_WreckAreas"))) }
-local TEXT = readFile(VEHICLES .. "vehicle_stepvan_mail.txt") .. readFile(VEHICLES .. "burntAndSmashedVehicles/vehicle_stepvan_smashed.txt")
+local SOURCES = { fix = S.readFile((S.GUARD:gsub("MDFX_Guard", "MDFX_WreckAreas"))) }
+local TEXT = S.readFile(VEHICLES .. "vehicle_stepvan_mail.txt") .. S.readFile(VEHICLES .. "burntAndSmashedVehicles/vehicle_stepvan_smashed.txt")
 local DONOR = "StepVanMail"
 local WRECKS = { "StepVanMailSmashedFront", "StepVanMailSmashedRear", "StepVanMailSmashedLeft", "StepVanMailSmashedRight" }
 local EIGHT = { "Engine", "TruckBed", "SeatFrontLeft", "SeatFrontRight", "TireFrontLeft", "TireFrontRight", "TireRearLeft", "TireRearRight" }
@@ -53,15 +45,7 @@ local function count(t)
     return n
 end
 
-local function runSuite(srcs, quiet)
-    local checks, failures = 0, 0
-    local function check(label, cond, detail)
-        checks = checks + 1
-        if not cond then failures = failures + 1 end
-        if not quiet then
-            realPrint((cond and "  PASS  " or "  FAIL  ") .. label .. (not cond and detail ~= nil and ("  — " .. tostring(detail)) or ""))
-        end
-    end
+local function runSuite(srcs, check)
     local scripts, fire
     local function world()
         scripts = { ["Base." .. DONOR] = newScript(DONOR) }
@@ -74,7 +58,14 @@ local function runSuite(srcs, quiet)
         Events.OnInitGlobalModData = { Add = function(fn) handlers[#handlers + 1] = fn end }
         getScriptManager = function() return { getVehicle = function(_, n) return scripts[n] end } end
         assert(load(srcs.fix, "=MDFX_WreckAreas.lua"))()
-        fire = function() for _, fn in ipairs(handlers) do fn() end end
+        fire = function()
+            local ok, why = true, nil
+            for _, fn in ipairs(handlers) do
+                local good, err = pcall(fn)
+                if not good then ok, why = false, err end
+            end
+            return ok, why
+        end
     end
     local function dump() return table.concat(S.prints, " | ") end
     local function full(name)
@@ -127,80 +118,51 @@ local function runSuite(srcs, quiet)
     scripts["Base." .. WRECKS[1]].scale = 1
     fire()
     check("3 倍率不同的那台不補、其餘照補、印 NOT installed", scripts["Base." .. WRECKS[1]].copies == 0 and full(WRECKS[2]) and full(WRECKS[4])
-        and S.printCount("NOT installed on Base.StepVanMailSmashedFront: vehicle shape changed") == 1 and S.printed("to 3 wrecked"), dump())
+        and S.printCount("NOT installed on Base.StepVanMailSmashedFront: vehicle missing or shape changed") == 1 and S.printed("to 3 wrecked"), dump())
     session(true)
     scripts["Base." .. WRECKS[3]] = nil
     fire()
     check("3 少一種殘骸：其餘照補、印 NOT installed", full(WRECKS[1]) and full(WRECKS[4]) and S.printCount("NOT installed") == 1 and S.printed("vehicle missing"), dump())
     session(true)
     scripts["Base." .. DONOR] = nil
-    fire()
-    check("3 沒有完好的郵務車：不炸、不補、印一次", scripts["Base." .. WRECKS[1]].copies == 0 and #S.prints == 1 and S.printed("NOT installed"), dump())
+    local calm = fire()
+    check("3 沒有完好的郵務車：不炸、不補、只印牠一行", calm and scripts["Base." .. WRECKS[1]].copies == 0 and #S.prints == 1
+        and S.printed("NOT installed on Base.StepVanMail: vehicle missing"), dump())
+    for _, id in ipairs({ "Engine", "TruckBed", "TireRearRight" }) do
+        session(true)
+        scripts["Base." .. DONOR].areas[id] = nil
+        fire()
+        local touched = 0
+        for _, n in ipairs(WRECKS) do touched = touched + scripts["Base." .. n].copies end
+        check("3 完好的那台少了 " .. id .. "：四台都整台不動、各印一行、不說補好", touched == 0 and S.printCount("NOT installed") == 4
+            and not S.printed("added the missing"), dump())
+    end
     session(true)
-    scripts["Base." .. DONOR].areas.Engine = nil
-    fire()
-    check("3 完好的也沒有引擎位置：不呼叫抄寫（引擎會記錯誤）、印一次", scripts["Base." .. WRECKS[1]].copies == 0 and #S.prints == 1 and S.printed("shape changed"), dump())
-    session(true)
-    scripts["Base." .. WRECKS[1]].copyAreasFrom = function() error("boom") end
-    local ok = pcall(fire)
-    check("3 抄寫拋錯：不外洩、印原因", ok and S.printCount("NOT installed") == 1 and S.printed("boom"), dump())
-    return checks, failures
+    scripts["Base." .. WRECKS[3]].copyAreasFrom = function() error("boom") end
+    scripts["Base." .. WRECKS[2]] = nil
+    check("3 抄寫拋錯：不外洩、印原因", fire() and S.printed("boom"), dump())
 end
 
 local MUTANTS = {
-    { "不載入修正", nil },
-    { "載入當下就做", "Events.OnInitGlobalModData.Add(function()", ";(function(f) f() end)(function()" },
-    { "已有的也蓋", "if not wreck:getAreaById(id) then", "if true then" },
-    { "不查完好的有沒有", "if not donor:getAreaById(id) or", "if" },
-    { "不比倍率", " or wreck:getModelScale() ~= donor:getModelScale()", "" },
-    { "形狀不符還說補完", "return added, false end", "return added, true end" },
-    { "不查車在不在", "if wreck and donor then", "if true then" },
-    { "不包 pcall", "local ok, why = pcall(install)", "local ok, why = true, install()" },
-    { "出錯不印", 'if not ok then warn("the wrecked', 'if false then warn("the wrecked' },
-    { "少一種車", ', "Base.StepVanMailSmashedRight" }', " }" },
-    { "沒補也印", "if vans > 0 then", "if true then" },
-    { "台數不算", "if added > 0 then vans = vans + 1 end", "vans = 4" },
-    { "每次都印", 'MDFX_Guard.warnOnce(NAME, NAME .. ": added', 'MDFX_Guard.warnOnce({}, NAME .. ": added' },
+    { name = "不載入修正", file = "fix", whole = true },
+    { name = "載入當下就做", file = "fix", from = "Events.OnInitGlobalModData.Add(function()", to = ";(function(f) f() end)(function()" },
+    { name = "已有的也蓋", file = "fix", from = "if not wreck:getAreaById(AREAS[i]) then", to = "if true then" },
+    { name = "不查完好的有沒有", file = "fix", from = "if not donor:getAreaById(AREAS[i]) then return nil end", to = "" },
+    { name = "邊查邊抄", file = "fix", from = "missing[#missing + 1] = AREAS[i]", to = "missing[#missing + 1] = AREAS[i] wreck:copyAreasFrom(donor, AREAS[i])" },
+    { name = "不比倍率", file = "fix", from = "if #missing > 0 and wreck:getModelScale() ~= donor:getModelScale() then return nil end", to = "" },
+    { name = "不抄", file = "fix", from = "for i = 1, #missing do wreck:copyAreasFrom(donor, missing[i]) end", to = "" },
+    { name = "不查完好的那台在不在", file = "fix", from = 'if not donor then return warn(DONOR .. ": vehicle missing") end', to = "" },
+    { name = "不符也當補好", file = "fix", from = "if not added then", to = "if false then" },
+    { name = "不包 pcall", file = "fix", from = "local ok, why = pcall(install)", to = "local ok, why = true, install()" },
+    { name = "出錯不印", file = "fix", from = 'if not ok then warn("the wrecked', to = 'if false then warn("the wrecked' },
+    { name = "警告共用一個鍵", file = "fix", from = 'NAME .. ":" .. what, NAME', to = 'NAME .. ":shape", NAME' },
+    { name = "少一種車", file = "fix", from = ', "Base.StepVanMailSmashedRight" }', to = " }" },
+    { name = "沒補也印", file = "fix", from = "if vans > 0 then", to = "if true then" },
+    { name = "沒補也算一台", file = "fix", from = "elseif added > 0 then", to = "else" },
+    { name = "每次都印", file = "fix", from = 'MDFX_Guard.warnOnce(NAME, NAME .. ": added', to = 'MDFX_Guard.warnOnce({}, NAME .. ": added' },
 }
 for _, id in ipairs(EIGHT) do
-    MUTANTS[#MUTANTS + 1] = { "少補 " .. id, '"' .. id .. '"', '"GasTank"' }
+    MUTANTS[#MUTANTS + 1] = { name = "少補 " .. id, file = "fix", from = '"' .. id .. '"', to = '"GasTank"' }
 end
 
-local function mutate(m)
-    if m[2] == nil then return { fix = "" } end
-    local s, e = SOURCES.fix:find(m[2], 1, true)
-    if not s then return nil, "pattern not found: " .. m[2] end
-    local fix = SOURCES.fix:sub(1, s - 1) .. m[3] .. SOURCES.fix:sub(e + 1)
-    if not load(fix) then return nil, "mutant does not compile" end
-    return { fix = fix }
-end
-
-if arg and arg[1] == "--mutants" then
-    local _, base = runSuite(SOURCES, true)
-    print = realPrint
-    if base > 0 then realPrint("baseline has " .. base .. " failed checks") os.exit(1) end
-    local survived, broken = 0, 0
-    for _, m in ipairs(MUTANTS) do
-        local srcs, why = mutate(m)
-        if not srcs then
-            broken = broken + 1
-            realPrint("  BROKEN    " .. m[1] .. " — " .. why)
-        else
-            local ok, checks, failures = pcall(runSuite, srcs, true)
-            print = realPrint
-            if ok and failures == 0 then
-                survived = survived + 1
-                realPrint(string.format("  SURVIVED  %s（%d 項全綠）", m[1], checks))
-            else
-                realPrint(string.format("  KILLED    %s（%s）", m[1], ok and (failures .. "/" .. checks .. " 項轉紅") or ("拋錯 " .. tostring(checks))))
-            end
-        end
-    end
-    realPrint(string.format("%d mutants, %d survived, %d broken", #MUTANTS, survived, broken))
-    os.exit((survived == 0 and broken == 0) and 0 or 1)
-end
-
-local checks, failures = runSuite(SOURCES, false)
-print = realPrint
-realPrint(string.format("%d checks, %d failed", checks, failures))
-os.exit(failures == 0 and 0 or 1)
+S.runMain(runSuite, SOURCES, MUTANTS)
